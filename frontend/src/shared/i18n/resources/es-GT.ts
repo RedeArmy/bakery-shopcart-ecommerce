@@ -3,6 +3,7 @@
 export const esGT = {
   common: {
     appName: 'Pastelería',
+    tagline: 'Horneado a diario',
     loading: 'Cargando…',
     retry: 'Reintentar',
     close: 'Cerrar',
@@ -52,6 +53,8 @@ export const esGT = {
   footer: {
     tagline: 'Pasteles, cupcakes y pan dulce hechos con cariño.',
     shop: 'Tienda',
+    account: 'Su cuenta',
+    how: 'Cómo pedir',
     rights: '© {{year}} Pastelería',
   },
   home: {
@@ -60,6 +63,25 @@ export const esGT = {
     subtitle:
       'Elija el tamaño y el sabor, escoja si lo recibe en su casa o lo recoge en una sucursal y pague con depósito bancario.',
     cta: 'Ver el catálogo',
+    sticker: 'Hecho a mano',
+    heroNote: 'Usted elige la fecha de entrega.',
+    marquee: {
+      cakes: 'Pasteles',
+      cupcakes: 'Cupcakes',
+      cookies: 'Galletas',
+      bread: 'Pan dulce',
+      pies: 'Cheesecakes',
+      custom: 'Por encargo',
+    },
+    categoriesEyebrow: 'Explore la vitrina',
+    newestEyebrow: 'Recién salidos del horno',
+    howEyebrow: 'Sin complicaciones',
+    howTitle: 'Así se pide',
+    steps: {
+      choose: { title: 'Elija', text: 'Escoja el tamaño y el sabor que prefiera.' },
+      reserve: { title: 'Reserve', text: 'Apartamos sus existencias durante 15 minutos.' },
+      deposit: { title: 'Deposite', text: 'Pague por depósito y suba su comprobante.' },
+    },
     categories: 'Categorías',
     newest: 'Lo más nuevo',
     viewAll: 'Ver todo',
@@ -260,6 +282,7 @@ export const esGT = {
     },
   },
   auth: {
+    eyebrow: 'Su cuenta',
     signInTitle: 'Iniciar sesión',
     signInSubtitle: 'Ingrese para ver sus pedidos y comprar más rápido.',
     registerTitle: 'Crear cuenta',
@@ -289,6 +312,7 @@ export const esGT = {
   },
   catalogue: {
     title: 'Catálogo',
+    eyebrow: 'La vitrina',
     subtitle: 'Todo se prepara por encargo.',
     searchLabel: 'Buscar',
     searchPlaceholder: 'Pastel de chocolate, cupcakes…',

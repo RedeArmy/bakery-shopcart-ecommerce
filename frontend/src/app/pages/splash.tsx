@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Awning } from '../../shared/ui/layout-kit';
 import { LoadingSkeleton } from '../../shared/ui/states';
 
 /**
@@ -8,9 +9,14 @@ import { LoadingSkeleton } from '../../shared/ui/states';
 export function Splash() {
   const { t } = useTranslation();
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-10 md:px-6">
-      <p className="mb-8 font-display text-2xl text-stone-900">{t('common.appName')}</p>
-      <LoadingSkeleton count={5} />
+    <div>
+      <Awning />
+      <div className="mx-auto max-w-[1200px] px-4 py-10 md:px-6">
+        <p className="mb-8 font-display text-4xl font-semibold italic text-stone-900">
+          {t('common.appName')}
+        </p>
+        <LoadingSkeleton count={5} />
+      </div>
     </div>
   );
 }

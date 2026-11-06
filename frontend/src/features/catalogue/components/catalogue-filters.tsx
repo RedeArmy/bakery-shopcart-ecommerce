@@ -79,7 +79,7 @@ export function CatalogueFilters({
               <span
                 key={placeholder}
                 aria-hidden="true"
-                className="h-11 w-24 shrink-0 animate-pulse rounded-control bg-stone-200"
+                className="h-11 w-24 shrink-0 animate-pulse rounded-full bg-stone-200"
               />
             ))
           : null}
@@ -112,7 +112,7 @@ export function CatalogueFilters({
       {/* En pantallas pequeñas estos filtros se despliegan con el botón; desde tablet siempre se ven */}
       <div
         id="catalogue-more-filters"
-        className={`${showMore ? 'grid' : 'hidden'} gap-4 sm:grid-cols-2 md:grid lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end`}
+        className={`${showMore ? 'grid' : 'hidden'} rounded-card border-2 border-stone-900 bg-white p-4 md:p-5 gap-4 sm:grid-cols-2 md:grid lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end`}
       >
         <TextField
           label={t('catalogue.priceMin')}

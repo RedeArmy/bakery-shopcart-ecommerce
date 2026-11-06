@@ -2,7 +2,7 @@ import { forwardRef, useId } from 'react';
 import type { InputHTMLAttributes, SelectHTMLAttributes } from 'react';
 
 const CONTROL =
-  'block min-h-11 w-full rounded-control border border-stone-300 bg-white px-3 text-base text-stone-900 placeholder:text-stone-400 disabled:bg-stone-100 aria-[invalid=true]:border-red-700';
+  'block min-h-11 w-full rounded-control border-2 border-stone-900 bg-white px-3 text-base text-stone-900 placeholder:text-stone-500 focus-visible:shadow-pop disabled:bg-stone-100 aria-[invalid=true]:border-red-700';
 
 interface FieldChrome {
   label: string;
@@ -25,7 +25,10 @@ function Chrome({
 }>) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-stone-800">
+      <label
+        htmlFor={id}
+        className="block text-xs font-semibold uppercase tracking-widest text-stone-800"
+      >
         {chrome.label}
         {chrome.optionalLabel === undefined ? null : (
           <span className="ml-1 font-normal text-stone-500">({chrome.optionalLabel})</span>

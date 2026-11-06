@@ -3,21 +3,87 @@
 @import '@fontsource-variable/fraunces';
 
 /*
- * Tokens de diseño (docs de la investigación de tiendas): neutros `stone`, un solo acento en rosa oscuro y dos
- * tipografías alojadas por nosotros. Los estados (error, aviso, éxito) usan su propio color solo para dar significado.
+ * Tokens de diseño. La escala `stone` se redefine en tonos cálidos (crema, papel de panadería, café tostado) para que
+ * todas las clases existentes cambien de piel sin tocarse. Un solo acento (frambuesa, el carmesí de los mostradores
+ * neoyorquinos) y cinco colores pastel que solo se usan como fondo de ilustraciones y categorías.
  */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Fraunces Variable', ui-serif, Georgia, serif;
 
+  --color-stone-50: #fbf5e9;
+  --color-stone-100: #f4ead6;
+  --color-stone-200: #e7d8bd;
+  --color-stone-300: #d3bf9d;
+  --color-stone-400: #a89478;
+  --color-stone-500: #7a6a5b;
+  --color-stone-600: #5d4e41;
+  --color-stone-700: #483b30;
+  --color-stone-800: #33281f;
+  --color-stone-900: #221810;
+  --color-stone-950: #140d08;
+  --color-white: #fffdf7;
+
   --color-accent: #9f1239;
-  --color-accent-strong: #881337;
-  --color-accent-soft: #fff1f2;
+  --color-accent-strong: #7f0f2e;
+  --color-accent-soft: #fde8ea;
+
+  --color-butter: #f8de92;
+  --color-blush: #f6cfc7;
+  --color-pistachio: #d7e4c0;
+  --color-sky: #cfe2e8;
+  --color-caramel: #e8c593;
 
   --radius-control: 0.5rem;
-  --radius-card: 0.75rem;
+  --radius-card: 1rem;
 
-  --shadow-float: 0 8px 24px -12px rgb(28 25 23 / 0.28);
+  --shadow-float: 0 8px 24px -12px rgb(34 24 16 / 0.35);
+  /* Sombra dura sin desenfoque: el aspecto de etiqueta impresa de las cajas de pastelería */
+  --shadow-pop: 3px 3px 0 0 var(--color-stone-900);
+  --shadow-pop-lg: 6px 6px 0 0 var(--color-stone-900);
+
+  --animate-marquee: marquee 38s linear infinite;
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+}
+
+/* Toldo a rayas con volantes: la fachada de la tienda */
+@utility awning {
+  height: 22px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--color-accent) 0 28px,
+    var(--color-butter) 28px 56px
+  );
+  mask-image:
+    linear-gradient(#000, #000), radial-gradient(circle at 14px 0, #000 13.5px, transparent 14px);
+  mask-size:
+    100% 8px,
+    28px 14px;
+  mask-position:
+    0 0,
+    0 8px;
+  mask-repeat: no-repeat, repeat-x;
+}
+
+/* Mosaico de cuadros blanco y negro de los pisos de panadería */
+@utility checker {
+  background: conic-gradient(
+      var(--color-stone-900) 25%,
+      var(--color-stone-50) 0 50%,
+      var(--color-stone-900) 0 75%,
+      var(--color-stone-50) 0
+    )
+    0 0 / 20px 20px;
+}
+
+/* Etiqueta con borde de tinta y sombra dura */
+@utility sticker {
+  border: 2px solid var(--color-stone-900);
+  box-shadow: var(--shadow-pop);
 }
 
 @layer base {
@@ -37,13 +103,19 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.01em;
+    font-weight: 600;
+    letter-spacing: -0.015em;
   }
 
   /* El foco siempre se ve: es la guía de quien navega con teclado */
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-butter);
+    color: var(--color-stone-950);
   }
 }
 

@@ -17,18 +17,33 @@ export function ProductCard({ product }: Readonly<{ product: ProductSummary }>) 
   return (
     <article>
       <Link to={`/catalogue/${product.idProduct}`} className="group block">
-        <ProductImage url={product.primaryImageUrl} name={product.name} />
-        <div className="mt-3 flex items-start justify-between gap-3">
-          <h3 className="font-display text-lg leading-snug text-stone-900 group-hover:text-accent">
-            {product.name}
-          </h3>
-          {state === 'soldOut' ? <Badge tone="danger">{t('catalogue.soldOut')}</Badge> : null}
-          {state === 'low' ? <Badge tone="warning">{t('catalogue.lowStock')}</Badge> : null}
+        <div className="relative">
+          <ProductImage
+            url={product.primaryImageUrl}
+            name={product.name}
+            category={product.categoryName}
+            className="transition duration-150 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:shadow-pop"
+          />
+          {state === 'soldOut' ? (
+            <span className="absolute left-2 top-2">
+              <Badge tone="danger">{t('catalogue.soldOut')}</Badge>
+            </span>
+          ) : null}
+          {state === 'low' ? (
+            <span className="absolute left-2 top-2">
+              <Badge tone="warning">{t('catalogue.lowStock')}</Badge>
+            </span>
+          ) : null}
         </div>
         {product.categoryName === undefined ? null : (
-          <p className="text-sm text-stone-600">{product.categoryName}</p>
+          <p className="mt-3 text-[0.6875rem] font-semibold uppercase tracking-[0.18em] text-stone-500">
+            {product.categoryName}
+          </p>
         )}
-        <p className="mt-1 text-base text-stone-900">
+        <h3 className="mt-0.5 font-display text-xl leading-snug text-stone-900 group-hover:text-accent">
+          {product.name}
+        </h3>
+        <p className="mt-1 text-lg font-semibold text-stone-900">
           {sameBounds ? (
             <Price amount={product.minPrice} />
           ) : (
