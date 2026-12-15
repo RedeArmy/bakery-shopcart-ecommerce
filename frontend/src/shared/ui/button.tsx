@@ -5,12 +5,14 @@ import type { LinkProps } from 'react-router-dom';
 type Variant = 'primary' | 'secondary' | 'ghost';
 
 const BASE =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 text-xs font-medium uppercase tracking-widest transition disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 text-xs font-semibold uppercase tracking-widest transition duration-150 disabled:cursor-not-allowed disabled:opacity-50';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-white hover:bg-accent-strong',
-  secondary: 'border border-stone-300 bg-white text-stone-900 hover:bg-stone-100',
-  ghost: 'text-stone-700 hover:bg-stone-100',
+  primary:
+    'sticker bg-accent text-white hover:-translate-x-px hover:-translate-y-px hover:bg-accent-strong hover:shadow-pop-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-none',
+  secondary:
+    'border-2 border-stone-900 bg-white text-stone-900 hover:bg-butter aria-pressed:bg-stone-900 aria-pressed:text-stone-50',
+  ghost: 'text-stone-800 hover:bg-stone-200/70',
 };
 
 export const buttonClasses = (variant: Variant = 'primary', className = ''): string =>

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { PageHeader } from '../../../shared/ui/layout-kit';
 import { Pagination } from '../../../shared/ui/pagination';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../../shared/ui/states';
 import { Button } from '../../../shared/ui/button';
@@ -47,7 +48,9 @@ function Results({
       aria-busy={placeholder}
       className={placeholder ? 'opacity-60 transition-opacity' : 'transition-opacity'}
     >
-      <p className="mb-6 text-sm text-stone-600">{t('catalogue.results', { count: data.total })}</p>
+      <p className="mb-6 text-sm font-medium text-stone-600">
+        {t('catalogue.results', { count: data.total })}
+      </p>
       <ProductGrid products={data.items} />
       <Pagination page={page} pages={pageCount(data.total)} onChange={onPage} />
     </div>
@@ -62,10 +65,11 @@ export function CataloguePage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="text-4xl text-stone-900">{t('catalogue.title')}</h1>
-        <p className="mt-2 text-stone-600">{t('catalogue.subtitle')}</p>
-      </header>
+      <PageHeader
+        eyebrow={t('catalogue.eyebrow')}
+        title={t('catalogue.title')}
+        subtitle={t('catalogue.subtitle')}
+      />
 
       <CatalogueFilters
         query={query}

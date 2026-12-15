@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../api/error-message';
 import { Button } from './button';
+import { Treat } from './illustrations';
 
 /** Marcador de carga: ocupa el lugar del contenido para que la página no salte al llegar los datos. */
 export function LoadingSkeleton({
@@ -46,8 +47,9 @@ export function EmptyState({
   action?: ReactNode;
 }>) {
   return (
-    <div className="rounded-card border border-dashed border-stone-300 px-6 py-12 text-center">
-      <h2 className="text-xl text-stone-900">{title}</h2>
+    <div className="rounded-card border-2 border-dashed border-stone-400 bg-white/60 px-6 py-14 text-center">
+      <Treat kind="cake" className="mx-auto mb-4 size-28" />
+      <h2 className="text-2xl text-stone-900">{title}</h2>
       {text === undefined ? null : <p className="mx-auto mt-2 max-w-md text-stone-600">{text}</p>}
       {action === undefined ? null : <div className="mt-6 flex justify-center">{action}</div>}
     </div>
@@ -60,7 +62,7 @@ export function ErrorState({ error, onRetry }: Readonly<{ error: unknown; onRetr
   return (
     <div
       role="alert"
-      className="rounded-card border border-red-200 bg-red-50 px-6 py-10 text-center"
+      className="rounded-card border-2 border-red-800 bg-red-50 px-6 py-10 text-center"
     >
       <h2 className="text-xl text-red-900">{t('states.errorTitle')}</h2>
       <p className="mx-auto mt-2 max-w-md text-red-900">{errorMessage(error)}</p>

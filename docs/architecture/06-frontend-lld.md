@@ -28,6 +28,16 @@ frontend/src/
 └─ main.tsx
 ```
 
+## Visual identity
+
+The shop looks like a New York corner bakery, in Spanish. The look lives in tokens and a small kit, so every new screen inherits it.
+
+- **Palette:** the `stone` scale is redefined in warm tones (cream page, paper surfaces, roasted-coffee ink), so the `stone-*` classes keep working. One accent, berry (`accent`); five pastel fills (`butter`, `blush`, `pistachio`, `sky`, `caramel`) only for illustrations, category tiles and the hero.
+- **Signature elements:** a striped awning with scalloped edge under the header (`Awning`), a black and white checker strip above the footer (`CheckerStrip`), a scrolling ribbon of product families, and "sticker" surfaces: a 2 px ink border with a hard offset shadow (`sticker`, `shadow-pop`). Buttons are pills; the primary lifts on hover. The ribbon and every animation stop under `prefers-reduced-motion`.
+- **Type:** Fraunces (semi-bold, italic for the shop name) for headings and prices; Inter for text; uppercase tracked labels for buttons, eyebrows and field labels.
+- **Illustrations instead of photos:** the seed has no product images, so `ProductImage` draws a flat SVG treat (cake, cupcake, cookie, bread, tart) chosen from the product and category names, on a pastel fill that is stable per product. A real photo replaces it as soon as the product has one.
+- **Reusable kit** (`shared/ui`): `Button`, `Badge`, fields, `Pagination`, states, `ProductImage`, `Treat`, and `layout-kit` with `Awning`, `CheckerStrip`, `Eyebrow`, `SectionHeading`, `PageHeader` and `Card`; `features/auth/components/auth-shell` frames the sign in and register forms.
+
 ## Customer screens
 
 Catalogue, product detail (size and flavour), cart, checkout (guest or account, with the personalisation of each product for accounts), my orders and detail, login and register.

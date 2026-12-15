@@ -27,7 +27,7 @@ export function Pagination({
       >
         {t('common.previous')}
       </Button>
-      <p className="text-sm text-stone-600" aria-live="polite">
+      <p className="text-sm font-medium text-stone-700" aria-live="polite">
         {t('common.pageOf', { page, pages })}
       </p>
       <Button

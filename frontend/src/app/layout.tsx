@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet } from 'react-router-dom';
 import { useCartSync } from '../features/cart/hooks/use-cart-sync';
 import { isStaffRole, useSession } from '../shared/auth';
+import { Awning } from '../shared/ui/layout-kit';
 import { Footer } from './footer';
 import { Header } from './header';
 
@@ -20,11 +21,13 @@ export function Layout() {
       </a>
       {/* El aviso de los pasteles por encargo es para quien compra: el personal no compra */}
       {isStaffRole(user?.role) ? null : (
-        <p className="bg-stone-900 px-4 py-2 text-center text-xs text-stone-100">
+        <p className="bg-stone-900 px-4 py-2 text-center text-xs font-medium tracking-wide text-stone-100">
           {t('announcement.message')}
         </p>
       )}
       <Header />
+      {/* La fachada de la tienda: el toldo a rayas cuelga bajo el encabezado en todas las páginas */}
+      <Awning />
       <main
         id="content"
         className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 md:px-6 md:py-12"

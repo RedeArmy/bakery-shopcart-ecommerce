@@ -15,7 +15,7 @@ import { CloseIcon, MenuIcon, UserIcon } from '../shared/ui/icons';
 import { navLabelKey, visibleNavItems } from './navigation';
 
 const LINK =
-  'text-xs font-medium uppercase tracking-widest text-stone-700 hover:text-accent aria-[current=page]:text-accent';
+  'border-b-2 border-transparent py-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-800 hover:text-accent aria-[current=page]:border-accent aria-[current=page]:text-accent';
 
 export function Header() {
   const { t } = useTranslation();
@@ -68,8 +68,8 @@ export function Header() {
     );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200 bg-stone-50/95 backdrop-blur">
-      <div className="mx-auto grid h-16 max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center px-4 md:px-6">
+    <header className="sticky top-0 z-30 border-b-2 border-stone-900 bg-stone-50/95 backdrop-blur">
+      <div className="mx-auto grid h-[72px] max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center px-4 md:px-6">
         <nav className="hidden gap-6 md:flex" aria-label={t('common.mainNavigation')}>
           {publicItems.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.to === '/admin'} className={LINK}>
@@ -94,9 +94,17 @@ export function Header() {
 
         <Link
           to={landingPath(session.user?.role)}
-          className="font-display text-2xl tracking-tight text-stone-900"
+          className="flex flex-col items-center leading-none text-stone-900"
         >
-          {t('common.appName')}
+          <span className="font-display text-3xl font-semibold italic tracking-tight md:text-4xl">
+            {t('common.appName')}
+          </span>
+          <span
+            aria-hidden="true"
+            className="mt-1 hidden text-[0.625rem] font-semibold uppercase tracking-[0.3em] text-accent sm:block"
+          >
+            {t('common.tagline')}
+          </span>
         </Link>
 
         <div className="flex items-center justify-end gap-1">
@@ -121,7 +129,7 @@ export function Header() {
       <nav
         id="mobile-menu"
         hidden={!open}
-        className="border-t border-stone-200 bg-stone-50 px-4 py-3 md:hidden"
+        className="border-t-2 border-stone-900 bg-stone-50 px-4 py-3 md:hidden"
         aria-label={t('common.mainNavigation')}
       >
         <ul className="space-y-1">

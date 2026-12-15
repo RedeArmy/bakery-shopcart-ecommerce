@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../shared/ui/button';
+import { Treat } from '../../../shared/ui/illustrations';
+import { Card, Eyebrow } from '../../../shared/ui/layout-kit';
 
 /** Marco común de iniciar sesión y crear cuenta: título, formulario y el enlace a la otra pantalla. */
 export function AuthLayout({
@@ -21,19 +23,29 @@ export function AuthLayout({
   switchState: unknown;
   children: ReactNode;
 }>) {
+  const { t } = useTranslation();
   return (
-    <div className="mx-auto max-w-md space-y-6">
-      <header>
-        <h1 className="text-4xl text-stone-900">{title}</h1>
-        <p className="mt-2 text-stone-600">{subtitle}</p>
-      </header>
-      {children}
-      <p className="text-sm text-stone-600">
-        {question}{' '}
-        <Link to={switchTo} state={switchState} className="text-accent hover:underline">
-          {switchLabel}
-        </Link>
-      </p>
+    <div className="mx-auto grid max-w-4xl items-center gap-10 md:grid-cols-[1fr_1.1fr]">
+      <div
+        aria-hidden="true"
+        className="relative hidden aspect-square place-items-center rounded-card border-2 border-stone-900 bg-blush md:grid"
+      >
+        <Treat kind="cupcake" className="size-4/5" />
+      </div>
+      <Card className="space-y-6">
+        <header>
+          <Eyebrow>{t('auth.eyebrow')}</Eyebrow>
+          <h1 className="mt-1 text-4xl text-stone-900">{title}</h1>
+          <p className="mt-2 text-stone-600">{subtitle}</p>
+        </header>
+        {children}
+        <p className="text-sm text-stone-600">
+          {question}{' '}
+          <Link to={switchTo} state={switchState} className="text-accent hover:underline">
+            {switchLabel}
+          </Link>
+        </p>
+      </Card>
     </div>
   );
 }
