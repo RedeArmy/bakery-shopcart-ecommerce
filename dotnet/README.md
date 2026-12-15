@@ -1,0 +1,49 @@
+# ShopCart · .NET backend
+
+The new backend, built module by module while the Express backend in `backend/` keeps serving the rest. The decisions are in [ADR-0032](../docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md), [ADR-0033](../docs/adr/0033-dotnet-backend-architecture.md) and [ADR-0034](../docs/adr/0034-api-versioning-and-openapi-documents.md).
+
+## Layout
+
+```
+dotnet/
+  src/
+    ShopCart.Host/                       composition root: versioning, OpenAPI, Swagger UI, problem details, telemetry
+    ShopCart.SharedKernel/               Money, Result, DomainError, IClock, handler interfaces (no dependencies)
+    Contexts/Platform/
+      ShopCart.Platform.Domain/          pure domain: no ASP.NET Core, no EF Core
+      ShopCart.Platform/                 application slices (Features/*), endpoints and the module entry point
+  tests/
+    ShopCart.SharedKernel.Tests/         unit tests; the half-even vectors are shared with the SQL and TypeScript tests
+    ShopCart.Architecture.Tests/         dependency rules that fail the build when broken
+    ShopCart.Host.Tests/                 acceptance tests through the real pipeline, plus a SQL Server container fixture
+```
+
+## Commands
+
+Run them from this folder. The SDK version is pinned in `global.json`.
+
+```powershell
+dotnet restore --locked-mode
+```
+
+```powershell
+dotnet build ShopCart.slnx
+```
+
+```powershell
+dotnet test --solution ShopCart.slnx
+```
+
+```powershell
+dotnet format ShopCart.slnx --verify-no-changes
+```
+
+The tests that start SQL Server need Docker running. Start the API with `dotnet run --project src/ShopCart.Host`; it listens on `http://localhost:5080`, serves the API documents at `/openapi/v1.json` and Swagger UI at `/swagger` outside production.
+
+## Rules
+
+- Warnings are errors, nullable references are on, and every package version lives in `Directory.Packages.props` with lock files.
+- A domain project never references a framework; the architecture tests and the compiler enforce it.
+- A feature slice never depends on another slice. Contexts talk through public contracts and domain events.
+- Write the test first.
+- Adding a package means adding it to `Directory.Packages.props` and committing the regenerated `packages.lock.json` files.

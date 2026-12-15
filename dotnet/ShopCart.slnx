@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShopCart.Host/ShopCart.Host.csproj" />
+    <Project Path="src/ShopCart.SharedKernel/ShopCart.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Contexts/" />
+  <Folder Name="/src/Contexts/Platform/">
+    <Project Path="src/Contexts/Platform/ShopCart.Platform.Domain/ShopCart.Platform.Domain.csproj" />
+    <Project Path="src/Contexts/Platform/ShopCart.Platform/ShopCart.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShopCart.Architecture.Tests/ShopCart.Architecture.Tests.csproj" />
+    <Project Path="tests/ShopCart.Host.Tests/ShopCart.Host.Tests.csproj" />
+    <Project Path="tests/ShopCart.SharedKernel.Tests/ShopCart.SharedKernel.Tests.csproj" />
+  </Folder>
+</Solution>

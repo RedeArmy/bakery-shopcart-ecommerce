@@ -1,0 +1,40 @@
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using ShopCart.Platform.Domain;
+
+namespace ShopCart.Host.Infrastructure;
+
+internal static class TelemetryConfiguration
+{
+    /// <summary>
+    /// Trazas y métricas con OpenTelemetry. Se exportan por OTLP solo si la variable OTEL_EXPORTER_OTLP_ENDPOINT existe:
+    /// sin colector el servicio funciona igual y no intenta conectarse a nada.
+    /// </summary>
+    public static IServiceCollection AddShopCartTelemetry(this IServiceCollection services, IConfiguration configuration, ServiceIdentity identity)
+    {
+        var exportToCollector = !string.IsNullOrWhiteSpace(configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+
+        var telemetry = services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService(identity.Name, serviceVersion: identity.Version))
+            .WithTracing(tracing =>
+            {
+                tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation();
+                if (exportToCollector)
+                {
+                    tracing.AddOtlpExporter();
+                }
+            })
+            .WithMetrics(metrics =>
+            {
+                metrics.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation();
+                if (exportToCollector)
+                {
+                    metrics.AddOtlpExporter();
+                }
+            });
+
+        _ = telemetry;
+        return services;
+    }
+}

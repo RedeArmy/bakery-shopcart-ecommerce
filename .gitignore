@@ -183,3 +183,10 @@ $RECYCLE.BIN/
 
 # --- Husky: lo genera "npm install" (los hooks versionados están en .husky/*) -------
 .husky/_
+
+# --- .NET ---------------------------------------------------------------------
+dotnet/**/bin/
+dotnet/**/obj/
+dotnet/**/TestResults/
+*.user
+*.suo

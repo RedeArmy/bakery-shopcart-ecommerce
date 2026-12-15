@@ -9,3 +9,5 @@ tools/scripts/arch-fixtures
 *.pdf
 storage
 frontend/src/shared/api/generated
+
+dotnet

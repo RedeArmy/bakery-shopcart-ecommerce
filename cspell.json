@@ -4,6 +4,9 @@
   "language": "en-GB",
   "dictionaries": ["softwareTerms", "typescript", "node", "npm", "html", "css", "sql", "docker"],
   "ignorePaths": [
+    "dotnet/**/packages.lock.json",
+    "dotnet/**/bin/**",
+    "dotnet/**/obj/**",
     "node_modules",
     "**/node_modules/**",
     "package-lock.json",
@@ -35,8 +38,12 @@
       ]
     },
     {
-      "filename": "**/*.{ts,tsx,js,mjs,cjs,css}",
+      "filename": "**/*.{ts,tsx,js,mjs,cjs,css,cs}",
       "ignoreRegExpList": ["/\\/\\*[\\s\\S]*?\\*\\//g", "/(^|[^:\"'`])\\/\\/.*$/gm"]
+    },
+    {
+      "filename": "**/*.{csproj,props,targets,slnx}",
+      "ignoreRegExpList": ["/<!--[\\s\\S]*?-->/g"]
     },
     {
       "filename": "**/*.sql",
@@ -57,6 +64,17 @@
     "/^.*<!--\\s*spelling-ignore\\s*-->.*$/gm"
   ],
   "words": [
+    "ASPNETCORE",
+    "Kysely",
+    "MediatR",
+    "slnx",
+    "Analyzer",
+    "Shouldly",
+    "Swashbuckle",
+    "xunit",
+    "Testcontainers",
+    "Kestrel",
+    "OTLP",
     "openpyxl",
     "pypdf",
     "openxmlformats",
