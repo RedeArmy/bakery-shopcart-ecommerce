@@ -2,7 +2,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 // 169.254.0.0/16: direcciones de enlace local, entre ellas el servicio de metadatos de las nubes
-const LINK_LOCAL = /^169\.254\./;
+const LINK_LOCAL_PREFIX = '169.254.';
 
 /**
  * Valida el destino de una medición. Por defecto solo admite el equipo local: una medición lanza cientos de peticiones y crea
@@ -22,7 +22,7 @@ export function parseTarget(raw: string, allowRemote: boolean): URL {
   if (url.username !== '' || url.password !== '') {
     throw new Error('The address must not carry credentials.');
   }
-  if (LINK_LOCAL.test(url.hostname)) {
+  if (url.hostname.startsWith(LINK_LOCAL_PREFIX)) {
     throw new Error('Link-local addresses (cloud metadata services) are never measured.');
   }
   if (!allowRemote && !LOCAL_HOSTS.has(url.hostname)) {
