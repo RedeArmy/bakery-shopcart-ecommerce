@@ -14,7 +14,7 @@ const STROKE = {
   strokeLinecap: 'round',
 } as const;
 
-function Frame({ children, ...rest }: SVGProps<SVGSVGElement>) {
+function Frame({ children, ...rest }: Readonly<SVGProps<SVGSVGElement>>) {
   return (
     <svg viewBox="0 0 200 200" fill="none" aria-hidden="true" focusable="false" {...rest}>
       {children}
@@ -22,7 +22,7 @@ function Frame({ children, ...rest }: SVGProps<SVGSVGElement>) {
   );
 }
 
-function Cake(props: SVGProps<SVGSVGElement>) {
+function Cake(props: Readonly<SVGProps<SVGSVGElement>>) {
   return (
     <Frame {...props}>
       <ellipse cx="100" cy="168" rx="70" ry="9" fill={INK} opacity="0.12" />
@@ -47,7 +47,7 @@ function Cake(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function Cupcake(props: SVGProps<SVGSVGElement>) {
+function Cupcake(props: Readonly<SVGProps<SVGSVGElement>>) {
   return (
     <Frame {...props}>
       <ellipse cx="100" cy="172" rx="52" ry="7" fill={INK} opacity="0.12" />
@@ -65,7 +65,7 @@ function Cupcake(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function Cookie(props: SVGProps<SVGSVGElement>) {
+function Cookie(props: Readonly<SVGProps<SVGSVGElement>>) {
   return (
     <Frame {...props}>
       <ellipse cx="100" cy="170" rx="60" ry="8" fill={INK} opacity="0.12" />
@@ -83,7 +83,7 @@ function Cookie(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function Bread(props: SVGProps<SVGSVGElement>) {
+function Bread(props: Readonly<SVGProps<SVGSVGElement>>) {
   return (
     <Frame {...props}>
       <ellipse cx="100" cy="164" rx="70" ry="8" fill={INK} opacity="0.12" />
@@ -98,7 +98,7 @@ function Bread(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function Pie(props: SVGProps<SVGSVGElement>) {
+function Pie(props: Readonly<SVGProps<SVGSVGElement>>) {
   return (
     <Frame {...props}>
       <ellipse cx="100" cy="170" rx="68" ry="8" fill={INK} opacity="0.12" />
@@ -113,7 +113,7 @@ function Pie(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-const KINDS: Record<TreatKind, (props: SVGProps<SVGSVGElement>) => React.JSX.Element> = {
+const KINDS: Record<TreatKind, (props: Readonly<SVGProps<SVGSVGElement>>) => React.JSX.Element> = {
   cake: Cake,
   cupcake: Cupcake,
   cookie: Cookie,
@@ -136,13 +136,13 @@ export function treatKind(...texts: (string | null | undefined)[]): TreatKind {
   return 'cake';
 }
 
-export function Treat({ kind, ...rest }: { kind: TreatKind } & SVGProps<SVGSVGElement>) {
+export function Treat({ kind, ...rest }: Readonly<{ kind: TreatKind } & SVGProps<SVGSVGElement>>) {
   const Component = KINDS[kind];
   return <Component {...rest} />;
 }
 
 /** Composición de la portada: pastel, cupcake y galleta sobre un arco, con una estrella de «hecho a mano». */
-export function HeroIllustration(props: SVGProps<SVGSVGElement>) {
+export function HeroIllustration(props: Readonly<SVGProps<SVGSVGElement>>) {
   return (
     <svg viewBox="0 0 420 420" fill="none" aria-hidden="true" focusable="false" {...props}>
       <path d="M40 420V190a170 170 0 0 1 340 0v230z" fill="#f6cfc7" {...STROKE} />

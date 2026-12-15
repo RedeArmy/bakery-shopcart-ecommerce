@@ -6,7 +6,7 @@ const BACKGROUNDS = ['bg-butter', 'bg-blush', 'bg-pistachio', 'bg-sky', 'bg-cara
 const hash = (text: string): number => {
   let total = 7;
   for (let index = 0; index < text.length; index += 1) {
-    total = (total * 31 + text.charCodeAt(index)) % 9973;
+    total = (total * 31 + (text.codePointAt(index) ?? 0)) % 9973;
   }
   return total;
 };
@@ -23,7 +23,7 @@ export function ProductImage({
 }: Readonly<{
   url: string | null | undefined;
   name: string;
-  category?: string | null | undefined;
+  category?: string | null;
   className?: string;
 }>) {
   const background = BACKGROUNDS[hash(name) % BACKGROUNDS.length];

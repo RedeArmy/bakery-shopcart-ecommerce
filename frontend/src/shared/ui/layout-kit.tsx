@@ -2,17 +2,20 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 /** Toldo a rayas con volantes: sirve de fachada bajo el encabezado. Es decorativo. */
-export function Awning({ className = '' }: { className?: string }) {
+export function Awning({ className = '' }: Readonly<{ className?: string }>) {
   return <div aria-hidden="true" className={`awning ${className}`.trim()} />;
 }
 
 /** Franja de cuadros blanco y negro, como el piso de una panadería de barrio. Es decorativa. */
-export function CheckerStrip({ className = '' }: { className?: string }) {
+export function CheckerStrip({ className = '' }: Readonly<{ className?: string }>) {
   return <div aria-hidden="true" className={`checker h-5 ${className}`.trim()} />;
 }
 
 /** Rótulo pequeño en mayúsculas con letra espaciada que encabeza cada sección. */
-export function Eyebrow({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function Eyebrow({
+  children,
+  className = '',
+}: Readonly<{ children: ReactNode; className?: string }>) {
   return (
     <p
       className={`text-xs font-semibold uppercase tracking-[0.2em] text-accent ${className}`.trim()}
@@ -28,12 +31,12 @@ export function SectionHeading({
   eyebrow,
   title,
   link,
-}: {
+}: Readonly<{
   id: string;
   eyebrow?: string;
   title: string;
   link?: { to: string; label: string };
-}) {
+}>) {
   return (
     <div className="flex items-end justify-between gap-4">
       <div>
@@ -59,11 +62,11 @@ export function PageHeader({
   eyebrow,
   title,
   subtitle,
-}: {
+}: Readonly<{
   eyebrow?: string;
   title: string;
   subtitle?: string;
-}) {
+}>) {
   return (
     <header className="border-b-2 border-stone-900 pb-6">
       {eyebrow === undefined ? null : <Eyebrow>{eyebrow}</Eyebrow>}
@@ -76,7 +79,10 @@ export function PageHeader({
 }
 
 /** Tarjeta de papel con borde de tinta y sombra dura, para formularios y paneles. */
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function Card({
+  children,
+  className = '',
+}: Readonly<{ children: ReactNode; className?: string }>) {
   return (
     <div className={`sticker rounded-card bg-white p-6 md:p-8 ${className}`.trim()}>{children}</div>
   );
