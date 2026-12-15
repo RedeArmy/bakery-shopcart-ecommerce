@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="NetArchTest.Rules" />
+    <ProjectReference Include="..\..\src\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\Contexts\Platform\ShopCart.Platform.Domain\ShopCart.Platform.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Contexts\Platform\ShopCart.Platform\ShopCart.Platform.csproj" />
+    <ProjectReference Include="..\..\src\ShopCart.Host\ShopCart.Host.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dominio puro: el compilador impide importar EF Core o ASP.NET aquí -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

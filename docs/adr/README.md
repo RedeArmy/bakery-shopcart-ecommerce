@@ -32,3 +32,6 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0026](0026-refresh-token-in-an-httponly-cookie.md) | Refresh token in an HttpOnly cookie | Accepted |
 | [0027](0027-guest-accounts-for-checkout-without-registering.md) | Guest accounts for checking out without registering | Accepted |
 | [0031](0031-packagings-share-one-stock-measured-in-units.md) | Packagings share one stock measured in units | Accepted |
+| [0032](0032-move-the-backend-to-dotnet-and-out-of-the-database.md) | Move the backend to .NET and out of the database | Accepted |
+| [0033](0033-dotnet-backend-architecture.md) | Architecture of the .NET backend | Accepted |
+| [0034](0034-api-versioning-and-openapi-documents.md) | API versioning and OpenAPI documents | Accepted |

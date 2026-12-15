@@ -56,6 +56,24 @@ jobs:
       # El cliente del frontend se genera del contrato: si alguien cambia el OpenAPI sin regenerar, falla aquí
       - run: npm run api:check
 
+  # Nuevo backend en .NET (ADR-0032): compila con advertencias como errores, verifica el formato, corre las pruebas de
+  # dominio, de arquitectura y de aceptación, y arranca un SQL Server real en contenedor para el arnés de base de datos.
+  dotnet:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: dotnet/global.json
+      # --locked-mode: los archivos packages.lock.json fijan cada dependencia; un cambio sin actualizarlos falla aquí
+      - run: dotnet restore --locked-mode
+      - run: dotnet format ShopCart.slnx --verify-no-changes --no-restore
+      - run: dotnet build ShopCart.slnx --no-restore --configuration Release
+      - run: dotnet test --solution ShopCart.slnx --no-build --configuration Release
+
   unit:
     runs-on: ubuntu-latest
     steps:

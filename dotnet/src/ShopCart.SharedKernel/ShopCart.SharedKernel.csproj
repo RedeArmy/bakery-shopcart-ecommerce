@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Núcleo compartido: sin dependencias externas, sin E/S, sin conocer ningún contexto -->
+</Project>

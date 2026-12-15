@@ -1,0 +1,77 @@
+using System.Reflection;
+using Asp.Versioning;
+using Microsoft.AspNetCore.OpenApi;
+using ShopCart.Host.Infrastructure;
+using ShopCart.Platform;
+using ShopCart.Platform.Domain;
+using ShopCart.SharedKernel;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// La identidad del servicio sale del ensamblado: una sola fuente para la API, la telemetría y los registros
+var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+var identity = ServiceIdentity.Create("shopcart-api", version).Value;
+
+builder.Services.AddSingleton(identity);
+builder.Services.AddSingleton<IClock, SystemClock>();
+
+// Errores como Problem Details (RFC 9457): nunca se devuelve una traza de pila al cliente
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context =>
+        context.ProblemDetails.Extensions["traceId"] = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? context.HttpContext.TraceIdentifier);
+
+// Versionado por segmento de ruta (/api/v1/...), con un documento OpenAPI por versión
+builder.Services
+    .AddApiVersioning(options =>
+    {
+        options.DefaultApiVersion = new ApiVersion(1, 0);
+        options.AssumeDefaultVersionWhenUnspecified = false;
+        options.ReportApiVersions = true;
+        options.ApiVersionReader = new UrlSegmentApiVersionReader();
+    })
+    .AddApiExplorer(options =>
+    {
+        options.GroupNameFormat = "'v'VVV";
+        // La ruta publicada en el documento lleva el número real (/api/v1/...), no la plantilla
+        options.SubstituteApiVersionInUrl = true;
+    })
+    .AddOpenApi();
+
+// Datos comunes de todos los documentos (uno por versión)
+builder.Services.ConfigureAll<OpenApiOptions>(options => options.AddDocumentTransformer((document, _, _) =>
+{
+    document.Info.Title = "ShopCart API";
+    document.Info.Description = "Online bakery shop: catalogue, cart, checkout, orders, payments and reports.";
+    return Task.CompletedTask;
+}));
+
+builder.Services.AddHealthChecks();
+builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
+builder.Services.AddPlatform();
+
+var app = builder.Build();
+
+app.UseMiddleware<RequestIdMiddleware>();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+// Una sola fuente de la especificación: el JSON por versión. Swagger UI solo la muestra y no existe en producción
+app.MapOpenApi().WithDocumentPerVersion();
+if (!app.Environment.IsProduction())
+{
+    app.UseSwaggerUI(options =>
+    {
+        options.RoutePrefix = "swagger";
+        options.SwaggerEndpoint("/openapi/v1.json", "ShopCart API v1");
+    });
+}
+
+app.MapHealthChecks("/health/live");
+app.MapPlatform();
+
+await app.RunAsync();
+
+// Visible para las pruebas de aceptación (WebApplicationFactory necesita un tipo de clase, no estático)
+#pragma warning disable S1118, CA1515
+public partial class Program;
+#pragma warning restore S1118, CA1515
