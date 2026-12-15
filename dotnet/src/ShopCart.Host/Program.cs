@@ -6,6 +6,12 @@ using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
 
+// Modo de sonda para el HEALTHCHECK del contenedor: consulta el servicio en marcha y termina sin arrancar otro
+if (args.Contains(HealthProbe.Argument))
+{
+    return await HealthProbe.RunAsync();
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // La identidad del servicio sale del ensamblado: una sola fuente para la API, la telemetría y los registros
@@ -70,6 +76,7 @@ app.MapHealthChecks("/health/live");
 app.MapPlatform();
 
 await app.RunAsync();
+return 0;
 
 // Visible para las pruebas de aceptación (WebApplicationFactory necesita un tipo de clase, no estático)
 #pragma warning disable S1118, CA1515

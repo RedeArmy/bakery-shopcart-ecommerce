@@ -40,6 +40,12 @@ dotnet format ShopCart.slnx --verify-no-changes
 
 The tests that start SQL Server need Docker running. Start the API with `dotnet run --project src/ShopCart.Host`; it listens on `http://localhost:5080`, serves the API documents at `/openapi/v1.json` and Swagger UI at `/swagger` outside production.
 
+## Docker and the edge
+
+`dotnet/Dockerfile` builds from the repository root. The runtime image is a chiseled Ubuntu image (no shell, non-root user, with ICU), and the Compose service `dotnet-api` runs it with a read-only file system. The container has no curl, so its health check is the executable itself: `dotnet ShopCart.Host.dll --healthcheck` asks `/health/live` and exits 0 or 1.
+
+nginx sends one prefix per migrated context to `dotnet-api` (today `/api/v1/platform/`) and everything else to the Express backend. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
+
 ## Rules
 
 - Warnings are errors, nullable references are on, and every package version lives in `Directory.Packages.props` with lock files.
