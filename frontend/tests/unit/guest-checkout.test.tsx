@@ -171,6 +171,17 @@ describe('made to order products need an account', () => {
     expect(main.getByRole('link', { name: 'Iniciar sesión' }).getAttribute('href')).toBe('/login');
   });
 
+  it('titles the notice one level under the product, with no heading level skipped', async () => {
+    installFakeApi({ 'GET /api/v1/products/7': json(productDetail(2)) });
+    renderApp('/catalogue/7');
+    await screen.findByText('Este producto se prepara por encargo');
+    expect(screen.getByRole('heading', { level: 1 })).toBeDefined();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Este producto se prepara por encargo' }),
+    ).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+  });
+
   it('does the same for a guest account', async () => {
     await signInAsGuest('maria@example.test');
     installFakeApi({

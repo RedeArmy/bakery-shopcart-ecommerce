@@ -91,6 +91,31 @@ Desktop:
 | Product | 99 | 98 | 100 | 82 | 0.26 | 0.97 | 2 | 0.000 | 0.97 |
 | Sign in | 83 | 96 | 100 | 82 | 0.24 | 0.24 | 383 | 0.000 | 0.68 |
 
+## Lighthouse findings fixed
+
+Measured on 15 December 2026 on the New York design with these fixes, with the same method (median of 3 runs, mobile). The baseline above is the frontend of `main` before the redesign, so the two tables also carry the effect of the new design. Reading the audits of the redesigned pages before touching anything showed the real causes:
+
+| Finding | Cause | Fix |
+|---|---|---|
+| The script was sent uncompressed | Neither nginx compressed anything: the application script travelled with its 430 KiB and the style sheet with 46 KiB | gzip at the edge for scripts, style sheets and SVG, not for the API (answers with session data, BREACH). 141 KiB and 9 KiB on the wire |
+| Script of 553 KiB that every page downloads | The home page, which loads at once, imported the order lookup form, and with it `zod` and `react-hook-form`, which no other first screen needs | The lookup loads on demand with its place reserved. The script has 430 KiB (588.6 to 474.8 KiB with its style sheet, 183.6 to 146.0 KiB gzip) |
+| Product page layout shift (CLS 0.231, 0.421 on the new design) | The loading placeholder was six lines; the page has an image and its data side by side, so the footer jumped when the product arrived | A placeholder with the shape of the page |
+| SEO 82 | No meta description, and `/robots.txt` answered the single page app, which is not a valid file | A meta description and a `robots.txt` that keeps the account and staff screens out |
+| Accessibility 96 to 98 | On the product page a notice used an `h3` straight under the `h1` | An `h2` |
+
+Mobile, median of 3 runs:
+
+| Page | Performance before | after | LCP before | after | TBT ms before | after | CLS before | after |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Home | 72 | 92 | 0.91 s | 0.78 s | 2002 | 344 | 0.001 | 0.000 |
+| Catalogue | 55 | 92 | 4.92 s | 2.79 s | 1658 | 229 | 0.001 | 0.000 |
+| Product | 44 | 92 | 4.94 s | 2.78 s | 1754 | 203 | 0.231 | 0.030 |
+| Sign in | 75 | 90 | 0.91 s | 3.09 s | 1016 | 219 | 0.000 | 0.000 |
+
+Accessibility, best practices and SEO are 100 on the four pages. On the desktop preset every score is 100. The sign in page shows a worse LCP than the baseline (0.91 to 3.09 s). The audit names a paragraph inside the form card as its largest element, and the time is simulated on a slow network; the cause of the difference with the baseline was not investigated.
+
+What is left: the total blocking time is still 200 to 340 ms on a slowed phone, the work of starting the application and its router (`react-router` is the largest part of the script), and the audit still says that large scripts have no source maps, which is intended in production.
+
 ## What the numbers say
 
 - **Reads cost 6 to 12 ms** with one client and a small catalogue, against 1.8 ms for the health check, which is the floor of the HTTP stack. The audit log is the slowest list.

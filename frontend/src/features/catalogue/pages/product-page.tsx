@@ -7,7 +7,7 @@ import { Badge } from '../../../shared/ui/badge';
 import { Eyebrow } from '../../../shared/ui/layout-kit';
 import { Price } from '../../../shared/ui/price';
 import { ProductImage } from '../../../shared/ui/product-image';
-import { EmptyState, ErrorState, LoadingSkeleton } from '../../../shared/ui/states';
+import { EmptyState, ErrorState } from '../../../shared/ui/states';
 import { ButtonLink } from '../../../shared/ui/button';
 import { hasAccount, useSession } from '../../../shared/auth';
 import { AccountRequired } from '../../cart/components/account-required';
@@ -62,6 +62,28 @@ function VariantSummary({ variant }: Readonly<{ variant: Variant }>) {
 }
 
 /** Cuántos días de anticipación pide el producto. */
+/** Marcador de carga con la forma de la ficha (imagen a un lado, datos al otro): el pie no salta al llegar el producto. */
+function ProductSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={t('common.loading')}
+      className="grid gap-8 md:grid-cols-2 md:gap-12"
+    >
+      <div className="aspect-[4/3] animate-pulse rounded-card bg-stone-200 md:aspect-square" />
+      <div className="space-y-6">
+        <div className="h-4 w-1/4 animate-pulse rounded bg-stone-200" />
+        <div className="h-12 w-3/4 animate-pulse rounded bg-stone-200" />
+        <div className="h-20 animate-pulse rounded bg-stone-200" />
+        <div className="h-12 w-1/2 animate-pulse rounded bg-stone-200" />
+        <div className="h-40 animate-pulse rounded-card bg-stone-200" />
+      </div>
+    </div>
+  );
+}
+
 function LeadTimeNote({ days }: Readonly<{ days: number | undefined }>) {
   const { t } = useTranslation();
   return (
@@ -121,7 +143,7 @@ export function ProductPage() {
   }, [variants]);
 
   if (parsed === null) return <ProductNotFound />;
-  if (product.isPending) return <LoadingSkeleton count={6} />;
+  if (product.isPending) return <ProductSkeleton />;
   if (product.isError) {
     if (product.error instanceof ApiError && product.error.status === 404)
       return <ProductNotFound />;

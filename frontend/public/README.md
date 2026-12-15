@@ -2,7 +2,7 @@
 
 **Responsibility:** Static files copied as they are.
 
-**May contain:** Icons and static images.
+**May contain:** Icons, static images and `robots.txt`.
 
 **Must not contain:** Secrets.
 

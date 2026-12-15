@@ -1,0 +1,7 @@
+# cspell:disable-next-line
+# Las pantallas de cuenta y de administración no tienen nada que indexar
+User-agent: *
+Disallow: /admin
+Disallow: /orders
+Disallow: /checkout
+Disallow: /cart

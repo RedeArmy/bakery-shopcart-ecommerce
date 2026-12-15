@@ -1,13 +1,19 @@
+import { Suspense, lazy } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ButtonLink } from '../../../shared/ui/button';
 import { HeroIllustration, Treat, treatKind } from '../../../shared/ui/illustrations';
 import { Eyebrow, SectionHeading } from '../../../shared/ui/layout-kit';
 import { ErrorState, LoadingSkeleton } from '../../../shared/ui/states';
-import { TrackOrder } from '../../orders/components/track-order';
 import { ProductGrid } from '../components/product-grid';
 import { useCategories, useProducts } from '../hooks/use-catalogue-queries';
 import { DEFAULT_QUERY } from '../model/catalogue-query';
+
+// La consulta de pedidos trae el validador y el formulario (zod y react-hook-form), que el resto del inicio no usa: se carga
+// aparte, ya con la página a la vista, y deja su lugar reservado para que el contenido de abajo no salte al llegar
+const TrackOrder = lazy(async () => ({
+  default: (await import('../../orders/components/track-order')).TrackOrder,
+}));
 
 const NEWEST = { ...DEFAULT_QUERY, sort: 'newest' } as const;
 
@@ -98,7 +104,9 @@ export function HomePage() {
         </ul>
       </section>
 
-      <TrackOrder />
+      <Suspense fallback={<div className="min-h-80" aria-hidden="true" />}>
+        <TrackOrder />
+      </Suspense>
 
       {categories.data === undefined || categories.data.length === 0 ? null : (
         <section aria-labelledby="home-categories" className="space-y-6">
