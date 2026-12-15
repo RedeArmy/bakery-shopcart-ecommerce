@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+# El contexto de construcción es la raíz del repositorio, como en las demás imágenes.
+
+# --- Etapa 1: compilación ----------------------------------------------------------------------
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Primero solo lo necesario para restaurar: mientras no cambien los proyectos ni las versiones, la capa se reutiliza.
+# --locked-mode: los packages.lock.json fijan cada dependencia y un cambio sin actualizarlos hace fallar la construcción.
+COPY dotnet/global.json dotnet/Directory.Build.props dotnet/Directory.Packages.props dotnet/.editorconfig ./
+COPY dotnet/src/ShopCart.SharedKernel/ShopCart.SharedKernel.csproj dotnet/src/ShopCart.SharedKernel/packages.lock.json src/ShopCart.SharedKernel/
+COPY dotnet/src/Contexts/Platform/ShopCart.Platform.Domain/ShopCart.Platform.Domain.csproj dotnet/src/Contexts/Platform/ShopCart.Platform.Domain/packages.lock.json src/Contexts/Platform/ShopCart.Platform.Domain/
+COPY dotnet/src/Contexts/Platform/ShopCart.Platform/ShopCart.Platform.csproj dotnet/src/Contexts/Platform/ShopCart.Platform/packages.lock.json src/Contexts/Platform/ShopCart.Platform/
+COPY dotnet/src/ShopCart.Host/ShopCart.Host.csproj dotnet/src/ShopCart.Host/packages.lock.json src/ShopCart.Host/
+RUN dotnet restore src/ShopCart.Host/ShopCart.Host.csproj --locked-mode
+
+COPY dotnet/src src
+RUN dotnet publish src/ShopCart.Host/ShopCart.Host.csproj --configuration Release --no-restore --output /out
+
+# --- Etapa 2: ejecución ------------------------------------------------------------------------
+# Imagen "chiseled": sin shell ni gestor de paquetes, con usuario no root y con ICU, que SqlClient necesita
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS runtime
+WORKDIR /app
+COPY --from=build /out .
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    ASPNETCORE_ENVIRONMENT=Production \
+    DOTNET_gcServer=0
+EXPOSE 8080
+# Sin shell ni curl: el propio ejecutable hace de sonda (HealthProbe)
+HEALTHCHECK --interval=10s --timeout=5s --retries=6 CMD ["dotnet", "ShopCart.Host.dll", "--healthcheck"]
+ENTRYPOINT ["dotnet", "ShopCart.Host.dll"]

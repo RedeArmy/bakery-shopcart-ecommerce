@@ -162,6 +162,8 @@ jobs:
             dockerfile: frontend/Dockerfile
           - name: db-runner
             dockerfile: db/runner/Dockerfile
+          - name: dotnet
+            dockerfile: dotnet/Dockerfile
     steps:
       - uses: actions/checkout@v7
       - run: docker build --file ${{ matrix.dockerfile }} --tag shopcart-ci/${{ matrix.name }} .

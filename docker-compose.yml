@@ -114,6 +114,30 @@ services:
       retries: 6
       start_period: 10s
 
+  # Nuevo backend en .NET (ADR-0032). Atiende solo las rutas que ya migraron; el borde decide cuáles (docker/nginx/nginx.conf)
+  dotnet-api:
+    build:
+      context: .
+      dockerfile: dotnet/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Vacío: no se exporta telemetría. Con un colector (perfil observability) se apunta aquí
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    # La imagen no escribe en disco: el sistema de archivos es de solo lectura
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: [CMD, dotnet, ShopCart.Host.dll, --healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   frontend:
     build:
       context: .
@@ -135,6 +159,8 @@ services:
       backend:
         condition: service_healthy
       frontend:
+        condition: service_healthy
+      dotnet-api:
         condition: service_healthy
     ports:
       - '${EDGE_PORT:-8080}:8080'

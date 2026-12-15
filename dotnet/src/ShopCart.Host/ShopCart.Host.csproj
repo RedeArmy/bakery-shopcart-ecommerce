@@ -12,4 +12,7 @@
     <ProjectReference Include="..\Contexts\Platform\ShopCart.Platform\ShopCart.Platform.csproj" />
     <ProjectReference Include="..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShopCart.Host.Tests" />
+  </ItemGroup>
 </Project>

@@ -10,3 +10,8 @@ storage
 coverage
 *.md
 !README.md
+
+# .NET
+**/bin
+**/obj
+**/TestResults
