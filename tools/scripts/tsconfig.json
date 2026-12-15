@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "types": ["node"] },
-  "include": ["*.ts", "lib/**/*.ts", "tests/**/*.ts"]
+  "include": ["*.ts", "lib/**/*.ts", "baseline/**/*.ts", "tests/**/*.ts"]
 }
