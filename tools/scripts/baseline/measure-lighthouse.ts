@@ -5,8 +5,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { parseTarget } from '../lib/measurement-target.js';
 import { percentile } from '../lib/latency-stats.js';
 
 const LIGHTHOUSE = 'lighthouse@13.8.0';
@@ -23,14 +24,31 @@ const { values } = parseArgs({
     'base-url': { type: 'string', default: 'http://localhost:8080' },
     runs: { type: 'string', default: '3' },
     preset: { type: 'string', default: 'mobile' },
+    'allow-remote': { type: 'boolean', default: false },
   },
 });
 
-const baseUrl = values['base-url'].replace(/\/$/, '');
+const target = parseTarget(values['base-url'], values['allow-remote']);
 const runs = Number(values.runs);
 const preset = values.preset === 'desktop' ? 'desktop' : 'mobile';
 const chrome = process.env['CHROME_PATH'] ?? CHROME_CANDIDATES.find((path) => existsSync(path));
-if (chrome === undefined) throw new Error('Chrome or Edge was not found: set CHROME_PATH.');
+if (chrome === undefined || !existsSync(chrome)) {
+  throw new Error('Chrome or Edge was not found: set CHROME_PATH to its executable.');
+}
+
+// npx se busca junto a Node y no en el PATH: un directorio escribible del PATH podría poner otro programa en su lugar, y sin
+// shell los argumentos llegan tal cual, sin pasar por la interpretación de comillas
+function npxCli(): string {
+  const nodeDirectory = dirname(process.execPath);
+  const candidates = [
+    join(nodeDirectory, 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+    join(nodeDirectory, '..', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+  ];
+  const found = candidates.find((path) => existsSync(path));
+  if (found === undefined)
+    throw new Error('npx-cli.js was not found next to this Node installation.');
+  return found;
+}
 
 interface Scores {
   performance: number;
@@ -56,16 +74,15 @@ function once(url: string, directory: string, index: number): Scores {
     '--yes',
     LIGHTHOUSE,
     url,
-    `--chrome-path="${chrome}"`,
-    '--chrome-flags="--headless=new --no-sandbox"',
+    `--chrome-path=${chrome}`,
+    '--chrome-flags=--headless=new --no-sandbox',
     '--only-categories=performance,accessibility,best-practices,seo',
     '--output=json',
-    `--output-path="${output}"`,
+    `--output-path=${output}`,
     '--quiet',
   ];
   if (preset === 'desktop') args.push('--preset=desktop');
-  const result = spawnSync('npx', args, {
-    shell: true,
+  const result = spawnSync(process.execPath, [npxCli(), ...args], {
     stdio: ['ignore', 'ignore', 'pipe'],
     encoding: 'utf8',
   });
@@ -90,7 +107,7 @@ function once(url: string, directory: string, index: number): Scores {
 }
 
 async function firstProductId(): Promise<number> {
-  const response = await fetch(`${baseUrl}/api/v1/products?size=1`);
+  const response = await fetch(new URL('/api/v1/products?size=1', target));
   const body = (await response.json()) as { items: { idProduct: number }[] };
   const first = body.items[0];
   if (first === undefined) throw new Error('The catalogue is empty: load the demo data.');
@@ -112,7 +129,7 @@ const rows: string[] = [];
 try {
   for (const page of pages) {
     const results = Array.from({ length: runs }, (_, index) =>
-      once(`${baseUrl}${page.path}`, directory, index),
+      once(new URL(page.path, target).href, directory, index),
     );
     const of = (pick: (scores: Scores) => number): number => median(results.map(pick));
     rows.push(

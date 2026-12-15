@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { arch, cpus, platform, totalmem } from 'node:os';
 import { parseArgs } from 'node:util';
+import { parseTarget, safeOutputPath } from '../lib/measurement-target.js';
 import { formatMilliseconds, summarise, type LatencySummary } from '../lib/latency-stats.js';
 
 type Json = Record<string, unknown>;
@@ -37,11 +38,14 @@ const { values } = parseArgs({
     iterations: { type: 'string', default: '200' },
     warmup: { type: 'string', default: '20' },
     concurrency: { type: 'string', default: '1' },
+    'allow-remote': { type: 'boolean', default: false },
     out: { type: 'string' },
   },
 });
 
-const baseUrl = values['base-url'].replace(/\/$/, '');
+// Solo el equipo local, salvo que se pida otra cosa con --allow-remote; el archivo de salida, dentro del directorio de trabajo
+const target = parseTarget(values['base-url'], values['allow-remote']);
+const outputPath = values.out === undefined ? undefined : safeOutputPath(values.out, process.cwd());
 const iterations = Number(values.iterations);
 const warmup = Number(values.warmup);
 const concurrency = Number(values.concurrency);
@@ -61,7 +65,7 @@ async function call(
   if (options.token !== undefined) headers['Authorization'] = `Bearer ${options.token}`;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.idempotent === true) headers['Idempotency-Key'] = randomUUID();
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetch(new URL(path, target), {
     method,
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -323,7 +327,7 @@ async function main(): Promise<void> {
   const cpu = cpus()[0];
   const report = {
     label: values.label,
-    baseUrl,
+    baseUrl: target.origin,
     date: new Date().toISOString(),
     iterations,
     warmup,
@@ -337,7 +341,7 @@ async function main(): Promise<void> {
     },
     results,
   };
-  if (values.out !== undefined) writeFileSync(values.out, `${JSON.stringify(report, null, 2)}\n`);
+  if (outputPath !== undefined) writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`);
 
   const header =
     '| Flow | p50 ms | p95 ms | p99 ms | max ms | req/s | errors |\n|---|---:|---:|---:|---:|---:|---:|';

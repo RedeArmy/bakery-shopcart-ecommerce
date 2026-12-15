@@ -147,4 +147,4 @@ npx tsx tools/scripts/baseline/measure-bundle.ts
 npx tsx tools/scripts/baseline/measure-lighthouse.ts --base-url http://localhost:8080 --runs 3 --preset mobile
 ```
 
-`measure-api.ts` takes any base URL, so the same command measures the .NET host once a module has moved. A database that is not new gives different figures: drop it with `npm run sql:test:down` between runs.
+`measure-api.ts` takes the base URL of the server, so the same command measures the .NET host once a module has moved. The scripts only accept local addresses (`localhost`, `127.0.0.1`, `[::1]`) because a measurement sends hundreds of requests and creates orders; `--allow-remote` is needed to point one at another server, and the cloud metadata address is never accepted. The `--out` file must be a `.json` file inside the working directory. A database that is not new gives different figures: drop it with `npm run sql:test:down` between runs.
