@@ -1,6 +1,6 @@
 # Tools: scripts
 
-**Responsibility:** Spelling check, README sync, environment bootstrap and generators.
+**Responsibility:** Spelling check, README sync, environment bootstrap, generators and the baseline measurements (`baseline/`, see [baseline measurements](../../docs/operations/baseline-measurements.md)).
 
 **May contain:** TypeScript scripts run with tsx.
 
