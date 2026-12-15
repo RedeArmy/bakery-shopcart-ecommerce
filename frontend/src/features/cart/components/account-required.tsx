@@ -27,7 +27,7 @@ export function AccountRequired({
 }: Readonly<{ title: string; text: string; from: string }>) {
   return (
     <div className="space-y-3 rounded-card border border-stone-200 bg-white p-4">
-      <h3 className="font-display text-lg text-stone-900">{title}</h3>
+      <h2 className="font-display text-lg text-stone-900">{title}</h2>
       <p className="text-sm text-stone-600">{text}</p>
       <AccountActions from={from} />
     </div>

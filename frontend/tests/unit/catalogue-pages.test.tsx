@@ -329,6 +329,21 @@ describe('product page', () => {
     expect(await screen.findByText(/puede estar listo el mismo día/)).toBeDefined();
   });
 
+  it('holds the shape of the page while the product loads, so the footer does not jump', async () => {
+    installFakeApi({ 'GET /api/v1/products/7': () => new Promise<Response>(() => undefined) });
+    renderApp('/catalogue/7');
+    // Imagen a un lado y datos al otro, como la ficha: un esqueleto de unas líneas la dejaría más corta y el pie saltaría
+    const loading = await waitFor(() => {
+      const found = screen
+        .getAllByRole('status')
+        .find((node) => node.className.includes('md:grid-cols-2'));
+      expect(found).toBeDefined();
+      return found as HTMLElement;
+    });
+    expect(loading.getAttribute('aria-label')).toBe('Cargando…');
+    expect(loading.children).toHaveLength(2);
+  });
+
   it('shows the not-found view when the product does not exist', async () => {
     installFakeApi({ 'GET /api/v1/products/99': apiError(404, 'NOT_FOUND') });
     renderApp('/catalogue/99');
