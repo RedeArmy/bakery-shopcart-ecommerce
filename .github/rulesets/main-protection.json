@@ -45,7 +45,11 @@
           { "context": "sonarcloud" },
           { "context": "images (backend, backend/Dockerfile)" },
           { "context": "images (frontend, frontend/Dockerfile)" },
-          { "context": "images (db-runner, db/runner/Dockerfile)" }
+          { "context": "images (db-runner, db/runner/Dockerfile)" },
+          { "context": "images (dotnet, dotnet/Dockerfile)" },
+          { "context": "dotnet" },
+          { "context": "integration" },
+          { "context": "e2e" }
         ]
       }
     }
