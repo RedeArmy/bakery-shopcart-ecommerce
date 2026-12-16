@@ -64,7 +64,7 @@ describe('the users screen', () => {
     renderApp('/admin/users');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Usuarios' })).toBeDefined();
-    const items = await screen.findAllByRole('listitem');
+    const items = await within(screen.getByRole('main')).findAllByRole('listitem');
     const first = items[0] as HTMLElement;
     expect(within(first).getByText('Beto Gómez')).toBeDefined();
     expect(within(first).getByText('Cliente')).toBeDefined();
@@ -318,7 +318,8 @@ describe('deactivating and reactivating an account', () => {
     });
     renderApp('/admin/users');
 
-    const items = await screen.findAllByRole('listitem');
+    await screen.findByText('Ana Admin');
+    const items = within(screen.getByRole('main')).getAllByRole('listitem');
     const own = items[0] as HTMLElement;
     expect(within(own).getByText(/no se puede desactivar/)).toBeDefined();
     expect(within(own).queryByRole('button')).toBeNull();

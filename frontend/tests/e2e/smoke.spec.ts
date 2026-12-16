@@ -1,8 +1,9 @@
+// cspell:ignore personalizados
 import { expect, test } from '@playwright/test';
 
 test('the shop answers through the edge and shows its name', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveTitle('Pastelería');
+  await expect(page).toHaveTitle("Luca's Bakery | Pasteles y postres personalizados en Guatemala");
 });
 
 test('the API answers through the same origin', async ({ request }) => {

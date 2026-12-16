@@ -374,7 +374,7 @@ describe('home page', () => {
     });
     renderApp('/');
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Pasteles que se hornean/ }),
+      await screen.findByRole('heading', { level: 1, name: /Si lo puedes imaginar/ }),
     ).toBeDefined();
     expect(screen.getByText('Hecho por encargo', { selector: 'p.font-display' })).toBeDefined();
     expect(screen.getByText('Existencias apartadas')).toBeDefined();
