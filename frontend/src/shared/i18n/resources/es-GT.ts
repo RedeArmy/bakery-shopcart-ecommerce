@@ -55,8 +55,8 @@ export const esGT = {
     tagline: 'Pasteles y postres personalizados, hechos con cariño en Guatemala.',
     contact: 'Escríbanos',
     location: 'Guatemala',
-    whatsapp: 'WhatsApp {{phone}}',
-    facebook: "Facebook: Luca's Bakery",
+    whatsapp: 'WhatsApp',
+    facebook: "Luca's Bakery",
     shop: 'Tienda',
     account: 'Su cuenta',
     how: 'Cómo pedir',
@@ -68,7 +68,6 @@ export const esGT = {
     subtitle:
       "En Luca's Bakery horneamos a su medida para su celebración. Elija el tamaño y el sabor, escoja si lo recibe en su casa o lo recoge en una sucursal y pague con depósito bancario.",
     cta: 'Ver el catálogo',
-    sticker: 'Hecho a mano',
     heroNote: 'Usted elige la fecha de entrega.',
     marquee: {
       cakes: 'Pasteles',

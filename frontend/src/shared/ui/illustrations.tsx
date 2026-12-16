@@ -140,32 +140,3 @@ export function Treat({ kind, ...rest }: Readonly<{ kind: TreatKind } & SVGProps
   const Component = KINDS[kind];
   return <Component {...rest} />;
 }
-
-/** Composición de la portada: pastel, cupcake y galleta sobre un arco, con una estrella de «hecho a mano». */
-export function HeroIllustration(props: Readonly<SVGProps<SVGSVGElement>>) {
-  return (
-    <svg viewBox="0 0 420 420" fill="none" aria-hidden="true" focusable="false" {...props}>
-      <path d="M40 420V190a170 170 0 0 1 340 0v230z" fill="#f6cfc7" {...STROKE} />
-      <path d="M72 420V196a138 138 0 0 1 276 0v224z" fill="#fde8ea" {...STROKE} strokeWidth={2} />
-      <g transform="translate(70 130) scale(1.4)">
-        <Cake width={200} height={200} />
-      </g>
-      <g transform="translate(-4 252) scale(0.7)">
-        <Cupcake width={200} height={200} />
-      </g>
-      <g transform="translate(290 262) scale(0.6)">
-        <Cookie width={200} height={200} />
-      </g>
-      <g>
-        <circle cx="338" cy="84" r="46" fill="#f8de92" {...STROKE} />
-        <circle cx="338" cy="84" r="36" stroke={INK} strokeWidth="1.5" strokeDasharray="3 4" />
-        <path
-          d="M338 62l6.6 13.4 14.8 2.1-10.7 10.4 2.5 14.7-13.2-7-13.2 7 2.5-14.7-10.7-10.4 14.8-2.1z"
-          fill="#9f1239"
-          {...STROKE}
-          strokeWidth={2}
-        />
-      </g>
-    </svg>
-  );
-}
