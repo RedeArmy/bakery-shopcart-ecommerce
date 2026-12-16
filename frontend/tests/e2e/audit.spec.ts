@@ -6,7 +6,16 @@ import { expect, test } from './fixtures';
 test('the administrator reads the audit log and filters it by module and by identifier', async ({
   staff: page,
 }) => {
-  await page.getByRole('banner').getByRole('link', { name: 'Bitácora' }).click();
+  // La lista la sirve .NET, que acepta el token que emitió Express al iniciar sesión
+  const [log] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/v1/admin/audit-log') && response.request().method() === 'GET',
+    ),
+    page.getByRole('banner').getByRole('link', { name: 'Bitácora' }).click(),
+  ]);
+  expect(log.status()).toBe(200);
+  expect(log.headers()['api-supported-versions']).toBe('1.0');
   await expect(page.getByRole('heading', { level: 1, name: 'Bitácora' })).toBeVisible();
 
   // Con registros o sin ellos (depende de qué escenarios corrieron antes), pero siempre a la vista y nunca en blanco

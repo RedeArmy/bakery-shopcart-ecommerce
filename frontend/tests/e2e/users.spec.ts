@@ -6,7 +6,16 @@ import { expect, test } from './fixtures';
 test('the administrator finds the accounts, filters them by role and cannot deactivate their own', async ({
   staff: page,
 }) => {
-  await page.getByRole('banner').getByRole('link', { name: 'Usuarios' }).click();
+  // La lista la sirve .NET, que acepta el token que emitió Express al iniciar sesión
+  const [accounts] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/v1/admin/users') && response.request().method() === 'GET',
+    ),
+    page.getByRole('banner').getByRole('link', { name: 'Usuarios' }).click(),
+  ]);
+  expect(accounts.status()).toBe(200);
+  expect(accounts.headers()['api-supported-versions']).toBe('1.0');
   await expect(page.getByRole('heading', { level: 1, name: 'Usuarios' })).toBeVisible();
 
   // La semilla trae al menos la cuenta del administrador: la lista nunca está vacía
