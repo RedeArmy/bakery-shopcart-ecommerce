@@ -65,7 +65,7 @@ A migrated route has to answer what the stored procedure and `docs/api/openapi/o
 
 Known difference with Express, deliberate: the text of the validation messages is not the one of Zod (the code, the status and the field paths are).
 
-The 120 requests a minute per IP of the public catalogue are enforced at the edge (the `catalogue` zone of `docker/nginx/nginx.conf`), because the in-process limiter lives in Express. The edge answers 429 with the error of the contract. The headers of the proxy are defined once at server level and no `location` may redefine them (a test guards it): in nginx a single `proxy_set_header` in a location drops all the inherited ones, which left .NET without the real client address.
+The 120 requests a minute per IP of the public catalogue are enforced in .NET, the second layer of ADR-0010 (`ShopCart.WebKernel/RateLimiting`: fixed window in memory behind `IRateLimitStore`, `RateLimit-*` on every response, `Retry-After` and the error of the contract on a 429). nginx keeps only its coarse general cap, and answers its own 429 with the error of the contract. The client address comes from `X-Forwarded-For` with one trusted hop, as `trust proxy 1` does in Express: nginx replaces the header with the address it sees and the port of the service is not published. The headers of the proxy are defined once at server level and no `location` may redefine them (a test guards it): in nginx a single `proxy_set_header` in a location drops all the inherited ones, which left .NET without the real client address.
 
 ## Rules
 

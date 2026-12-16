@@ -117,7 +117,7 @@ Responses answer **429** with the standard error, `Retry-After` and `RateLimit-L
 | Global | IP | 300 / min |
 | `login`, `register` | IP + email | 5 / min and progressive lockout |
 | `refresh` | IP | 20 / min |
-| Public catalogue | IP | 120 / min (enforced at the edge, in the nginx `catalogue` zone, since .NET serves it; the edge answers with the standard error but without the `RateLimit-*` headers) |
+| Public catalogue | IP | 120 / min (applied by the .NET backend, same headers as the rest) |
 | `GET /checkout/payment-methods` | IP | 120 / min |
 | Guest cart | Guest token | 30 / min |
 | Authenticated writes | IDUser | 60 / min |

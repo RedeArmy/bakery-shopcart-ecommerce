@@ -15,6 +15,9 @@ public static class ApiResults
             new ApiErrorBody(new ApiErrorDetail("VALIDATION_ERROR", "Request validation failed", RequestId(context), issues)),
             statusCode: StatusCodes.Status400BadRequest);
 
+    public static IResult TooManyRequests(HttpContext context) =>
+        Error(context, StatusCodes.Status429TooManyRequests, "RATE_LIMITED", "Too many requests, try again later");
+
     private static IResult Error(HttpContext context, int status, string code, string message) =>
         Results.Json(new ApiErrorBody(new ApiErrorDetail(code, message, RequestId(context))), statusCode: status);
 

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Asp.Versioning;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.OpenApi;
 using ShopCart.Branches;
 using ShopCart.Catalogue;
@@ -7,6 +8,7 @@ using ShopCart.Host.Infrastructure;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
+using ShopCart.WebKernel.RateLimiting;
 
 // Modo de sonda para el HEALTHCHECK del contenedor: consulta el servicio en marcha y termina sin arrancar otro
 if (args.Contains(HealthProbe.Argument))
@@ -53,6 +55,17 @@ builder.Services.ConfigureAll<OpenApiOptions>(options => options.AddDocumentTran
     return Task.CompletedTask;
 }));
 
+// nginx es la única entrada (el puerto de este servicio no se publica) y reemplaza X-Forwarded-For con la dirección que ve, así que el
+// cliente no puede falsearla. Se confía en un salto y en cualquier origen de ese salto, igual que `trust proxy 1` en Express.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+builder.Services.AddRateLimiting();
+
 builder.Services.AddHealthChecks();
 builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
 builder.Services.AddPlatform();
@@ -61,6 +74,7 @@ builder.Services.AddCatalogue(_ => DatabaseSettings.ConnectionString(builder.Con
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseMiddleware<RequestIdMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();

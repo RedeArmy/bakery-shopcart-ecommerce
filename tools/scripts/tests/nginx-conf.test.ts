@@ -36,16 +36,18 @@ describe('docker/nginx/nginx.conf', () => {
     }
   });
 
-  it('gives the public catalogue its own zone, in every location that serves it from .NET', () => {
+  // La política fina (120 por minuto por IP, con RateLimit-* y Retry-After exacto) la aplica .NET; el borde solo pone el tope grueso.
+  // Una zona más estricta aquí cortaría antes que la aplicación y respondería sin esas cabeceras.
+  it('leaves the public catalogue the coarse general cap and sends it to .NET', () => {
     const catalogue = locations.filter(({ selector }) =>
       /\/api\/v1\/(categories|products)/.test(selector),
     );
     expect(catalogue).toHaveLength(3);
     for (const { body } of catalogue) {
-      expect(body).toMatch(/limit_req zone=catalogue /);
+      expect(body).toMatch(/limit_req zone=general /);
       expect(body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
     }
-    expect(conf).toMatch(/limit_req_zone \$binary_remote_addr zone=catalogue:\w+ rate=120r\/m;/);
+    expect(conf).not.toMatch(/zone=catalogue/);
   });
 
   it('answers the rate limit of the edge with the error of the contract', () => {
