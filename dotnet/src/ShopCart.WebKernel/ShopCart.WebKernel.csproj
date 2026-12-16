@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Piezas HTTP que comparten los contextos: la forma de error del contrato. El núcleo compartido no puede tenerlas porque no conoce ASP.NET Core -->
+  <!-- Piezas HTTP que comparten los contextos: la forma de error del contrato y la validación del token de acceso. El núcleo compartido no puede tenerlas porque no conoce ASP.NET Core -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <ProjectReference Include="..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
   </ItemGroup>
 </Project>

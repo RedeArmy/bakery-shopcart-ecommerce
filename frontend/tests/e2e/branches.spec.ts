@@ -5,7 +5,16 @@ import { expect, test } from './fixtures';
 test('an administrator adds a branch, edits it and removes it', async ({ staff: page }) => {
   // El administrador ve el mantenimiento de sucursales en el menú
   const header = page.getByRole('banner');
-  await header.getByRole('link', { name: 'Sucursales' }).click();
+  // La lista del administrador la sirve .NET, que acepta el token que emitió Express al iniciar sesión
+  const [list] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/admin/branches') && response.request().method() === 'GET',
+    ),
+    header.getByRole('link', { name: 'Sucursales' }).click(),
+  ]);
+  expect(list.status()).toBe(200);
+  expect(list.headers()['api-supported-versions']).toBe('1.0');
   await expect(page.getByRole('heading', { level: 1, name: 'Sucursales' })).toBeVisible();
   // Las dos sucursales de demostración ya están
   await expect(page.getByText('Sucursal Centro')).toBeVisible();

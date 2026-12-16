@@ -5,4 +5,6 @@ namespace ShopCart.Host.Tests;
 /// <summary>Arranca el Host real en memoria: las pruebas de aceptación recorren la misma tubería que producción.</summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder) =>
+        builder.UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret);
 }

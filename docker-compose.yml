@@ -131,6 +131,8 @@ services:
       DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-true}
       DB_APP_USER: ${DB_APP_USER:-shopcart_app}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      # El mismo secreto que firma los tokens en Express: mientras conviven, un token de uno lo acepta el otro
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       # Vacío: no se exporta telemetría. Con un colector (perfil observability) se apunta aquí
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     # La imagen no escribe en disco: el sistema de archivos es de solo lectura
