@@ -50,6 +50,16 @@ describe('docker/nginx/nginx.conf', () => {
     expect(conf).not.toMatch(/zone=catalogue/);
   });
 
+  // Una ubicación con otra ráfaga haría que la suite e2e (una sola IP, unas 250 llamadas en menos de 40 s) volviera a recibir 429 según la velocidad del ejecutor
+  it('uses the same burst in every location of the general zone', () => {
+    const general = locations.filter(({ body }) => /limit_req zone=general /.test(body));
+    expect(general.length).toBeGreaterThan(5);
+    for (const { body } of general) {
+      expect(body).toMatch(/limit_req zone=general burst=200 nodelay;/);
+    }
+    expect(conf).toMatch(/limit_req_zone \$binary_remote_addr zone=general:\w+ rate=300r\/m;/);
+  });
+
   it('answers the rate limit of the edge with the error of the contract', () => {
     expect(conf).toMatch(/error_page 429 = @rate_limited;/);
     expect(conf).toMatch(/"code":"RATE_LIMITED"/);
