@@ -4,6 +4,9 @@
     <Project Path="src/ShopCart.SharedKernel/ShopCart.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/Contexts/" />
+  <Folder Name="/src/Contexts/Branches/">
+    <Project Path="src/Contexts/Branches/ShopCart.Branches/ShopCart.Branches.csproj" />
+  </Folder>
   <Folder Name="/src/Contexts/Platform/">
     <Project Path="src/Contexts/Platform/ShopCart.Platform.Domain/ShopCart.Platform.Domain.csproj" />
     <Project Path="src/Contexts/Platform/ShopCart.Platform/ShopCart.Platform.csproj" />

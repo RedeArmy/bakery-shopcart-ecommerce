@@ -9,6 +9,8 @@ dotnet/
   src/
     ShopCart.Host/                       composition root: versioning, OpenAPI, Swagger UI, problem details, telemetry
     ShopCart.SharedKernel/               Money, Result, DomainError, IClock, handler interfaces (no dependencies)
+    Contexts/Branches/
+      ShopCart.Branches/                 pickup branches: reads through EF Core (no domain project until it has writes)
     Contexts/Platform/
       ShopCart.Platform.Domain/          pure domain: no ASP.NET Core, no EF Core
       ShopCart.Platform/                 application slices (Features/*), endpoints and the module entry point
@@ -44,7 +46,17 @@ The tests that start SQL Server need Docker running. Start the API with `dotnet 
 
 `dotnet/Dockerfile` builds from the repository root. The runtime image is a chiseled Ubuntu image (no shell, non-root user, with ICU), and the Compose service `dotnet-api` runs it with a read-only file system. The container has no curl, so its health check is the executable itself: `dotnet ShopCart.Host.dll --healthcheck` asks `/health/live` and exits 0 or 1.
 
-nginx sends one prefix per migrated context to `dotnet-api` (today `/api/v1/platform/`) and everything else to the Express backend. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
+nginx sends the migrated routes to `dotnet-api` (today `/api/v1/platform/` and the exact route `/api/v1/branches`) and everything else to the Express backend. A route that is only partly migrated gets an exact `location`, not a prefix: the public branch list is .NET while `/api/v1/admin/branches` is still Express. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
+
+## Database access
+
+The .NET backend reads tables through EF Core with hand-written mappings (`IEntityTypeConfiguration`); there are no EF migrations, the `V*` scripts own the schema (ADR-0032). The application account cannot read tables (ADR-0002), so each migrated context needs its read access in two places: a `GRANT SELECT` to the role `shopcart_reader` in a new migration (see `V0020`), and nothing else, because the runner adds the account to that role on every start. A schema-level `DENY` beats any `GRANT`, which is why the runner no longer denies `SELECT` on the schema.
+
+The connection comes from the same `DB_*` variables as the Express backend, or from `ConnectionStrings:ShopCart` when it is set.
+
+## Contract
+
+A migrated route has to answer what the stored procedure and `docs/api/openapi/openapi.yaml` say. Its acceptance test checks three things against a real SQL Server with the full schema: the body fulfils the OpenAPI schema (`OpenApiContract`), it equals the answer of the procedure it replaces on the same data (the oracle until the procedure is retired), and the permissions of the application account. See `ListBranchesTests`.
 
 ## Rules
 

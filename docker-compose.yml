@@ -119,8 +119,18 @@ services:
     build:
       context: .
       dockerfile: dotnet/Dockerfile
+    # Lee la base con la cuenta de la aplicación, que V0020 deja leer solo las tablas de los contextos ya migrados
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      DB_HOST: db
+      DB_PORT: 1433
+      DB_NAME: ${DB_NAME:-ShopCart}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-true}
+      DB_APP_USER: ${DB_APP_USER:-shopcart_app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       # Vacío: no se exporta telemetría. Con un colector (perfil observability) se apunta aquí
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     # La imagen no escribe en disco: el sistema de archivos es de solo lectura

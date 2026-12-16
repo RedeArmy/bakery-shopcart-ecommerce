@@ -9,6 +9,7 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <ProjectReference Include="..\Contexts\Branches\ShopCart.Branches\ShopCart.Branches.csproj" />
     <ProjectReference Include="..\Contexts\Platform\ShopCart.Platform\ShopCart.Platform.csproj" />
     <ProjectReference Include="..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
   </ItemGroup>
