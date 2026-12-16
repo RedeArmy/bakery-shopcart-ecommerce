@@ -3,8 +3,6 @@ const WHATSAPP_NUMBER = '50255547774';
 const INSTAGRAM_HANDLE = 'lucas._bakery';
 
 export const BRAND = {
-  /** Como se muestra el número (Guatemala, sin prefijo de país) */
-  phoneLabel: '5554 7774',
   instagramLabel: `@${INSTAGRAM_HANDLE}`,
   facebookUrl: 'https://www.facebook.com/LucasBakery',
   instagramUrl: `https://www.instagram.com/${INSTAGRAM_HANDLE}/`,

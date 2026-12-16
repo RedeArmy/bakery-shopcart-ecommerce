@@ -1,8 +1,9 @@
 import { Suspense, lazy } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { BrandMark } from '../../../shared/ui/brand-mark';
 import { ButtonLink } from '../../../shared/ui/button';
-import { HeroIllustration, Treat, treatKind } from '../../../shared/ui/illustrations';
+import { Treat, treatKind } from '../../../shared/ui/illustrations';
 import { Eyebrow, SectionHeading } from '../../../shared/ui/layout-kit';
 import { ErrorState, LoadingSkeleton } from '../../../shared/ui/states';
 import { CustomOrderBanner } from '../components/custom-order-banner';
@@ -72,12 +73,12 @@ export function HomePage() {
             <p className="text-sm font-medium text-stone-800">{t('home.heroNote')}</p>
           </div>
         </div>
-        <div className="relative mx-auto w-full max-w-sm md:max-w-none">
-          <HeroIllustration className="w-full" />
-          <span className="absolute left-2 top-3 -rotate-6 rounded-full border-2 border-stone-900 bg-white px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-widest shadow-pop">
-            {t('home.sticker')}
-          </span>
-        </div>
+        {/* El emblema ocupa el lugar de la antigua ilustración: cuadrado, centrado y sin pasar de su tamaño útil */}
+        <BrandMark
+          variant="emblem"
+          label={t('common.appName')}
+          className="mx-auto aspect-square w-full max-w-72 md:max-w-sm"
+        />
       </section>
 
       <div className="-mx-4 md:-mx-6">

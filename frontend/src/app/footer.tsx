@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { isStaffRole, useSession } from '../shared/auth';
 import { BRAND, whatsappUrl } from '../shared/brand';
 import { FacebookIcon, InstagramIcon, MapPinIcon, WhatsAppIcon } from '../shared/ui/icons';
+import { BrandMark } from '../shared/ui/brand-mark';
 import { CheckerStrip } from '../shared/ui/layout-kit';
 
 const LINK = 'text-stone-300 hover:text-white hover:underline';
@@ -21,7 +22,10 @@ export function Footer() {
       <CheckerStrip />
       <div className="mx-auto grid max-w-[1200px] gap-10 px-4 py-12 md:grid-cols-[2fr_1fr_1fr_1fr] md:px-6">
         <div>
-          <p className="font-display text-3xl font-semibold text-white">{t('common.appName')}</p>
+          <div className="flex items-center gap-3">
+            <BrandMark variant="symbol" className="size-14 shrink-0" />
+            <p className="font-display text-3xl font-semibold text-white">{t('common.appName')}</p>
+          </div>
           <p className="mt-1 text-xs font-semibold uppercase tracking-[0.2em] text-butter">
             {t('common.tagline')}
           </p>
@@ -81,7 +85,7 @@ export function Footer() {
                 className={`${LINK} ${CONTACT}`}
               >
                 <WhatsAppIcon className={ICON} />
-                <span>{t('footer.whatsapp', { phone: BRAND.phoneLabel })}</span>
+                <span>{t('footer.whatsapp')}</span>
               </a>
             </li>
             <li>

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { BrandMark } from '../../shared/ui/brand-mark';
 import { Awning } from '../../shared/ui/layout-kit';
 import { LoadingSkeleton } from '../../shared/ui/states';
 
@@ -12,9 +13,12 @@ export function Splash() {
     <div>
       <Awning />
       <div className="mx-auto max-w-[1200px] px-4 py-10 md:px-6">
-        <p className="mb-8 font-display text-4xl font-semibold italic text-stone-900">
-          {t('common.appName')}
-        </p>
+        <div className="mb-8 flex items-center gap-3">
+          <BrandMark variant="symbol" className="size-12 shrink-0" />
+          <p className="font-display text-4xl font-semibold italic text-stone-900">
+            {t('common.appName')}
+          </p>
+        </div>
         <LoadingSkeleton count={5} />
       </div>
     </div>
