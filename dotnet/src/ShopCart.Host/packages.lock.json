@@ -286,6 +286,15 @@
           "ShopCart.WebKernel": "[1.0.0, )"
         }
       },
+      "shopcart.dashboard": {
+        "type": "Project",
+        "dependencies": {
+          "Asp.Versioning.Http": "[10.2.3, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
+        }
+      },
       "shopcart.identity": {
         "type": "Project",
         "dependencies": {

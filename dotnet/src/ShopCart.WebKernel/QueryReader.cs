@@ -87,6 +87,45 @@ public static partial class QueryReader
         return null;
     }
 
+    /// <summary>Un día <c>yyyy-MM-dd</c> del calendario, como el <c>z.iso.date()</c> de Express; nulo si no viene.</summary>
+    public static DateOnly? Day(IQueryCollection query, string name, List<ValidationIssue> issues)
+    {
+        if (!query.TryGetValue(name, out var raw))
+        {
+            return null;
+        }
+
+        if (IsoDay().IsMatch(raw.ToString())
+            && DateOnly.TryParseExact(raw.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            return day;
+        }
+
+        issues.Add(new ValidationIssue(name, "Expected an ISO 8601 date, such as 2026-03-01"));
+        return null;
+    }
+
+    /// <summary>Una de las opciones permitidas, como el <c>z.enum</c> de Express; si falta, <paramref name="fallback"/>.</summary>
+    public static string Choice(IQueryCollection query, string name, IReadOnlyList<string> allowed, string fallback, List<ValidationIssue> issues)
+    {
+        if (!query.TryGetValue(name, out var raw))
+        {
+            return fallback;
+        }
+
+        var text = raw.ToString();
+        if (allowed.Contains(text, StringComparer.Ordinal))
+        {
+            return text;
+        }
+
+        issues.Add(new ValidationIssue(name, $"Expected one of: {string.Join(", ", allowed)}"));
+        return fallback;
+    }
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex IsoDay();
+
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex IsoInstant();
 }

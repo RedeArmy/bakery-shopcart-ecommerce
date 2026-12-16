@@ -28,7 +28,7 @@ internal static class Oracle
         {
             result[CamelKey(key)] = jsonColumns.Contains(key) && value is string json
                 ? CamelDeep(JsonNode.Parse(json))
-                : Value(value);
+                : Value(key, value);
         }
 
         return result;
@@ -42,6 +42,12 @@ internal static class Oracle
         JsonNode.DeepEquals(Normalise(actual), Normalise(expected));
 
     private static JsonNode? Normalise(JsonNode? node) => node is null ? null : JsonNode.Parse(node.ToJsonString());
+
+    /// <summary>Express escribe solo la fecha de las columnas DATE, que por convención terminan en Date o en Start (<c>isDateColumn</c>).</summary>
+    private static JsonNode? Value(string key, object? value) =>
+        value is DateTime day && (key.EndsWith("Date", StringComparison.Ordinal) || key.EndsWith("Start", StringComparison.Ordinal))
+            ? day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            : Value(value);
 
     private static JsonNode? Value(object? value) => value switch
     {
