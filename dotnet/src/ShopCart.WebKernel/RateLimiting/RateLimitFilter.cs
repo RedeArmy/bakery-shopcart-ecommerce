@@ -1,0 +1,45 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using ShopCart.SharedKernel;
+
+namespace ShopCart.WebKernel.RateLimiting;
+
+/// <summary>
+/// Aplica una política a las rutas de un grupo, con el comportamiento del limitador de Express: la clave es la dirección del cliente
+/// (ya resuelta por las cabeceras de nginx, que es el único proxy de confianza), las cabeceras <c>RateLimit-*</c> salen en cada
+/// respuesta y al pasar el límite se responde 429 con <c>Retry-After</c> y el error del contrato.
+/// </summary>
+public static class RateLimitFilter
+{
+    public static TBuilder RequireRateLimit<TBuilder>(this TBuilder builder, RateLimitPolicy policy)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.AddEndpointFilter(async (invocation, next) =>
+        {
+            var context = invocation.HttpContext;
+            var now = context.RequestServices.GetRequiredService<IClock>().UtcNow;
+            var key = $"{policy.Name}:ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+            var hit = context.RequestServices.GetRequiredService<IRateLimitStore>().Hit(key, policy.Window, now);
+
+            var resetSeconds = Math.Max(1, (int)Math.Ceiling((hit.ResetAt - now).TotalSeconds));
+            context.Response.Headers["RateLimit-Limit"] = policy.Limit.ToString(CultureInfo.InvariantCulture);
+            context.Response.Headers["RateLimit-Remaining"] = Math.Max(0, policy.Limit - hit.Count).ToString(CultureInfo.InvariantCulture);
+            context.Response.Headers["RateLimit-Reset"] = resetSeconds.ToString(CultureInfo.InvariantCulture);
+
+            if (hit.Count <= policy.Limit)
+            {
+                return await next(invocation);
+            }
+
+            context.Response.Headers.RetryAfter = resetSeconds.ToString(CultureInfo.InvariantCulture);
+            return ApiResults.TooManyRequests(context);
+        });
+
+    /// <summary>Registra el almacén de contadores; el Host lo llama una vez.</summary>
+    public static IServiceCollection AddRateLimiting(this IServiceCollection services)
+    {
+        services.AddSingleton<IRateLimitStore, MemoryRateLimitStore>();
+        return services;
+    }
+}

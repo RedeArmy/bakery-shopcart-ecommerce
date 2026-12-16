@@ -9,12 +9,16 @@ using ShopCart.Catalogue.Features.ListCategories;
 using ShopCart.Catalogue.Features.SearchProducts;
 using ShopCart.Catalogue.Infrastructure;
 using ShopCart.SharedKernel;
+using ShopCart.WebKernel.RateLimiting;
 
 namespace ShopCart.Catalogue;
 
 /// <summary>Punto de entrada público del contexto: el Host solo conoce estos dos métodos.</summary>
 public static class CatalogueModule
 {
+    /// <summary>Lecturas públicas del catálogo: 120 por minuto por IP, la política que antes aplicaba Express.</summary>
+    internal static readonly RateLimitPolicy ReadPolicy = new("catalogue", 120, TimeSpan.FromMinutes(1));
+
     /// <param name="connectionString">Cadena de la base de ShopCart, resuelta al primer uso; la cuenta de la aplicación solo lee las tablas del catálogo.</param>
     public static IServiceCollection AddCatalogue(this IServiceCollection services, Func<IServiceProvider, string> connectionString)
     {
@@ -32,7 +36,8 @@ public static class CatalogueModule
         var group = routes
             .NewVersionedApi("Catalogue")
             .MapGroup("/api/v{version:apiVersion}")
-            .HasApiVersion(new ApiVersion(1, 0));
+            .HasApiVersion(new ApiVersion(1, 0))
+            .RequireRateLimit(ReadPolicy);
 
         ListCategoriesEndpoint.Map(group);
         GetProductEndpoint.Map(group);

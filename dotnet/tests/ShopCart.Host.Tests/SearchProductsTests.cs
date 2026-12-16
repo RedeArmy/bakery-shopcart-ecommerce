@@ -120,13 +120,13 @@ public sealed class SearchProductsTests(ShopCartDatabaseFixture database) : IAsy
     }
 
     [Fact]
-    public async Task Reports_a_total_of_zero_for_a_page_beyond_the_last_like_the_procedure_does()
+    public async Task Still_reports_how_many_there_are_for_a_page_beyond_the_last()
     {
         var response = await ApiClient.GetAsync(database, Path + "?page=9");
 
         response.Body!["items"]!.AsArray().ShouldBeEmpty();
-        // Es lo que hace Express hoy (el total sale de las filas de la página); se conserva hasta decidir cambiarlo a propósito
-        response.Body["total"]!.GetValue<int>().ShouldBe(0);
+        response.Body["total"]!.GetValue<int>().ShouldBe(4);
+        response.Body["page"]!.GetValue<int>().ShouldBe(9);
     }
 
     [Theory]
@@ -211,11 +211,27 @@ public sealed class SearchProductsTests(ShopCartDatabaseFixture database) : IAsy
         return "?" + string.Join('&', parts);
     }
 
-    /// <summary>El procedimiento que reemplaza la ruta, con la forma de página que sirve Express.</summary>
+    /// <summary>
+    /// El procedimiento que reemplaza la ruta, con la forma de página del contrato. El procedimiento lee el total de las filas de la página,
+    /// así que una página vacía se compara con el total de la primera página de la misma búsqueda.
+    /// </summary>
     private async Task<JsonNode> ProcedureAnswer(Case testCase)
     {
+        var rows = await RunProcedure(testCase, testCase.Page, testCase.Size);
+        var counted = rows.Count > 0 ? rows : await RunProcedure(testCase, 1, 1);
+        return new JsonObject
+        {
+            ["items"] = Oracle.Rows(rows),
+            ["page"] = testCase.Page,
+            ["size"] = testCase.Size,
+            ["total"] = counted.Count == 0 ? 0 : Convert.ToInt32(counted[0]["TotalCount"], CultureInfo.InvariantCulture),
+        };
+    }
+
+    private async Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> RunProcedure(Case testCase, int page, int size)
+    {
         int? categoryId = testCase.Category is null ? null : await _data.CategoryId(testCase.Category);
-        var rows = await database.QueryAsync(
+        return await database.QueryAsync(
             "EXEC dbo.SP_Products_Search @Query = @q, @IDCategory = @category, @MinPrice = @min, @MaxPrice = @max, @InStockOnly = @stock, @IncludeInactive = 0, @SortBy = @sort, @PageNumber = @page, @PageSize = @size",
             ("@q", testCase.Text?.Trim()),
             ("@category", categoryId),
@@ -223,14 +239,7 @@ public sealed class SearchProductsTests(ShopCartDatabaseFixture database) : IAsy
             ("@max", testCase.Max is null ? null : decimal.Parse(testCase.Max, CultureInfo.InvariantCulture)),
             ("@stock", testCase.InStock),
             ("@sort", testCase.Sort),
-            ("@page", testCase.Page),
-            ("@size", testCase.Size));
-        return new JsonObject
-        {
-            ["items"] = Oracle.Rows(rows),
-            ["page"] = testCase.Page,
-            ["size"] = testCase.Size,
-            ["total"] = rows.Count == 0 ? 0 : Convert.ToInt32(rows[0]["TotalCount"], CultureInfo.InvariantCulture),
-        };
+            ("@page", page),
+            ("@size", size));
     }
 }

@@ -2715,6 +2715,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProductDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
         };

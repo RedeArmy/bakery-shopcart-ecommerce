@@ -112,6 +112,7 @@ public sealed class GetProductTests(ShopCartDatabaseFixture database) : IAsyncLi
         response.Status.ShouldBe(HttpStatusCode.BadRequest);
         ErrorOf(response).ShouldBe("VALIDATION_ERROR");
         ((string)response.Body!["error"]!["details"]![0]!["path"]!).ShouldBe("id");
+        OpenApiContract.Load().Check("GET", $"/api/v1/products/{id}", 400, response.Body).ShouldBeEmpty();
     }
 
     [Fact]

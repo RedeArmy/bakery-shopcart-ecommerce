@@ -80,3 +80,11 @@ test('the catalogue maintenance of the administrator is still served by Express'
   expect(response.status()).toBe(401);
   expect(response.headers()['api-supported-versions']).toBeUndefined();
 });
+
+test('a page past the last one still reports how many products there are', async ({ request }) => {
+  const response = await request.get('/api/v1/products?page=999');
+  expect(response.status()).toBe(200);
+  const page = (await response.json()) as { items: unknown[]; total: number };
+  expect(page.items).toHaveLength(0);
+  expect(page.total).toBeGreaterThan(0);
+});
