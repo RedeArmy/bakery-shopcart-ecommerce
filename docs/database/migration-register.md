@@ -487,7 +487,7 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Online impact | Metadata only, no locks on user tables |
 | Compatibility | The Express backend is not affected: it executes procedures |
 | Rollback | `REVOKE SELECT` on the eight tables from the role; not scripted, because it would break the routes already served by .NET |
-| Tests | `DashboardReadPermissionTests` in `dotnet/tests/ShopCart.Host.Tests` read the granted columns as the application account and check that the ungranted ones cannot be read; the end-to-end suite checks it on the real stack |
+| Tests | `DashboardReadPermissionTests` in `dotnet/tests/ShopCart.Host.Tests` read the granted columns as the application account and check that the columns that are not granted cannot be read; the end-to-end suite checks it on the real stack |
 | Author, date | Eder Yafeth Garcia Quiroa, 16 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
