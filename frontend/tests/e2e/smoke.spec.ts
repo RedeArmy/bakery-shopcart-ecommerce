@@ -31,3 +31,20 @@ test('the API answers are not compressed, because they carry session data (BREAC
   expect(response.status()).toBe(200);
   expect(response.headers()['content-encoding']).toBeUndefined();
 });
+
+test('the public branch list is served by the .NET backend through the edge', async ({
+  request,
+}) => {
+  const response = await request.get('/api/v1/branches');
+  expect(response.status()).toBe(200);
+  // Solo el backend en .NET anuncia las versiones de la API; Express no manda esta cabecera
+  expect(response.headers()['api-supported-versions']).toBe('1.0');
+  expect(Array.isArray(await response.json())).toBe(true);
+});
+
+test('the branch administration is still served by Express', async ({ request }) => {
+  const response = await request.get('/api/v1/admin/branches');
+  // Sin sesión el panel responde 401 desde Express; si el borde lo enviara al .NET respondería 404
+  expect(response.status()).toBe(401);
+  expect(response.headers()['api-supported-versions']).toBeUndefined();
+});

@@ -1,0 +1,96 @@
+using Microsoft.Data.SqlClient;
+using Testcontainers.MsSql;
+
+namespace ShopCart.Host.Tests;
+
+/// <summary>
+/// SQL Server 2022 real con el esquema de producción: los scripts V, R y S del repositorio, en el orden del ejecutor Node
+/// (V, luego R, luego S, por número). Así las pruebas leen las mismas tablas que verá EF Core y pueden ejecutar los
+/// procedimientos que todavía existen como oráculo de paridad.
+/// </summary>
+public sealed class ShopCartDatabaseFixture : IAsyncLifetime
+{
+    // Collation del proyecto (ADR-0025): el orden por nombre depende de ella
+    private const string Collation = "Latin1_General_100_CI_AS_SC";
+    private const string DatabaseName = "ShopCart";
+
+    private readonly MsSqlContainer _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+
+    public string ConnectionString => new SqlConnectionStringBuilder(_container.GetConnectionString())
+    {
+        InitialCatalog = DatabaseName,
+    }.ConnectionString;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _container.StartAsync();
+        await using (var master = new SqlConnection(_container.GetConnectionString()))
+        {
+            await master.OpenAsync();
+            await ExecuteAsync(master, $"CREATE DATABASE [{DatabaseName}] COLLATE {Collation}");
+        }
+
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await ExecuteAsync(connection, DatabaseScripts.ControlTables());
+        foreach (var script in DatabaseScripts.InExecutionOrder())
+        {
+            foreach (var batch in DatabaseScripts.Batches(await File.ReadAllTextAsync(script)))
+            {
+                await ExecuteAsync(connection, batch);
+            }
+        }
+
+        await ProvisionApplicationAccountAsync(connection);
+    }
+
+    /// <summary>
+    /// Lo que hace <c>provisionAppLogin</c> del ejecutor Node al final de cada arranque (db/runner/src/database.ts): la cuenta de la
+    /// aplicación ejecuta procedimientos, lee solo por el rol shopcart_reader y no escribe. Se repite aquí porque el ejecutor es de Node;
+    /// la pila completa (e2e) comprueba el original.
+    /// </summary>
+    private static async Task ProvisionApplicationAccountAsync(SqlConnection connection) =>
+        await ExecuteAsync(connection, """
+            CREATE USER shopcart_app WITHOUT LOGIN;
+            GRANT EXECUTE ON SCHEMA::dbo TO shopcart_app;
+            ALTER ROLE shopcart_reader ADD MEMBER shopcart_app;
+            REVOKE SELECT ON SCHEMA::dbo FROM shopcart_app;
+            DENY INSERT, UPDATE, DELETE ON SCHEMA::dbo TO shopcart_app;
+            """);
+
+    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+
+    public async Task ExecuteAsync(string sql)
+    {
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await ExecuteAsync(connection, sql);
+    }
+
+    public async Task<IReadOnlyList<Dictionary<string, object?>>> QueryAsync(string sql)
+    {
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<Dictionary<string, object?>>();
+        while (await reader.ReadAsync())
+        {
+            var row = new Dictionary<string, object?>(StringComparer.Ordinal);
+            for (var index = 0; index < reader.FieldCount; index++)
+            {
+                row[reader.GetName(index)] = await reader.IsDBNullAsync(index) ? null : reader.GetValue(index);
+            }
+
+            rows.Add(row);
+        }
+
+        return rows;
+    }
+
+    private static async Task ExecuteAsync(SqlConnection connection, string sql)
+    {
+        await using var command = new SqlCommand(sql, connection) { CommandTimeout = 120 };
+        await command.ExecuteNonQueryAsync();
+    }
+}

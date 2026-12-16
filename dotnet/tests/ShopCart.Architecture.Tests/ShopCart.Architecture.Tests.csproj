@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
     <ProjectReference Include="..\..\src\Contexts\Platform\ShopCart.Platform.Domain\ShopCart.Platform.Domain.csproj" />
     <ProjectReference Include="..\..\src\Contexts\Platform\ShopCart.Platform\ShopCart.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Contexts\Branches\ShopCart.Branches\ShopCart.Branches.csproj" />
     <ProjectReference Include="..\..\src\ShopCart.Host\ShopCart.Host.csproj" />
   </ItemGroup>
 </Project>

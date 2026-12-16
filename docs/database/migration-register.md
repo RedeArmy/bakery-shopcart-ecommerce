@@ -63,6 +63,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0017 | `V0017__payment_methods_maintenance.sql` | Payment methods maintenance | Schema, additive | Medium | Draft |
 | V0018 | `V0018__remove_guest_recovery.sql` | Remove the guest recovery | Schema, contract | Low | Draft |
 | V0019 | `V0019__add_packaging_units.sql` | Packagings share one stock in units | Schema, additive | High | Draft |
+| V0020 | `V0020__add_read_role_for_the_dotnet_backend.sql` | Read role for the .NET backend | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -412,6 +413,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0020: Read role for the .NET backend
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0020__add_read_role_for_the_dotnet_backend.sql` |
+| SHA-256 | `d946658f4fc8e977cc6b5d86c4506d044a20c35b1821e40b6b9c38c41877716f` |
+| Description | The .NET backend reads tables with EF Core instead of running procedures ([ADR-0032](../adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)), and [ADR-0002](../adr/0002-critical-rules-in-stored-procedures-and-checks.md) kept the application account away from every table. The migration creates the role `shopcart_reader` and grants it `SELECT` on the tables the migrated contexts read. The runner adds the application account to the role on every start (`provisionAppLogin`) and removes the schema-wide `DENY SELECT` of V0009, because a `DENY` at schema level beats any `GRANT` on a table or through a role (checked on SQL Server 2022). |
+| Objects created, altered or dropped | Role `shopcart_reader`; `SELECT` on `dbo.Branches` and `dbo.Orders` granted to it |
+| Key rules | A role exists in any database, so the migration needs no guard when the application account is missing (CI). The `DENY` of `INSERT`, `UPDATE` and `DELETE` on the schema stays: writes keep going through procedures until their module migrates. A table the role was not granted is still unreadable. Each module migration adds its own minimal `GRANT` in a later migration |
+| Depends on | V0015 (`Branches`) |
+| Data migration | None |
+| Online impact | Metadata only, no locks on user tables |
+| Compatibility | The Express backend is not affected: it executes procedures, and ownership chaining gives it the tables inside them |
+| Rollback | `DROP ROLE shopcart_reader` after removing its members, plus restoring the `DENY SELECT` in the runner; not scripted, because it would break the routes already served by .NET |
+| Tests | `ListBranchesTests` in `dotnet/tests/ShopCart.Host.Tests`: the application account reads `Branches` and `Orders`, cannot read `Users` and cannot delete a branch, seen failing with the grants removed. The end-to-end suite checks it on the real stack, where the runner provisions the account |
+| Author, date | Eder Yafeth Garcia Quiroa, 15 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -496,3 +516,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 7 November 2026 | V0017 and S0007 added: payment methods maintenance | Eder Yafeth Garcia Quiroa |
 | 8 November 2026 | V0018 added: the guest recovery is removed | Eder Yafeth Garcia Quiroa |
 | 9 November 2026 | V0019 added: packagings share one stock measured in units | Eder Yafeth Garcia Quiroa |
+| 15 December 2026 | V0020 added: read role for the .NET backend | Eder Yafeth Garcia Quiroa |
