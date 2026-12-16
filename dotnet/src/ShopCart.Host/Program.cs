@@ -8,6 +8,7 @@ using ShopCart.Host.Infrastructure;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
+using ShopCart.WebKernel.Authentication;
 using ShopCart.WebKernel.RateLimiting;
 
 // Modo de sonda para el HEALTHCHECK del contenedor: consulta el servicio en marcha y termina sin arrancar otro
@@ -65,6 +66,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 builder.Services.AddRateLimiting();
+builder.Services.AddAccessTokenAuthentication();
 
 builder.Services.AddHealthChecks();
 builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
@@ -78,6 +80,8 @@ app.UseForwardedHeaders();
 app.UseMiddleware<RequestIdMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Una sola fuente de la especificación: el JSON por versión. Swagger UI solo la muestra y no existe en producción
 app.MapOpenApi().WithDocumentPerVersion();

@@ -60,6 +60,16 @@ describe('docker/nginx/nginx.conf', () => {
     expect(conf).toMatch(/limit_req_zone \$binary_remote_addr zone=general:\w+ rate=300r\/m;/);
   });
 
+  // El método decide el backend: si esta ruta fuera de .NET para todos los métodos, el alta de sucursales dejaría de funcionar
+  it('sends only the reads of the administrator branches to .NET and keeps the writes in Express', () => {
+    const location = locations.find(({ selector }) => selector === '= /api/v1/admin/branches');
+    expect(location?.body).toMatch(/proxy_pass http:\/\/\$admin_branches_upstream;/);
+    const map = /map \$request_method \$admin_branches_upstream \{([^}]*)\}/.exec(conf)?.[1] ?? '';
+    expect(map).toMatch(/default backend_upstream;/);
+    expect(map).toMatch(/GET dotnet_upstream;/);
+    expect(map.match(/dotnet_upstream/g)).toHaveLength(1);
+  });
+
   it('answers the rate limit of the edge with the error of the contract', () => {
     expect(conf).toMatch(/error_page 429 = @rate_limited;/);
     expect(conf).toMatch(/"code":"RATE_LIMITED"/);

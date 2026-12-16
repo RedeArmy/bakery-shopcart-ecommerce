@@ -15,6 +15,15 @@ public static class ApiResults
             new ApiErrorBody(new ApiErrorDetail("VALIDATION_ERROR", "Request validation failed", RequestId(context), issues)),
             statusCode: StatusCodes.Status400BadRequest);
 
+    public static IResult Unauthenticated(HttpContext context) =>
+        Error(context, StatusCodes.Status401Unauthorized, "UNAUTHENTICATED", "Authentication is required");
+
+    public static IResult TokenInvalid(HttpContext context) =>
+        Error(context, StatusCodes.Status401Unauthorized, "TOKEN_INVALID", "The access token is invalid or expired");
+
+    public static IResult Forbidden(HttpContext context) =>
+        Error(context, StatusCodes.Status403Forbidden, "FORBIDDEN", "The role is not allowed to do this");
+
     public static IResult TooManyRequests(HttpContext context) =>
         Error(context, StatusCodes.Status429TooManyRequests, "RATE_LIMITED", "Too many requests, try again later");
 

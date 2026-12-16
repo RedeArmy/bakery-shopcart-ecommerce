@@ -5,7 +5,7 @@ using ShopCart.SharedKernel;
 namespace ShopCart.Branches.Features.ListBranches;
 
 /// <summary>
-/// Lectura pública: las sucursales activas con sus pedidos abiertos. Es una proyección directa, sin cargar entidades: una
+/// Las sucursales con sus pedidos abiertos: las activas para el público y, con <c>IncludeInactive</c>, también las desactivadas para la administración. Es una proyección directa, sin cargar entidades: una
 /// consulta sin estado no necesita un agregado.
 /// </summary>
 internal sealed class ListBranchesHandler(BranchesDbContext database)
@@ -14,8 +14,8 @@ internal sealed class ListBranchesHandler(BranchesDbContext database)
     public async Task<IReadOnlyList<BranchResponse>> HandleAsync(ListBranchesQuery query, CancellationToken cancellationToken) =>
         await database.Branches
             .AsNoTracking()
-            .Where(branch => branch.IsActive)
-            // Mismo orden que el procedimiento que reemplaza: activas primero (aquí todas lo son), por nombre y luego por id
+            .Where(branch => branch.IsActive || query.IncludeInactive)
+            // Mismo orden que el procedimiento que reemplaza: activas primero, por nombre y luego por id
             .OrderByDescending(branch => branch.IsActive)
             .ThenBy(branch => branch.Name)
             .ThenBy(branch => branch.Id)

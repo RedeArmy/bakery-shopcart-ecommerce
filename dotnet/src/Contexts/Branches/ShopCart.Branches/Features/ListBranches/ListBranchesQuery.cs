@@ -1,3 +1,4 @@
 namespace ShopCart.Branches.Features.ListBranches;
 
-public sealed record ListBranchesQuery;
+/// <param name="IncludeInactive">Solo la administración ve también las sucursales desactivadas.</param>
+public sealed record ListBranchesQuery(bool IncludeInactive = false);

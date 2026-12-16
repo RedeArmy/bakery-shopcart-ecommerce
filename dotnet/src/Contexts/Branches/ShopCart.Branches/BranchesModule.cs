@@ -31,6 +31,12 @@ public static class BranchesModule
             .HasApiVersion(new ApiVersion(1, 0));
 
         ListBranchesEndpoint.Map(group);
+
+        var administration = routes
+            .NewVersionedApi("Branches")
+            .MapGroup("/api/v{version:apiVersion}/admin/branches")
+            .HasApiVersion(new ApiVersion(1, 0));
+        ListBranchesEndpoint.MapAdministration(administration);
         return routes;
     }
 }

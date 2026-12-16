@@ -88,3 +88,28 @@ test('a page past the last one still reports how many products there are', async
   expect(page.items).toHaveLength(0);
   expect(page.total).toBeGreaterThan(0);
 });
+
+test('the branch list of the administrator asks for a token and answers the error of the contract', async ({
+  request,
+}) => {
+  const response = await request.get('/api/v1/admin/branches');
+  expect(response.status()).toBe(401);
+  // Un 401 de la autorización responde antes del endpoint y no lleva la cabecera de versiones; que lo sirve .NET lo prueba el e2e de sucursales
+  const body = (await response.json()) as { error: { code: string; requestId: string } };
+  expect(body.error.code).toBe('UNAUTHENTICATED');
+  expect(body.error.requestId).toBe(response.headers()['x-request-id']);
+
+  const invalid = await request.get('/api/v1/admin/branches', {
+    headers: { Authorization: 'Bearer not-a-token' },
+  });
+  expect(invalid.status()).toBe(401);
+  expect(((await invalid.json()) as { error: { code: string } }).error.code).toBe('TOKEN_INVALID');
+});
+
+test('the writes on the branches of the administrator are still served by Express', async ({
+  request,
+}) => {
+  const response = await request.post('/api/v1/admin/branches', { data: {} });
+  expect(response.status()).toBe(401);
+  expect(response.headers()['api-supported-versions']).toBeUndefined();
+});

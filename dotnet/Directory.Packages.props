@@ -8,6 +8,7 @@
   <ItemGroup Label="Host">
     <!-- Los paquetes de ASP.NET Core siguen la línea 10.0 (LTS), no la 11 -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
     <PackageVersion Include="Asp.Versioning.OpenApi" Version="10.2.3" />
     <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
@@ -16,6 +17,11 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Transitive pins">
+    <!-- Lo trae JwtBearer en 10.0.2, con un aviso de gravedad alta (GHSA-jhxf-6qff-p2jg, denegación de servicio); corregido en 10.0.16 -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Data">

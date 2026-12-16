@@ -7,5 +7,7 @@ namespace ShopCart.Host.Tests;
 public sealed class DatabaseApiFactory(string connectionString) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("ConnectionStrings:ShopCart", connectionString);
+        builder
+            .UseSetting("ConnectionStrings:ShopCart", connectionString)
+            .UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret);
 }
