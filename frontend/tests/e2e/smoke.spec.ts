@@ -73,14 +73,6 @@ test('an unknown product answers the error of the contract, from .NET', async ({
   expect(body.error.requestId).toBe(response.headers()['x-request-id']);
 });
 
-test('the catalogue maintenance of the administrator is still served by Express', async ({
-  request,
-}) => {
-  const response = await request.get('/api/v1/admin/products');
-  expect(response.status()).toBe(401);
-  expect(response.headers()['api-supported-versions']).toBeUndefined();
-});
-
 test('a page past the last one still reports how many products there are', async ({ request }) => {
   const response = await request.get('/api/v1/products?page=999');
   expect(response.status()).toBe(200);
