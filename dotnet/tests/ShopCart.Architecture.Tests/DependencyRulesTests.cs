@@ -1,6 +1,7 @@
 using System.Reflection;
 using NetArchTest.Rules;
 using ShopCart.Branches;
+using ShopCart.Audit;
 using ShopCart.Catalogue;
 using ShopCart.Identity;
 using ShopCart.Platform;
@@ -20,11 +21,12 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Branches = typeof(BranchesModule).Assembly;
     private static readonly Assembly Catalogue = typeof(CatalogueModule).Assembly;
     private static readonly Assembly Identity = typeof(IdentityModule).Assembly;
+    private static readonly Assembly Audit = typeof(AuditModule).Assembly;
     private static readonly Assembly WebKernel = typeof(ApiResults).Assembly;
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
-    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity"];
+    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit"];
 
     public static TheoryData<string> ContextNames => new(AllContexts);
 
@@ -34,6 +36,7 @@ public sealed class DependencyRulesTests
         "Branches" => Branches,
         "Catalogue" => Catalogue,
         "Identity" => Identity,
+        "Audit" => Audit,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -133,6 +136,7 @@ public sealed class DependencyRulesTests
         referencedByHost.ShouldContain(Branches.GetName().Name);
         referencedByHost.ShouldContain(Catalogue.GetName().Name);
         referencedByHost.ShouldContain(Identity.GetName().Name);
+        referencedByHost.ShouldContain(Audit.GetName().Name);
     }
 
     [Theory]
@@ -165,7 +169,7 @@ public sealed class DependencyRulesTests
     {
         var result = Types.InAssembly(WebKernel)
             .ShouldNot()
-            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
+            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));

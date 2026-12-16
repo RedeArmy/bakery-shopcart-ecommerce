@@ -3,6 +3,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.OpenApi;
 using ShopCart.Branches;
+using ShopCart.Audit;
 using ShopCart.Catalogue;
 using ShopCart.Identity;
 using ShopCart.Host.Infrastructure;
@@ -74,6 +75,7 @@ builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
 builder.Services.AddPlatform();
 builder.Services.AddBranches(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 builder.Services.AddCatalogue(_ => DatabaseSettings.ConnectionString(builder.Configuration));
+builder.Services.AddAudit(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 builder.Services.AddIdentity(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 
 var app = builder.Build();
@@ -101,6 +103,7 @@ app.MapPlatform();
 app.MapBranches();
 app.MapCatalogue();
 app.MapIdentity();
+app.MapAudit();
 
 await app.RunAsync();
 return 0;
