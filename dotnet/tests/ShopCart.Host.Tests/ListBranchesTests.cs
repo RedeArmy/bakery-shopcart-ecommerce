@@ -12,7 +12,8 @@ namespace ShopCart.Host.Tests;
 /// aplicación puede leerlo sin poder tocar nada más.
 /// </summary>
 [Trait("Category", "Database")]
-public sealed class ListBranchesTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
+[Collection(SharedDatabase.Name)]
+public sealed class ListBranchesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
 {
     private const string Path = "/api/v1/branches";
 
@@ -103,10 +104,10 @@ public sealed class ListBranchesTests(ShopCartDatabaseFixture database) : IClass
     {
         await Seed();
 
-        (await AsApplication("SELECT COUNT(*) FROM dbo.Branches")).ShouldBeNull();
-        (await AsApplication("SELECT COUNT(*) FROM dbo.Orders")).ShouldBeNull();
-        (await AsApplication("SELECT COUNT(*) FROM dbo.Users")).ShouldNotBeNull();
-        (await AsApplication("DELETE FROM dbo.Branches")).ShouldNotBeNull();
+        (await database.AsApplicationAsync("SELECT COUNT(*) FROM dbo.Branches")).ShouldBeNull();
+        (await database.AsApplicationAsync("SELECT COUNT(*) FROM dbo.Orders")).ShouldBeNull();
+        (await database.AsApplicationAsync("SELECT COUNT(*) FROM dbo.Users")).ShouldNotBeNull();
+        (await database.AsApplicationAsync("DELETE FROM dbo.Branches")).ShouldNotBeNull();
     }
 
     private async Task<(HttpStatusCode Status, JsonNode Body)> Get()
@@ -139,21 +140,6 @@ public sealed class ListBranchesTests(ShopCartDatabaseFixture database) : IClass
         }
 
         return answer.ToJsonString();
-    }
-
-    /// <summary>Devuelve null si la sentencia se ejecuta y un texto con el error si la base la rechaza.</summary>
-    private async Task<string?> AsApplication(string statement)
-    {
-        try
-        {
-            await database.ExecuteAsync($"EXECUTE AS USER = 'shopcart_app'; {statement}; REVERT;");
-            return null;
-        }
-        catch (Microsoft.Data.SqlClient.SqlException exception)
-        {
-            await database.ExecuteAsync("IF USER_NAME() <> 'dbo' REVERT;");
-            return exception.Message;
-        }
     }
 
     private async Task Seed()

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Piezas HTTP que comparten los contextos: la forma de error del contrato. El núcleo compartido no puede tenerlas porque no conoce ASP.NET Core -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

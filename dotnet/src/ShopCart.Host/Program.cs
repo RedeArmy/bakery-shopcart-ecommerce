@@ -2,6 +2,7 @@ using System.Reflection;
 using Asp.Versioning;
 using Microsoft.AspNetCore.OpenApi;
 using ShopCart.Branches;
+using ShopCart.Catalogue;
 using ShopCart.Host.Infrastructure;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
@@ -56,6 +57,7 @@ builder.Services.AddHealthChecks();
 builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
 builder.Services.AddPlatform();
 builder.Services.AddBranches(_ => DatabaseSettings.ConnectionString(builder.Configuration));
+builder.Services.AddCatalogue(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 
 var app = builder.Build();
 
@@ -77,6 +79,7 @@ if (!app.Environment.IsProduction())
 app.MapHealthChecks("/health/live");
 app.MapPlatform();
 app.MapBranches();
+app.MapCatalogue();
 
 await app.RunAsync();
 return 0;

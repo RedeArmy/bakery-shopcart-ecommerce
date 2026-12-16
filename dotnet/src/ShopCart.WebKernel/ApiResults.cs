@@ -1,0 +1,23 @@
+using Microsoft.AspNetCore.Http;
+
+namespace ShopCart.WebKernel;
+
+/// <summary>Respuestas de error con la forma del contrato. El identificador de la solicitud lo pone el Host antes de llegar aquí.</summary>
+public static class ApiResults
+{
+    public const string RequestIdHeader = "X-Request-Id";
+
+    public static IResult NotFound(HttpContext context, string message) =>
+        Error(context, StatusCodes.Status404NotFound, "NOT_FOUND", message);
+
+    public static IResult ValidationFailed(HttpContext context, IReadOnlyList<ValidationIssue> issues) =>
+        Results.Json(
+            new ApiErrorBody(new ApiErrorDetail("VALIDATION_ERROR", "Request validation failed", RequestId(context), issues)),
+            statusCode: StatusCodes.Status400BadRequest);
+
+    private static IResult Error(HttpContext context, int status, string code, string message) =>
+        Results.Json(new ApiErrorBody(new ApiErrorDetail(code, message, RequestId(context))), statusCode: status);
+
+    private static string RequestId(HttpContext context) =>
+        context.Response.Headers[RequestIdHeader].ToString() is { Length: > 0 } id ? id : context.TraceIdentifier;
+}
