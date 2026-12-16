@@ -18,4 +18,13 @@ regexes = [
   '''key-12345678''',
   # Token de carrito de visitante ficticio de una prueba de integración; ya no está en el árbol, pero sigue en el historial del PR #56
   '''9d3f1c52-7a41-4a3e-9d1b-2f6c0b1e4a77''',
+  # Vectores de prueba de AdminListBranchesTests: JWT emitidos con el código de Express y un secreto de prueba que está en el mismo archivo,
+  # con caducidad en 2100. Se permiten uno a uno (la firma los hace únicos) y no la forma del token, para que un token real siga detectándose.
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJyb2xlIjoiQWRtaW5pc3RyYXRvciIsInN1YiI6IjciLCJpc3MiOiJzaG9wY2FydCIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ\.D9Nip-WpyHXs9xcGCf97GMfrAIe68D6bVViWAZHeE-A''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJyb2xlIjoiT3BlcmF0b3IiLCJzdWIiOiI4IiwiaXNzIjoic2hvcGNhcnQiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0\.NRwT-QF4prISjPXh2TOLBz7ZV-CajYuAhli1IGeDjrg''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJyb2xlIjoiQ3VzdG9tZXIiLCJzdWIiOiI5IiwiaXNzIjoic2hvcGNhcnQiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0\.TxLuUB4A81hgcDvQuodTK8ee4DGZDGJPuBi578wOunI''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJyb2xlIjoiQWRtaW5pc3RyYXRvciIsInN1YiI6IjciLCJpc3MiOiJzaG9wY2FydCIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ\.ZllkAuFifcXNPGLiQvbtLTZALgfuPPj6YybmirmDVNk''',
+  # Los dos secretos de prueba con los que se firmaron esos vectores (el segundo tiene la longitud del que genera `npm run up`)
+  '''interop-secret-for-the-golden-vectors-0123456789''',
+  '''ScShortSecretWithLength28a9a''',
 ]
