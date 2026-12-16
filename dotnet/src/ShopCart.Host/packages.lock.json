@@ -271,6 +271,15 @@
           "ShopCart.SharedKernel": "[1.0.0, )"
         }
       },
+      "shopcart.catalogue": {
+        "type": "Project",
+        "dependencies": {
+          "Asp.Versioning.Http": "[10.2.3, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
+        }
+      },
       "shopcart.platform": {
         "type": "Project",
         "dependencies": {
@@ -287,6 +296,12 @@
       },
       "shopcart.sharedkernel": {
         "type": "Project"
+      },
+      "shopcart.webkernel": {
+        "type": "Project",
+        "dependencies": {
+          "ShopCart.SharedKernel": "[1.0.0, )"
+        }
       },
       "Microsoft.Data.SqlClient": {
         "type": "CentralTransitive",

@@ -9,6 +9,9 @@ dotnet/
   src/
     ShopCart.Host/                       composition root: versioning, OpenAPI, Swagger UI, problem details, telemetry
     ShopCart.SharedKernel/               Money, Result, DomainError, IClock, handler interfaces (no dependencies)
+    ShopCart.WebKernel/                  HTTP pieces the contexts share: the error body of the contract (no context, no EF)
+    Contexts/Catalogue/
+      ShopCart.Catalogue/                public catalogue: categories, product detail and search (reads through EF Core)
     Contexts/Branches/
       ShopCart.Branches/                 pickup branches: reads through EF Core (no domain project until it has writes)
     Contexts/Platform/
@@ -46,17 +49,21 @@ The tests that start SQL Server need Docker running. Start the API with `dotnet 
 
 `dotnet/Dockerfile` builds from the repository root. The runtime image is a chiseled Ubuntu image (no shell, non-root user, with ICU), and the Compose service `dotnet-api` runs it with a read-only file system. The container has no curl, so its health check is the executable itself: `dotnet ShopCart.Host.dll --healthcheck` asks `/health/live` and exits 0 or 1.
 
-nginx sends the migrated routes to `dotnet-api` (today `/api/v1/platform/` and the exact route `/api/v1/branches`) and everything else to the Express backend. A route that is only partly migrated gets an exact `location`, not a prefix: the public branch list is .NET while `/api/v1/admin/branches` is still Express. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
+nginx sends the migrated routes to `dotnet-api` (today `/api/v1/platform/` and the exact routes `/api/v1/branches`, `/api/v1/categories`, `/api/v1/products` and `/api/v1/products/{id}`) and everything else to the Express backend. A route that is only partly migrated gets an exact `location`, not a prefix: the public branch list is .NET while `/api/v1/admin/branches` is still Express. The same goes for the catalogue: the public reads are .NET, `/api/v1/admin/...` is Express. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
 
 ## Database access
 
 The .NET backend reads tables through EF Core with hand-written mappings (`IEntityTypeConfiguration`); there are no EF migrations, the `V*` scripts own the schema (ADR-0032). The application account cannot read tables (ADR-0002), so each migrated context needs its read access in two places: a `GRANT SELECT` to the role `shopcart_reader` in a new migration (see `V0020`), and nothing else, because the runner adds the account to that role on every start. A schema-level `DENY` beats any `GRANT`, which is why the runner no longer denies `SELECT` on the schema.
 
+Errors on a migrated route keep the body of the contract, `{ "error": { "code", "message", "requestId", "details" } }` (`ShopCart.WebKernel`), because the frontend reads `error.code`; Problem Details stay for what the contract does not document (an unexpected 500).
+
 The connection comes from the same `DB_*` variables as the Express backend, or from `ConnectionStrings:ShopCart` when it is set.
 
 ## Contract
 
-A migrated route has to answer what the stored procedure and `docs/api/openapi/openapi.yaml` say. Its acceptance test checks three things against a real SQL Server with the full schema: the body fulfils the OpenAPI schema (`OpenApiContract`), it equals the answer of the procedure it replaces on the same data (the oracle until the procedure is retired), and the permissions of the application account. See `ListBranchesTests`.
+A migrated route has to answer what the stored procedure and `docs/api/openapi/openapi.yaml` say. Its acceptance test checks three things against a real SQL Server with the full schema: the body fulfils the OpenAPI schema (`OpenApiContract`), it equals the answer of the procedure it replaces on the same data (the oracle until the procedure is retired), and the permissions of the application account. See `ListBranchesTests` and the catalogue tests (`SearchProductsTests` runs 22 combinations of criteria against `SP_Products_Search`).
+
+Known differences with Express, deliberate: the text of the validation messages is not the one of Zod (the code, the status and the field paths are), and the public routes have no in-process rate limit until phase 7 (the edge one applies).
 
 ## Rules
 

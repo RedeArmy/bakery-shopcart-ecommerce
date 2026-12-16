@@ -2,10 +2,14 @@
   <Folder Name="/src/">
     <Project Path="src/ShopCart.Host/ShopCart.Host.csproj" />
     <Project Path="src/ShopCart.SharedKernel/ShopCart.SharedKernel.csproj" />
+    <Project Path="src/ShopCart.WebKernel/ShopCart.WebKernel.csproj" />
   </Folder>
   <Folder Name="/src/Contexts/" />
   <Folder Name="/src/Contexts/Branches/">
     <Project Path="src/Contexts/Branches/ShopCart.Branches/ShopCart.Branches.csproj" />
+  </Folder>
+  <Folder Name="/src/Contexts/Catalogue/">
+    <Project Path="src/Contexts/Catalogue/ShopCart.Catalogue/ShopCart.Catalogue.csproj" />
   </Folder>
   <Folder Name="/src/Contexts/Platform/">
     <Project Path="src/Contexts/Platform/ShopCart.Platform.Domain/ShopCart.Platform.Domain.csproj" />

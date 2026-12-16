@@ -1,0 +1,83 @@
+namespace ShopCart.Catalogue.Infrastructure;
+
+internal sealed class CategoryRow
+{
+    public int Id { get; init; }
+
+    public int? ParentId { get; init; }
+
+    public string Name { get; init; } = string.Empty;
+
+    public string? Description { get; init; }
+
+    public bool IsActive { get; init; }
+}
+
+internal sealed class ProductRow
+{
+    public int Id { get; init; }
+
+    public int CategoryId { get; init; }
+
+    public string Name { get; init; } = string.Empty;
+
+    public string? Description { get; init; }
+
+    public byte LeadTimeDays { get; init; }
+
+    public bool IsActive { get; init; }
+
+    /// <summary>Versión de la fila (ROWVERSION): el panel la devuelve al editar para detectar cambios concurrentes.</summary>
+    public byte[] RowVersion { get; init; } = [];
+}
+
+internal sealed class ProductImageRow
+{
+    public int Id { get; init; }
+
+    public int ProductId { get; init; }
+
+    public string Url { get; init; } = string.Empty;
+
+    public byte SortOrder { get; init; }
+
+    public bool IsPrimary { get; init; }
+}
+
+internal sealed class VariantRow
+{
+    public int Id { get; init; }
+
+    public int ProductId { get; init; }
+
+    public string Sku { get; init; } = string.Empty;
+
+    public decimal Price { get; init; }
+
+    public int OnHandStock { get; init; }
+
+    public int ReservedStock { get; init; }
+
+    public int UnitsPerPack { get; init; }
+
+    /// <summary>La variante que guarda la existencia de esta: ella misma si guarda la suya (columna calculada y persistida, ADR-0031).</summary>
+    public int StockHolderId { get; init; }
+
+    public bool IsActive { get; init; }
+}
+
+internal sealed class AttributeRow
+{
+    public int Id { get; init; }
+
+    public string Name { get; init; } = string.Empty;
+}
+
+internal sealed class VariantAttributeRow
+{
+    public int VariantId { get; init; }
+
+    public int AttributeId { get; init; }
+
+    public string Value { get; init; } = string.Empty;
+}

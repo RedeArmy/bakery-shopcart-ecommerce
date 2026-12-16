@@ -67,11 +67,16 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
         await ExecuteAsync(connection, sql);
     }
 
-    public async Task<IReadOnlyList<Dictionary<string, object?>>> QueryAsync(string sql)
+    public async Task<IReadOnlyList<Dictionary<string, object?>>> QueryAsync(string sql, params (string Name, object? Value)[] parameters)
     {
         await using var connection = new SqlConnection(ConnectionString);
         await connection.OpenAsync();
         await using var command = new SqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
         await using var reader = await command.ExecuteReaderAsync();
         var rows = new List<Dictionary<string, object?>>();
         while (await reader.ReadAsync())
@@ -86,6 +91,20 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
         }
 
         return rows;
+    }
+
+    /// <summary>Ejecuta la sentencia como la cuenta de la aplicación. Devuelve null si se ejecuta y el mensaje de SQL Server si la rechaza.</summary>
+    public async Task<string?> AsApplicationAsync(string statement)
+    {
+        try
+        {
+            await ExecuteAsync($"EXECUTE AS USER = 'shopcart_app'; {statement}; REVERT;");
+            return null;
+        }
+        catch (SqlException exception)
+        {
+            return exception.Message;
+        }
     }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)

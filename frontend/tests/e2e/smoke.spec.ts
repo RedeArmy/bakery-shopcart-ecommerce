@@ -48,3 +48,35 @@ test('the branch administration is still served by Express', async ({ request })
   expect(response.status()).toBe(401);
   expect(response.headers()['api-supported-versions']).toBeUndefined();
 });
+
+test('the public catalogue is served by the .NET backend through the edge', async ({ request }) => {
+  const categories = await request.get('/api/v1/categories');
+  expect(categories.status()).toBe(200);
+  expect(categories.headers()['api-supported-versions']).toBe('1.0');
+
+  const products = await request.get('/api/v1/products?size=1');
+  expect(products.status()).toBe(200);
+  expect(products.headers()['api-supported-versions']).toBe('1.0');
+  const page = (await products.json()) as { items: { idProduct: number }[]; total: number };
+  expect(page.total).toBeGreaterThan(0);
+
+  const product = await request.get(`/api/v1/products/${page.items[0]?.idProduct}`);
+  expect(product.status()).toBe(200);
+  expect(product.headers()['api-supported-versions']).toBe('1.0');
+});
+
+test('an unknown product answers the error of the contract, from .NET', async ({ request }) => {
+  const response = await request.get('/api/v1/products/999999');
+  expect(response.status()).toBe(404);
+  const body = (await response.json()) as { error: { code: string; requestId: string } };
+  expect(body.error.code).toBe('NOT_FOUND');
+  expect(body.error.requestId).toBe(response.headers()['x-request-id']);
+});
+
+test('the catalogue maintenance of the administrator is still served by Express', async ({
+  request,
+}) => {
+  const response = await request.get('/api/v1/admin/products');
+  expect(response.status()).toBe(401);
+  expect(response.headers()['api-supported-versions']).toBeUndefined();
+});

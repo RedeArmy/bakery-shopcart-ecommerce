@@ -1,9 +1,11 @@
 using System.Reflection;
 using NetArchTest.Rules;
 using ShopCart.Branches;
+using ShopCart.Catalogue;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
+using ShopCart.WebKernel;
 using Shouldly;
 
 namespace ShopCart.Architecture.Tests;
@@ -15,12 +17,22 @@ public sealed class DependencyRulesTests
     private static readonly Assembly PlatformDomain = typeof(ServiceIdentity).Assembly;
     private static readonly Assembly Platform = typeof(PlatformModule).Assembly;
     private static readonly Assembly Branches = typeof(BranchesModule).Assembly;
+    private static readonly Assembly Catalogue = typeof(CatalogueModule).Assembly;
+    private static readonly Assembly WebKernel = typeof(ApiResults).Assembly;
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
-    public static TheoryData<string> ContextNames => new() { "Platform", "Branches" };
+    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue"];
 
-    private static Assembly ContextAssembly(string name) => name == "Platform" ? Platform : Branches;
+    public static TheoryData<string> ContextNames => new(AllContexts);
+
+    private static Assembly ContextAssembly(string name) => name switch
+    {
+        "Platform" => Platform,
+        "Branches" => Branches,
+        "Catalogue" => Catalogue,
+        _ => throw new ArgumentOutOfRangeException(nameof(name)),
+    };
 
     private static readonly string[] Frameworks =
     [
@@ -116,26 +128,40 @@ public sealed class DependencyRulesTests
 
         referencedByHost.ShouldContain(Platform.GetName().Name);
         referencedByHost.ShouldContain(Branches.GetName().Name);
+        referencedByHost.ShouldContain(Catalogue.GetName().Name);
     }
 
-    [Fact]
-    public void Contexts_never_depend_on_each_other_they_only_meet_in_the_host()
+    [Theory]
+    [MemberData(nameof(ContextNames))]
+    public void Contexts_never_depend_on_each_other_they_only_meet_in_the_host(string context)
     {
-        var branches = Types.InAssembly(Branches).ShouldNot().HaveDependencyOn("ShopCart.Platform").GetResult();
-        var platform = Types.InAssembly(Platform).ShouldNot().HaveDependencyOn("ShopCart.Branches").GetResult();
+        var others = AllContexts.Where(name => name != context).Select(name => $"ShopCart.{name}").ToArray();
 
-        branches.IsSuccessful.ShouldBeTrue(Describe(branches));
-        platform.IsSuccessful.ShouldBeTrue(Describe(platform));
+        var result = Types.InAssembly(ContextAssembly(context)).ShouldNot().HaveDependencyOnAny(others).GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(Describe(result));
     }
 
-    [Fact]
-    public void Entity_framework_stays_in_the_infrastructure_of_a_context_and_out_of_the_endpoints()
+    [Theory]
+    [MemberData(nameof(ContextNames))]
+    public void Entity_framework_stays_in_the_infrastructure_of_a_context_and_out_of_the_endpoints(string context)
     {
-        var result = Types.InAssembly(Branches)
+        var result = Types.InAssembly(ContextAssembly(context))
             .That()
             .HaveNameEndingWith("Endpoint")
             .ShouldNot()
             .HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(Describe(result));
+    }
+
+    [Fact]
+    public void The_web_kernel_serves_the_contexts_and_knows_none_of_them_nor_the_host()
+    {
+        var result = Types.InAssembly(WebKernel)
+            .ShouldNot()
+            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));
