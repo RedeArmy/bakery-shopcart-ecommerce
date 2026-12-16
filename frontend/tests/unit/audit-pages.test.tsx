@@ -68,7 +68,7 @@ describe('the audit log', () => {
     renderApp('/admin/audit');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Bitácora' })).toBeDefined();
-    const items = await screen.findAllByRole('listitem');
+    const items = await within(screen.getByRole('main')).findAllByRole('listitem');
     const first = items[0] as HTMLElement;
     expect(within(first).getByText('Cambio de estado')).toBeDefined();
     expect(within(first).getByText('Usuarios')).toBeDefined();

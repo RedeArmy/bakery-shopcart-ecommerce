@@ -96,7 +96,7 @@ export function Header() {
           to={landingPath(session.user?.role)}
           className="flex flex-col items-center leading-none text-stone-900"
         >
-          <span className="font-display text-3xl font-semibold italic tracking-tight md:text-4xl">
+          <span className="whitespace-nowrap font-display text-xl font-semibold italic tracking-tight sm:text-3xl md:text-4xl">
             {t('common.appName')}
           </span>
           <span

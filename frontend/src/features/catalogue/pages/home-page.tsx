@@ -5,6 +5,7 @@ import { ButtonLink } from '../../../shared/ui/button';
 import { HeroIllustration, Treat, treatKind } from '../../../shared/ui/illustrations';
 import { Eyebrow, SectionHeading } from '../../../shared/ui/layout-kit';
 import { ErrorState, LoadingSkeleton } from '../../../shared/ui/states';
+import { CustomOrderBanner } from '../components/custom-order-banner';
 import { ProductGrid } from '../components/product-grid';
 import { useCategories, useProducts } from '../hooks/use-catalogue-queries';
 import { DEFAULT_QUERY } from '../model/catalogue-query';
@@ -62,7 +63,7 @@ export function HomePage() {
       <section className="relative grid items-center gap-8 overflow-hidden rounded-card border-2 border-stone-900 bg-butter p-6 shadow-pop-lg md:grid-cols-[1.15fr_1fr] md:gap-10 md:p-12">
         <div>
           <Eyebrow className="text-accent-strong">{t('home.eyebrow')}</Eyebrow>
-          <h1 className="mt-3 text-5xl leading-[1.02] text-stone-950 md:text-7xl">
+          <h1 className="mt-3 text-3xl leading-[1.1] text-stone-950 md:text-5xl">
             {t('home.title')}
           </h1>
           <p className="mt-5 max-w-xl text-lg text-stone-800">{t('home.subtitle')}</p>
@@ -149,6 +150,8 @@ export function HomePage() {
         ) : null}
         {newest.data === undefined ? null : <ProductGrid products={newest.data.items} />}
       </section>
+
+      <CustomOrderBanner />
 
       <section
         aria-labelledby="home-how"

@@ -127,7 +127,7 @@ describe.each(['Operator', 'Administrator'] as const)('the %s', (role) => {
     installFakeApi({ ...shop, ...panel });
     renderApp('/admin/orders');
     const header = (await screen.findAllByRole('banner'))[0] as HTMLElement;
-    expect(within(header).getByRole('link', { name: 'Pastelería' }).getAttribute('href')).toBe(
+    expect(within(header).getByRole('link', { name: "Luca's Bakery" }).getAttribute('href')).toBe(
       '/admin',
     );
   });
@@ -144,7 +144,9 @@ describe('the customer and the visitor', () => {
     expect(within(header).getByRole('link', { name: /Carrito/ })).toBeDefined();
     expect(screen.getByText(ANNOUNCEMENT)).toBeDefined();
     expect(screen.getByRole('navigation', { name: 'Tienda' })).toBeDefined();
-    expect(within(header).getByRole('link', { name: 'Pastelería' }).getAttribute('href')).toBe('/');
+    expect(within(header).getByRole('link', { name: "Luca's Bakery" }).getAttribute('href')).toBe(
+      '/',
+    );
   });
 
   it('are not sent to a dashboard they cannot see', async () => {

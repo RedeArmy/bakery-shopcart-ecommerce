@@ -1,4 +1,4 @@
-// cspell:ignore Pastelería Ocurrió inesperado Intente nuevo Pasteles hornean celebración
+// cspell:ignore Ocurrió inesperado Intente nuevo Pasteles puedes imaginar podemos crear
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../src/app/providers';
@@ -26,9 +26,9 @@ describe('application shell', () => {
     render(<AppProviders />);
     expect(await screen.findByRole('heading', { level: 1 })).toHaveProperty(
       'textContent',
-      'Pasteles que se hornean para su celebración',
+      'Si lo puedes imaginar, lo podemos crear',
     );
-    expect(screen.getAllByText('Pastelería').length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Luca's Bakery").length).toBeGreaterThan(0);
   });
 });
 

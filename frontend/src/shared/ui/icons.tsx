@@ -68,3 +68,30 @@ export const ChevronDownIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
     <path d="M6 9l6 6 6-6" />
   </Icon>
 );
+
+// Los cuatro de contacto: trazos del conjunto Feather (licencia MIT)
+export const WhatsAppIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
+  <Icon {...props}>
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+  </Icon>
+);
+
+export const InstagramIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
+  <Icon {...props}>
+    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37zM17.5 6.5h.01" />
+  </Icon>
+);
+
+export const FacebookIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
+  <Icon {...props}>
+    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+  </Icon>
+);
+
+export const MapPinIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
+  <Icon {...props}>
+    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+    <circle cx="12" cy="10" r="3" />
+  </Icon>
+);
