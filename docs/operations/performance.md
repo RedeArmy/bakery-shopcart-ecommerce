@@ -35,6 +35,8 @@ Measured on 30 October 2026, SQL Server 2022 in Docker on a developer laptop. "B
 | `SP_Users_List`, 3,000 accounts | 6,393 reads; 15.4 ms | 100 reads; 8.7 ms |
 | `SP_Payments_ListPendingDeposits` and `SP_Payments_ListCash`, searching by text in the history of 50,000 orders (8 November 2026) | 104,647 and 180,192 reads with the first plan, which looked up the order of each payment one by one | 3,569 and 3,390 reads with `HASH JOIN` and `RECOMPILE`; the text-free queue is 995 reads |
 
+`SP_Audit_Query`, `SP_Users_List` and `SP_Products_Search` were retired by V0024 when the .NET backend took over those reads; their measurements stay here as the record of what was learnt. The reads that replace them are EF Core queries over the same indexes.
+
 The causes, in order of impact:
 
 1. **`COUNT(*) OVER ()` is a spool.** Seven paged lists computed the total with it. Without a partition and an order, SQL Server writes every row to a worktable in `tempdb` and reads it back: 100,778 logical reads in a `Worktable` against 1,288 in the table itself. The total is now a separate `COUNT(*)` and the page is built from the identifiers, so the joins and subqueries run only for the 20 rows shown.

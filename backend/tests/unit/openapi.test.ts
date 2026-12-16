@@ -56,6 +56,20 @@ const env = loadEnv({
   JWT_REFRESH_PEPPER: 'a-test-pepper-of-sufficient-length',
 });
 
+/** Lecturas que ya sirve el backend .NET (nginx les da la ruta): el contrato las sigue describiendo, Express ya no las atiende. */
+const servedByDotnet = [
+  'GET /api/v1/admin/audit-log',
+  'GET /api/v1/admin/branches',
+  'GET /api/v1/admin/categories',
+  'GET /api/v1/admin/products',
+  'GET /api/v1/admin/products/:id',
+  'GET /api/v1/admin/users',
+  'GET /api/v1/branches',
+  'GET /api/v1/categories',
+  'GET /api/v1/products',
+  'GET /api/v1/products/:id',
+];
+
 describe('OpenAPI contract', () => {
   it('describes exactly the operations the application serves', () => {
     const container = buildContainer(env);
@@ -64,7 +78,14 @@ describe('OpenAPI contract', () => {
     const documented = specOperations().sort();
 
     expect(served.filter((operation) => !documented.includes(operation))).toEqual([]);
-    expect(documented.filter((operation) => !served.includes(operation))).toEqual([]);
+    expect(
+      documented.filter(
+        (operation) => !served.includes(operation) && !servedByDotnet.includes(operation),
+      ),
+    ).toEqual([]);
+    // Lo migrado debe seguir en el contrato y ya no en Express
+    expect(servedByDotnet.filter((operation) => !documented.includes(operation))).toEqual([]);
+    expect(servedByDotnet.filter((operation) => served.includes(operation))).toEqual([]);
   });
 
   it('uses a unique operationId for every operation', () => {

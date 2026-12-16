@@ -1,7 +1,5 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import { camelRow } from '../../../platform/http/serialise.js';
-import type { Row } from '../../../platform/http/serialise.js';
 import type { BranchInput, BranchesRepository } from '../application/branches-repository.js';
 
 /** Adaptador SQL de las sucursales: solo llama a SP_Branches_*, con parámetros tipados. */
@@ -22,13 +20,6 @@ const target = (actor: number, id: number) => [
 
 export function createSqlBranchesRepository(execute: ProcedureExecutor): BranchesRepository {
   return {
-    async list(includeInactive: boolean): Promise<Row[]> {
-      const result = await execute<Row>('dbo.SP_Branches_List', [
-        { name: 'IncludeInactive', type: sql.Bit, value: includeInactive },
-      ]);
-      return result.rows.map((row) => camelRow(row));
-    },
-
     async create(actor: number, input: BranchInput): Promise<number> {
       const result = await execute(
         'dbo.SP_Branches_Create',

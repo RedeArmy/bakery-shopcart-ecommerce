@@ -175,21 +175,6 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_Guests.[test the user list does not include guests]
-AS
-BEGIN
-    DECLARE @Guest INT;
-    EXEC dbo.SP_Users_CreateGuest @IDUser = @Guest OUTPUT;
-    CREATE TABLE #Page (IDUser INT, Email NVARCHAR(256), FullName NVARCHAR(120), Phone NVARCHAR(20), IDRole TINYINT, RoleName NVARCHAR(30), IsActive BIT,
-                        LockedUntil DATETIME2(3), CreatedAt DATETIME2(3), TotalCount INT);
-    INSERT INTO #Page EXEC dbo.SP_Users_List;
-    DECLARE @Listed INT = (SELECT COUNT(*) FROM #Page WHERE IDUser = @Guest);
-    DECLARE @Total INT = (SELECT TOP (1) TotalCount FROM #Page);
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Listed;
-    EXEC tSQLt.AssertEquals @Expected = 3, @Actual = @Total;
-END;
-GO
-
 -- Recuperación retirada -----------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Guests.[test the guest recovery objects no longer exist]

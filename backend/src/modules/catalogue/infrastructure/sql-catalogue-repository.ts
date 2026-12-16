@@ -1,12 +1,9 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import { camelRow, toPage } from '../../../platform/http/serialise.js';
-import type { Page, Row } from '../../../platform/http/serialise.js';
 import type {
   CatalogueRepository,
   CategoryInput,
   ProductInput,
-  ProductSearch,
   VariantInput,
 } from '../application/catalogue-repository.js';
 
@@ -16,13 +13,6 @@ const attributesJson = (attributes: VariantInput['attributes']): string | null =
 
 export function createSqlCatalogueRepository(execute: ProcedureExecutor): CatalogueRepository {
   return {
-    async listCategories(includeInactive: boolean): Promise<Row[]> {
-      const result = await execute<Row>('dbo.SP_Categories_List', [
-        { name: 'IncludeInactive', type: sql.Bit, value: includeInactive },
-      ]);
-      return result.rows.map((row) => camelRow(row));
-    },
-
     async createCategory(actor: number, input: CategoryInput): Promise<number> {
       const result = await execute(
         'dbo.SP_Categories_Create',
@@ -52,31 +42,6 @@ export function createSqlCatalogueRepository(execute: ProcedureExecutor): Catalo
         { name: 'IDActor', type: sql.Int, value: actor },
         { name: 'IDCategory', type: sql.Int, value: id },
       ]);
-    },
-
-    async searchProducts(search: ProductSearch): Promise<Page<Row>> {
-      const result = await execute<Row>('dbo.SP_Products_Search', [
-        { name: 'Query', type: sql.NVarChar(100), value: search.query },
-        { name: 'IDCategory', type: sql.Int, value: search.categoryId },
-        { name: 'MinPrice', type: sql.Decimal(18, 2), value: search.minPrice },
-        { name: 'MaxPrice', type: sql.Decimal(18, 2), value: search.maxPrice },
-        { name: 'InStockOnly', type: sql.Bit, value: search.inStockOnly },
-        { name: 'IncludeInactive', type: sql.Bit, value: search.includeInactive },
-        { name: 'SortBy', type: sql.VarChar(20), value: search.sort },
-        { name: 'PageNumber', type: sql.Int, value: search.page },
-        { name: 'PageSize', type: sql.Int, value: search.size },
-      ]);
-      return toPage(result.rows, search.page, search.size);
-    },
-
-    async getProduct(id: number, includeInactive: boolean): Promise<Row> {
-      const result = await execute<Row>('dbo.SP_Products_Get', [
-        { name: 'IDProduct', type: sql.Int, value: id },
-        { name: 'IncludeInactive', type: sql.Bit, value: includeInactive },
-      ]);
-      const row = result.rows[0];
-      if (row === undefined) throw new TypeError('SP_Products_Get returned no row');
-      return camelRow(row, ['Images', 'Variants']);
     },
 
     async createProduct(actor: number, input: ProductInput): Promise<number> {

@@ -8,7 +8,7 @@ import { createAuditRouter } from '../../src/modules/audit/index.js';
 import { createBranchesRouter } from '../../src/modules/branches/index.js';
 import { createPaymentMethodsRouter } from '../../src/modules/payment-methods/index.js';
 import { createCartRouter } from '../../src/modules/cart/index.js';
-import { buildCategoryTree, createCatalogueRouter } from '../../src/modules/catalogue/index.js';
+import { createCatalogueRouter } from '../../src/modules/catalogue/index.js';
 import {
   CheckoutService,
   createCheckoutRouter,
@@ -200,46 +200,7 @@ describe('serialisation helpers', () => {
 });
 
 describe('catalogue routes', () => {
-  const sample = [
-    { idCategory: 1, idParentCategory: null, name: 'Cakes' },
-    { idCategory: 2, idParentCategory: 1, name: 'Wedding' },
-  ];
-
-  it('builds the category tree from the flat list', () => {
-    const tree = buildCategoryTree(sample);
-    expect(tree).toHaveLength(1);
-    expect(tree[0]?.children[0]?.['name']).toBe('Wedding');
-  });
-
-  it('serves the tree and the search without a session and passes the parsed filters', async () => {
-    const { repository, calls } = fake({
-      listCategories: sample,
-      searchProducts: { items: [], page: 1, size: 20, total: 0 },
-    });
-    const app = appWith(createCatalogueRouter(kit, repository));
-    expect((await request(app).get('/categories')).body).toHaveLength(1);
-    await request(app).get(
-      '/products?q=cake&category=3&min=10.00&available=true&sort=price_desc&page=2&size=5',
-    );
-    expect(calls.at(-1)).toEqual({
-      method: 'searchProducts',
-      args: [
-        {
-          query: 'cake',
-          categoryId: 3,
-          minPrice: '10.00',
-          maxPrice: null,
-          inStockOnly: true,
-          includeInactive: false,
-          sort: 'price_desc',
-          page: 2,
-          size: 5,
-        },
-      ],
-    });
-  });
-
-  it('refuses an amount sent as a number and a page size above 100', async () => {
+  it('refuses an amount sent as a number', async () => {
     const { repository } = fake();
     const app = appWith(createCatalogueRouter(kit, repository));
     const price = await request(app)
@@ -247,7 +208,6 @@ describe('catalogue routes', () => {
       .set(as('1:Administrator'))
       .send({ price: 12.5 });
     expect(price.status).toBe(400);
-    expect((await request(app).get('/products?size=101')).status).toBe(400);
   });
 
   it('lets only an administrator write, with the actor taken from the token', async () => {
@@ -407,11 +367,10 @@ describe('cart routes', () => {
 });
 
 describe('addresses and accounts', () => {
-  it('lists and saves addresses of the token owner only, and filters the accounts', async () => {
+  it('lists and saves addresses of the token owner only, and changes the status of an account', async () => {
     const { repository, calls } = fake({
       listAddresses: [],
       saveAddress: 4,
-      listUsers: { items: [], page: 1, size: 20, total: 0 },
     });
     const app = appWith(createUsersRouter(kit, repository));
     const body = {
@@ -440,16 +399,12 @@ describe('addresses and accounts', () => {
     ).toBe(400);
     expect((await request(app).get('/addresses').set(as('1:Administrator'))).status).toBe(403);
 
-    await request(app)
-      .get('/admin/users?search=ana&role=1&active=false')
-      .set(as('1:Administrator'));
-    expect(calls.at(-1)).toEqual({
-      method: 'listUsers',
-      args: [{ search: 'ana', roleId: 1, isActive: false, page: 1, size: 20 }],
-    });
     await request(app).patch('/admin/users/3').set(as('1:Administrator')).send({ isActive: false });
     expect(calls.at(-1)).toEqual({ method: 'setUserStatus', args: [1, 3, false] });
-    expect((await request(app).get('/admin/users').set(as('2:Operator'))).status).toBe(403);
+    expect(
+      (await request(app).patch('/admin/users/3').set(as('2:Operator')).send({ isActive: true }))
+        .status,
+    ).toBe(403);
   });
 });
 
@@ -581,18 +536,14 @@ describe('administration routes', () => {
     expect(calls.at(-1)).toEqual({ method: 'adjust', args: [1, 4, 3, 'Count'] });
   });
 
-  it('serves the audit log and the system version to an administrator only', async () => {
+  it('serves the system version to an administrator only', async () => {
     const { repository } = fake({
-      query: { items: [], page: 1, size: 20, total: 0 },
       systemVersion: { schemaVersion: 11, objects: [] },
     });
     const app = appWith(createAuditRouter(kit, repository, '0.1.0', () => []));
-    expect(
-      (await request(app).get('/admin/audit-log?module=Orders').set(as('2:Operator'))).status,
-    ).toBe(403);
-    expect(
-      (await request(app).get('/admin/audit-log?module=Orders').set(as('1:Administrator'))).status,
-    ).toBe(200);
+    expect((await request(app).get('/admin/system/version').set(as('2:Operator'))).status).toBe(
+      403,
+    );
     expect(
       (await request(app).get('/admin/system/version').set(as('1:Administrator'))).body,
     ).toEqual({ app: '0.1.0', schemaVersion: 11, objects: [] });
@@ -1583,18 +1534,6 @@ describe('branches', () => {
     municipality: 'Guatemala',
     department: 'Guatemala',
   };
-
-  it('lists the active branches to anyone, and all of them only to an administrator', async () => {
-    const { repository, calls } = fake({ list: [] });
-    const app = appWith(createBranchesRouter(kit, repository));
-    expect((await request(app).get('/branches')).status).toBe(200);
-    expect(calls.at(-1)?.args).toEqual([false]);
-    expect((await request(app).get('/admin/branches')).status).toBe(401);
-    expect((await request(app).get('/admin/branches').set(as('2:Operator'))).status).toBe(403);
-    expect((await request(app).get('/admin/branches').set(as('7:Customer'))).status).toBe(403);
-    expect((await request(app).get('/admin/branches').set(as('1:Administrator'))).status).toBe(200);
-    expect(calls.at(-1)?.args).toEqual([true]);
-  });
 
   it('lets only an administrator add, edit or remove a branch, with the actor taken from the token', async () => {
     const { repository, calls } = fake({ create: 9, update: undefined, deactivate: undefined });

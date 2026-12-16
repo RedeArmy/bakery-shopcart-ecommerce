@@ -126,6 +126,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   let operator: string;
   let administrator: string;
+
+  // Las lecturas del catálogo, las cuentas, la bitácora y las sucursales las sirve el backend .NET (su propia suite las prueba):
+  // aquí se consulta la base de pruebas directamente para comprobar lo que las escrituras y los procedimientos dejaron
+  const rowsOf = async (text: string): Promise<Json[]> => (await admin.query(text)).recordset;
+  const onHandOf = async (idV: number): Promise<number> =>
+    num(
+      (await rowsOf(`SELECT OnHandStock FROM dbo.Variants WHERE IDVariant = ${idV}`))[0],
+      'OnHandStock',
+    );
   let idVariant: number;
   let idProduct: number;
   let idBankAccount: number;
@@ -246,28 +255,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   // --- Público y seguridad ----------------------------------------------------------------
 
-  it('serves the public catalogue without a token', async () => {
-    const tree = await api().get('/api/v1/categories');
-    expect(tree.status).toBe(200);
-    expect(JSON.stringify(tree.body)).toContain(`IT Cakes ${runId}`);
-
-    const search = await api()
-      .get('/api/v1/products')
-      .query({ q: `IT Milk cake ${runId}` });
-    expect(search.status).toBe(200);
-    expect(num(search.body, 'total')).toBe(1);
-    expect(str(list(search.body, 'items')[0], 'minPrice')).toBe('100.00');
-
-    const detail = await api().get(`/api/v1/products/${idProduct}`);
-    expect(detail.status).toBe(200);
-    expect(list(detail.body, 'variants')[0]?.['onHandStock']).toBe(20);
-  });
-
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
     expect((await api().get('/api/v1/admin/orders')).status).toBe(401);
     expect((await get(customerA.token, '/admin/orders')).status).toBe(403);
-    expect((await get(customerA.token, '/admin/users')).status).toBe(403);
-    expect((await get(operator, '/admin/users')).status).toBe(403);
+    for (const token of [customerA.token, operator]) {
+      const status = await as(token, api().patch('/api/v1/admin/users/1')).send({
+        isActive: false,
+      });
+      expect(status.status).toBe(403);
+    }
     // Mover el stock es del personal: un cliente no puede, aunque el cuerpo sea válido
     const forbiddenEntry = await post(customerA.token, '/admin/inventory/entries', {
       idVariant,
@@ -418,10 +414,29 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
     expect(entry.status).toBe(201);
 
+    // Lo que mostraba el detalle del producto, calculado de las tablas: la existencia es del titular de la existencia compartida y
+    // un paquete son unitsPerPack unidades
     const variantsOf = async (): Promise<Record<string, Record<string, unknown>>> => {
-      const detail = await api().get(`/api/v1/products/${idPackProduct}`);
+      const rows = await rowsOf(`
+        SELECT v.IDVariant, v.UnitsPerPack, h.IDVariant AS IDStockHolder, h.OnHandStock, h.ReservedStock
+        FROM dbo.Variants AS v JOIN dbo.Variants AS h ON h.IDVariant = v.IDStockHolder
+        WHERE v.IDProduct = ${idPackProduct}`);
       return Object.fromEntries(
-        list(detail.body, 'variants').map((row) => [String(row['idVariant']), row]),
+        rows.map((row) => {
+          const pack = num(row, 'UnitsPerPack');
+          const onHand = num(row, 'OnHandStock');
+          return [
+            String(row['IDVariant']),
+            {
+              unitsPerPack: pack,
+              onHandStock: onHand,
+              onHandPacks: Math.floor(onHand / pack),
+              looseUnits: onHand % pack,
+              available: Math.floor((onHand - num(row, 'ReservedStock')) / pack),
+              idStockHolder: row['IDStockHolder'],
+            },
+          ];
+        }),
       );
     };
     const shown = await variantsOf();
@@ -623,8 +638,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(field(order.body, 'operatorOnlyActions')).toEqual([]);
     const asCustomer = await get(customerA.token, `/orders/${first.idOrder}`);
     expect(field(asCustomer.body, 'allowedActions')).toEqual(['Cancel']);
-    const product = await api().get(`/api/v1/products/${idProduct}`);
-    expect(list(product.body, 'variants')[0]?.['onHandStock']).toBe(18);
+    expect(await onHandOf(idVariant)).toBe(18);
   });
 
   it('takes the order through preparation, dispatch and delivery, then returns one unit and refunds it', async () => {
@@ -689,8 +703,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
     const order = await get(customerA.token, `/orders/${first.idOrder}`);
     expect(str(order.body, 'statusName')).toBe('PartiallyReturned');
-    const product = await api().get(`/api/v1/products/${idProduct}`);
-    expect(list(product.body, 'variants')[0]?.['onHandStock']).toBe(19);
+    expect(await onHandOf(idVariant)).toBe(19);
   });
 
   it('lets the customer cancel an order that is waiting for payment and frees the stock', async () => {
@@ -698,8 +711,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const cancelled = await post(customerA.token, `/orders/${second.idOrder}/cancel`, {});
     expect(cancelled.status).toBe(200);
     expect(str(cancelled.body, 'statusName')).toBe('Cancelled');
-    const product = await api().get(`/api/v1/products/${idProduct}`);
-    expect(list(product.body, 'variants')[0]?.['onHandStock']).toBe(19);
+    expect(await onHandOf(idVariant)).toBe(19);
   });
 
   it('lets an operator reject a deposit with a reason and the customer open another attempt', async () => {
@@ -812,10 +824,14 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(applied.status).toBe(200);
     expect(str(applied.body, 'couponReason')).toBeDefined();
 
-    const users = await get(administrator, `/admin/users?search=${runId}`);
-    expect(num(users.body, 'total')).toBeGreaterThanOrEqual(4);
-    const audit = await get(administrator, '/admin/audit-log?module=Products');
-    expect(num(audit.body, 'total')).toBeGreaterThan(0);
+    const users = await rowsOf(
+      `SELECT COUNT(*) AS Total FROM dbo.Users WHERE Email LIKE N'%${runId}%'`,
+    );
+    expect(num(users[0], 'Total')).toBeGreaterThanOrEqual(4);
+    const audit = await rowsOf(
+      `SELECT COUNT(*) AS Total FROM dbo.AuditLog WHERE Module = N'Products'`,
+    );
+    expect(num(audit[0], 'Total')).toBeGreaterThan(0);
     const version = await get(administrator, '/admin/system/version');
     expect(num(version.body, 'schemaVersion')).toBeGreaterThan(0);
     expect(list(version.body, 'objects').length).toBeGreaterThan(50);
@@ -828,12 +844,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   it('expires an unpaid order with the job runner against the database and reports the state of the jobs', async () => {
     const order = await placeOrder(customerB, 1);
-    const before = num(
-      await api()
-        .get(`/api/v1/products/${idProduct}`)
-        .then((r) => list(r.body, 'variants')[0]),
-      'onHandStock',
-    );
+    const before = await onHandOf(idVariant);
     // Se vence el plazo del pago como si hubiera pasado el tiempo
     await admin.query(
       `UPDATE dbo.Payments SET ExpiresAt = DATEADD(HOUR, -1, SYSUTCDATETIME()) WHERE IDPayment = ${order.idPayment}`,
@@ -851,12 +862,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ).toBe('Expired');
     // Lo reservado volvió: el stock físico no cambió porque nunca se pagó
-    const after = num(
-      await api()
-        .get(`/api/v1/products/${idProduct}`)
-        .then((r) => list(r.body, 'variants')[0]),
-      'onHandStock',
-    );
+    const after = await onHandOf(idVariant);
     expect(after).toBe(before);
 
     expect((await container.jobs.runNow('purgeExpired')).lastOutcome).toBe('Ran');
@@ -981,9 +987,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((pdf.body as Buffer).subarray(0, 8).toString()).toBe('%PDF-1.4');
 
     // El caché sigue a los datos: renombrar una categoría cambia la marca de versión y el reporte se recalcula
-    const tree = await api().get('/api/v1/categories');
-    const cakes = (tree.body as Json[]).find((row) => row['name'] === `IT Cakes ${runId}`);
-    const idCategory = num(cakes, 'idCategory');
+    const cakes = await rowsOf(
+      `SELECT IDCategory FROM dbo.Categories WHERE Name = N'IT Cakes ${runId}'`,
+    );
+    const idCategory = num(cakes[0], 'IDCategory');
     const names = async (): Promise<string> =>
       JSON.stringify(
         (await get(administrator, `/admin/dashboard/sales-by-category?${range}`)).body,
@@ -1150,17 +1157,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     };
     // Solo un administrador mantiene las sucursales
     expect((await post(customerA.token, '/admin/branches', branch)).status).toBe(403);
-    expect((await get(operator, '/admin/branches')).status).toBe(403);
     const created = await post(administrator, '/admin/branches', branch);
     expect(created.status).toBe(201);
     const idBranch = num(created.body, 'idBranch');
     // Dos sucursales activas no comparten nombre
     expect((await post(administrator, '/admin/branches', branch)).status).toBe(409);
 
-    // Las activas se ven sin cuenta
-    const publicList = await api().get('/api/v1/branches');
-    expect(publicList.status).toBe(200);
-    expect(JSON.stringify(publicList.body)).toContain(branch.name);
+    const branchRows = (): Promise<Json[]> =>
+      rowsOf(`SELECT IsActive FROM dbo.Branches WHERE IDBranch = ${idBranch}`);
+    expect((await branchRows())[0]?.['IsActive']).toBe(true);
 
     // La fecha ya no se elige: el sistema la estima y el depósito está disponible para ella
     const cart = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
@@ -1220,10 +1225,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const removed = await as(administrator, api().delete(`/api/v1/admin/branches/${idBranch}`));
     expect(removed.status).toBe(200);
     expect(field(removed.body, 'isActive')).toBe(false);
-    expect(JSON.stringify((await api().get('/api/v1/branches')).body)).not.toContain(branch.name);
-    expect(JSON.stringify((await get(administrator, '/admin/branches')).body)).toContain(
-      branch.name,
-    );
+    // Deja de ofrecerse pero la fila se conserva
+    expect((await branchRows())[0]?.['IsActive']).toBe(false);
     // Una sucursal desactivada ya no se puede editar
     const edited = await as(administrator, api().put(`/api/v1/admin/branches/${idBranch}`)).send(
       branch,

@@ -48,23 +48,20 @@ BEGIN
 END;
 GO
 
--- Lo que la ficha del producto dice de una variante: paquetes, paquetes disponibles y unidades sueltas
+-- Lo que la ficha del producto dice de una variante: paquetes, paquetes disponibles y unidades sueltas. La ficha la sirve el backend
+-- .NET; aquí se calcula de las tablas con la misma regla: la existencia es del titular y un paquete son UnitsPerPack unidades
 CREATE PROCEDURE Test_Packaging.Detail
     @SKU NVARCHAR(40), @Packs INT OUTPUT, @Available INT OUTPUT, @Loose INT OUTPUT, @Units INT OUTPUT, @PerPack INT OUTPUT
 AS
 BEGIN
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Champurradas');
-    CREATE TABLE #Result (IDProduct INT, IDCategory INT, CategoryName NVARCHAR(80), Name NVARCHAR(150), Description NVARCHAR(1000),
-                          LeadTimeDays TINYINT, IsActive BIT, RowVer BINARY(8), Images NVARCHAR(MAX), Variants NVARCHAR(MAX));
-    INSERT INTO #Result EXEC dbo.SP_Products_Get @IDProduct = @IDProduct, @IncludeInactive = 1;
-    DECLARE @Variants NVARCHAR(MAX) = (SELECT Variants FROM #Result);
-    SELECT @Packs = CAST(JSON_VALUE(j.value, '$.OnHandPacks') AS INT),
-           @Available = CAST(JSON_VALUE(j.value, '$.Available') AS INT),
-           @Loose = CAST(JSON_VALUE(j.value, '$.LooseUnits') AS INT),
-           @Units = CAST(JSON_VALUE(j.value, '$.OnHandStock') AS INT),
-           @PerPack = CAST(JSON_VALUE(j.value, '$.UnitsPerPack') AS INT)
-    FROM OPENJSON(@Variants) AS j
-    WHERE JSON_VALUE(j.value, '$.SKU') = @SKU;
+    SELECT @Packs = CAST(h.OnHandStock / v.UnitsPerPack AS INT),
+           @Available = CAST((h.OnHandStock - h.ReservedStock) / v.UnitsPerPack AS INT),
+           @Loose = CAST(h.OnHandStock % v.UnitsPerPack AS INT),
+           @Units = h.OnHandStock,
+           @PerPack = v.UnitsPerPack
+    FROM dbo.Variants AS v
+    JOIN dbo.Variants AS h ON h.IDVariant = v.IDStockHolder
+    WHERE v.SKU = @SKU;
 END;
 GO
 
@@ -343,16 +340,15 @@ GO
 
 -- Catálogo -------------------------------------------------------------------------------------
 
-CREATE PROCEDURE Test_Packaging.[test the catalogue offers the most packs of an active packaging, not the sum of them]
+CREATE PROCEDURE Test_Packaging.[test the availability offers the most packs of an active packaging, not the sum of them]
 AS
 BEGIN
     UPDATE dbo.Variants SET IsActive = 0 WHERE SKU = N'CHAMP-UNIT';
-    CREATE TABLE #Result (IDProduct INT, IDCategory INT, CategoryName NVARCHAR(80), Name NVARCHAR(150), Description NVARCHAR(1000), LeadTimeDays TINYINT,
-                          IsActive BIT, PrimaryImageUrl NVARCHAR(500), MinPrice VARCHAR(20), MaxPrice VARCHAR(20), Available INT, TotalCount INT);
-    INSERT INTO #Result EXEC dbo.SP_Products_Search @Query = N'Champurradas';
 
     -- Con la pieza fuera de venta quedan la bolsa (9) y la docena (4): se ofrecen 9, no 13
-    DECLARE @Available INT = (SELECT Available FROM #Result WHERE Name = N'Champurradas');
+    DECLARE @Available INT = (
+        SELECT MAX(AvailablePacks) FROM dbo.VW_Inventory_Availability
+        WHERE IDProduct = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Champurradas') AND IsActive = 1);
     EXEC tSQLt.AssertEquals @Expected = 9, @Actual = @Available;
 END;
 GO

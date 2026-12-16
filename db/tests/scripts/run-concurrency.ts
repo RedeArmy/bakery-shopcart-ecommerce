@@ -1457,8 +1457,12 @@ async function readersDoNotWaitForWriters(
 
     const search = await reader
       .request()
-      .input('Query', sql.NVarChar(100), 'Concurrency snapshot')
-      .execute<{ MinPrice: string }>('dbo.SP_Products_Search')
+      .input('Name', sql.NVarChar(150), 'Concurrency snapshot')
+      .query<{ MinPrice: string }>(
+        `SELECT MinPrice = CAST(MIN(v.Price) AS VARCHAR(20))
+         FROM dbo.Products AS p JOIN dbo.Variants AS v ON v.IDProduct = p.IDProduct
+         WHERE p.Name LIKE @Name + N'%' AND p.IsActive = 1 AND v.IsActive = 1;`,
+      )
       .then((result) => result.recordset[0]?.MinPrice ?? 'no row')
       .catch(() => 'the catalogue waited for the writer');
     check('the catalogue answers while a writer holds a variant', search, '10.00');

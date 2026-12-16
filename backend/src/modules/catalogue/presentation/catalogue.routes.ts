@@ -2,23 +2,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../../platform/http/authentication.js';
 import type { RouteKit } from '../../../platform/http/route-kit.js';
-import { money, pageQuery, positiveInt } from '../../../platform/http/serialise.js';
-import type { Row } from '../../../platform/http/serialise.js';
+import { money, positiveInt } from '../../../platform/http/serialise.js';
 import { POLICIES } from '../../../platform/rate-limit/rate-limit.js';
 import type { CatalogueRepository } from '../application/catalogue-repository.js';
 
 const idParam = z.object({ id: positiveInt });
-
-const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
-
-const searchQuery = pageQuery.extend({
-  q: z.string().trim().max(100).optional(),
-  category: positiveInt.optional(),
-  min: money.optional(),
-  max: money.optional(),
-  available: flag.optional(),
-  sort: z.enum(['name', 'price_asc', 'price_desc', 'newest']).default('name'),
-});
 
 const categoryBody = z.object({
   name: z.string().trim().min(1).max(80),
@@ -61,64 +49,14 @@ const variantUpdateBody = z.object({
   attributes,
 });
 
-interface TreeNode extends Row {
-  children: TreeNode[];
-}
-
-/** La base entrega la lista plana de categorías; aquí se arma el árbol con idParentCategory. */
-export function buildCategoryTree(flat: readonly Row[]): TreeNode[] {
-  const nodes = new Map<number, TreeNode>();
-  for (const row of flat) nodes.set(row['idCategory'] as number, { ...row, children: [] });
-  const roots: TreeNode[] = [];
-  for (const node of nodes.values()) {
-    const parent = nodes.get(node['idParentCategory'] as number);
-    if (parent === undefined) roots.push(node);
-    else parent.children.push(node);
-  }
-  return roots;
-}
-
 export function createCatalogueRouter(kit: RouteKit, repository: CatalogueRepository): Router {
   const router = Router();
-  const publicLimit = kit.rateLimit(POLICIES.publicCatalogue);
   const write = kit.rateLimit(POLICIES.authenticatedWrite);
   const administrator = [kit.authenticate, kit.role('Administrator')];
   const required = kit.idempotent({ required: true });
   const optional = kit.idempotent({ required: false });
 
-  // --- Público ---------------------------------------------------------------------------
-
-  router.get('/categories', publicLimit, async (_req, res) => {
-    res.json(buildCategoryTree(await repository.listCategories(false)));
-  });
-
-  router.get('/products', publicLimit, async (req, res) => {
-    const query = searchQuery.parse(req.query);
-    res.json(
-      await repository.searchProducts({
-        query: query.q ?? null,
-        categoryId: query.category ?? null,
-        minPrice: query.min ?? null,
-        maxPrice: query.max ?? null,
-        inStockOnly: query.available ?? false,
-        includeInactive: false,
-        sort: query.sort,
-        page: query.page,
-        size: query.size,
-      }),
-    );
-  });
-
-  router.get('/products/:id', publicLimit, async (req, res) => {
-    const { id } = idParam.parse(req.params);
-    res.json(await repository.getProduct(id, false));
-  });
-
-  // --- Administrador ---------------------------------------------------------------------
-
-  router.get('/admin/categories', ...administrator, async (_req, res) => {
-    res.json(await repository.listCategories(true));
-  });
+  // Las lecturas (categorías, productos y su búsqueda) las sirve el backend .NET: aquí quedan las escrituras
 
   router.post('/admin/categories', ...administrator, write, required, async (req, res) => {
     const body = categoryBody.parse(req.body);
@@ -145,28 +83,6 @@ export function createCatalogueRouter(kit: RouteKit, repository: CatalogueReposi
     const { id } = idParam.parse(req.params);
     await repository.deactivateCategory(requireUser(req).idUser, id);
     res.status(200).json({ idCategory: id, isActive: false });
-  });
-
-  router.get('/admin/products', ...administrator, async (req, res) => {
-    const query = searchQuery.parse(req.query);
-    res.json(
-      await repository.searchProducts({
-        query: query.q ?? null,
-        categoryId: query.category ?? null,
-        minPrice: query.min ?? null,
-        maxPrice: query.max ?? null,
-        inStockOnly: query.available ?? false,
-        includeInactive: true,
-        sort: query.sort,
-        page: query.page,
-        size: query.size,
-      }),
-    );
-  });
-
-  router.get('/admin/products/:id', ...administrator, async (req, res) => {
-    const { id } = idParam.parse(req.params);
-    res.json(await repository.getProduct(id, true));
   });
 
   router.post('/admin/products', ...administrator, write, required, async (req, res) => {
