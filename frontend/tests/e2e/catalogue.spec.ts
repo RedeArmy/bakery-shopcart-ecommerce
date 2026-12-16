@@ -8,7 +8,7 @@ test('the home page shows the offer, the trust strip and the categories of the r
 }) => {
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { level: 1, name: /Pasteles que se hornean/ }),
+    page.getByRole('heading', { level: 1, name: /Si lo puedes imaginar/ }),
   ).toBeVisible();
   await expect(page.getByText('Existencias apartadas')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Cupcakes' })).toBeVisible();
