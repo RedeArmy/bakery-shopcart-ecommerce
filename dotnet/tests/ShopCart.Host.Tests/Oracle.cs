@@ -47,6 +47,8 @@ internal static class Oracle
     {
         null => null,
         byte[] bytes => Convert.ToBase64String(bytes),
+        // mssql entrega los DATETIME2 como Date y Express los escribe con toISOString(): UTC, milisegundos y «Z»
+        DateTime instant => DateTime.SpecifyKind(instant, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture),
         _ => JsonValue.Create(value),
     };
 
