@@ -845,12 +845,26 @@ paths:
       parameters:
         - name: q
           in: query
+          description: Text in the name or description
           schema:
             type: string
         - name: category
           in: query
+          description: Includes the subcategories
           schema:
             $ref: '#/components/schemas/Id'
+        - name: min
+          in: query
+          schema:
+            $ref: '#/components/schemas/MoneyText'
+        - name: max
+          in: query
+          schema:
+            $ref: '#/components/schemas/MoneyText'
+        - name: available
+          in: query
+          schema:
+            type: boolean
         - name: sort
           in: query
           schema:
@@ -954,6 +968,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorised'
         '403':

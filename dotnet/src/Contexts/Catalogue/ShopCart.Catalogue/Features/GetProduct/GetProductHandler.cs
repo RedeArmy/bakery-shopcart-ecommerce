@@ -12,11 +12,13 @@ internal sealed class GetProductHandler(CatalogueDbContext database)
 
     public async Task<Result<ProductDetailResponse>> HandleAsync(GetProductQuery query, CancellationToken cancellationToken)
     {
-        // Un producto desactivado no existe para el público
+        var includeInactive = query.IncludeInactive;
+
+        // Un producto desactivado no existe para el público; la administración sí lo ve
         var product = await (
             from p in database.Products
             join c in database.Categories on p.CategoryId equals c.Id
-            where p.Id == query.ProductId && p.IsActive
+            where p.Id == query.ProductId && (p.IsActive || includeInactive)
             select new { Product = p, CategoryName = c.Name }).FirstOrDefaultAsync(cancellationToken);
         if (product is null)
         {
@@ -34,7 +36,7 @@ internal sealed class GetProductHandler(CatalogueDbContext database)
         var variants = await (
             from v in database.Variants
             join holder in database.Variants on v.StockHolderId equals holder.Id
-            where v.ProductId == query.ProductId && v.IsActive
+            where v.ProductId == query.ProductId && (v.IsActive || includeInactive)
             orderby v.Id
             select new
             {

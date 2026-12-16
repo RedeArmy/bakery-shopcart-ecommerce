@@ -6,9 +6,10 @@ using ShopCart.SharedKernel;
 namespace ShopCart.Catalogue.Features.SearchProducts;
 
 /// <summary>
-/// Búsqueda pública del catálogo. Un producto aparece si tiene al menos una variante activa que cumpla los filtros de precio; sus
+/// Búsqueda del catálogo. Un producto aparece si tiene al menos una variante activa que cumpla los filtros de precio; sus
 /// precios y su disponibilidad se calculan solo con esas variantes. La disponibilidad es el mayor número de paquetes comprables de
-/// una variante, porque las variantes de un producto comparten existencia y no se suman (ADR-0031).
+/// una variante, porque las variantes de un producto comparten existencia y no se suman (ADR-0031). La administración la pide con
+/// <c>IncludeInactive</c> y ve también lo desactivado.
 /// </summary>
 internal sealed class SearchProductsHandler(CatalogueDbContext database)
     : IQueryHandler<SearchProductsQuery, PagedResult<ProductSummaryResponse>>
@@ -69,7 +70,9 @@ internal sealed class SearchProductsHandler(CatalogueDbContext database)
         var categoryIds = query.CategoryId is { } root ? await WithDescendants(root, cancellationToken) : null;
         var text = query.Text;
 
-        var variants = database.Variants.Where(variant => variant.IsActive);
+        var includeInactive = query.IncludeInactive;
+
+        var variants = database.Variants.Where(variant => variant.IsActive || includeInactive);
         if (query.MinPrice is { } min)
         {
             variants = variants.Where(variant => variant.Price >= min);
@@ -85,7 +88,7 @@ internal sealed class SearchProductsHandler(CatalogueDbContext database)
             join category in database.Categories on product.CategoryId equals category.Id
             join variant in variants on product.Id equals variant.ProductId
             join holder in database.Variants on variant.StockHolderId equals holder.Id
-            where product.IsActive
+            where (product.IsActive || includeInactive)
                 && (categoryIds == null || categoryIds.Contains(product.CategoryId))
                 // Contains y no un patrón LIKE: el texto del usuario no se interpreta como comodines
                 && (text == null || product.Name.Contains(text) || (product.Description ?? string.Empty).Contains(text) || category.Name.Contains(text))

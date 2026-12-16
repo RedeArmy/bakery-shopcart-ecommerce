@@ -3110,8 +3110,13 @@ export interface operations {
     adminSearchProducts: {
         parameters: {
             query?: {
+                /** @description Text in the name or description */
                 q?: string;
+                /** @description Includes the subcategories */
                 category?: components["schemas"]["Id"];
+                min?: components["schemas"]["MoneyText"];
+                max?: components["schemas"]["MoneyText"];
+                available?: boolean;
                 sort?: "name" | "price_asc" | "price_desc" | "newest";
                 page?: components["parameters"]["Page"];
                 size?: components["parameters"]["Size"];
@@ -3196,6 +3201,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProductDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorised"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
