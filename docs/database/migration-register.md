@@ -67,6 +67,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0021 | `V0021__grant_catalogue_read_to_the_dotnet_role.sql` | Catalogue read for the .NET role | Permissions | Medium | Draft |
 | V0022 | `V0022__grant_users_and_audit_read_to_the_dotnet_role.sql` | Users and audit log read for the .NET role | Permissions | High | Draft |
 | V0023 | `V0023__grant_dashboard_read_to_the_dotnet_role.sql` | Dashboard read for the .NET role | Permissions | High | Draft |
+| V0024 | `V0024__retire_the_read_procedures_served_by_dotnet.sql` | Retire the read procedures served by .NET | Procedures | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -492,6 +493,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0024: Retire the read procedures served by .NET
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0024__retire_the_read_procedures_served_by_dotnet.sql` |
+| SHA-256 | `db8f79090df84dce9dae286d45411d66e47a37357d6d3bf870025b36509c493f` |
+| Description | The category list, the product sheet and search, the branch list, the account list and the audit log are served by the .NET backend, and nginx no longer sends those GET requests to Express. The migration drops the six procedures that answered them. The dashboard procedures stay: the export is still served by Express. |
+| Objects created, altered or dropped | Dropped: `SP_Audit_Query`, `SP_Users_List`, `SP_Categories_List`, `SP_Products_Get`, `SP_Products_Search` and `SP_Branches_List`. Their rows in `ObjectVersions` are marked as not current and their history is kept. The functions and views they used stay |
+| Key rules | Nothing that writes changes: every write keeps going through its procedure. The Express routes and repository methods that called the six procedures were removed in the same pull request |
+| Depends on | V0020, V0021, V0022, V0001 to V0017 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The .NET parity tests still compare the new reads with the old procedures: their last version lives in `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures` and is created only in the test database |
+| Rollback | Restore the six files in `db/objects/procedures` from the git history and apply them again; the migration is not scripted backwards |
+| Tests | The tSQLt tests of the six procedures were removed with them; the behaviour they checked is covered by the .NET parity tests (guests left out of the list, a typed `%` is text, page size above 100 refused, reversed range refused) |
+| Author, date | Eder Yafeth Garcia Quiroa, 16 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -580,3 +600,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 15 December 2026 | V0021 added: catalogue read for the .NET role | Eder Yafeth Garcia Quiroa |
 | 16 December 2026 | V0022 added: users and audit log read for the .NET role | Eder Yafeth Garcia Quiroa |
 | 16 December 2026 | V0023 added: dashboard read for the .NET role | Eder Yafeth Garcia Quiroa |
+| 16 December 2026 | V0024 added: the read procedures served by .NET are retired | Eder Yafeth Garcia Quiroa |

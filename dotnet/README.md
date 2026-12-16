@@ -63,7 +63,7 @@ The connection comes from the same `DB_*` variables as the Express backend, or f
 
 ## Contract
 
-A migrated route has to answer what the stored procedure and `docs/api/openapi/openapi.yaml` say. Its acceptance test checks three things against a real SQL Server with the full schema: the body fulfils the OpenAPI schema (`OpenApiContract`), it equals the answer of the procedure it replaces on the same data (the oracle until the procedure is retired), and the permissions of the application account. See `ListBranchesTests` and the catalogue tests (`SearchProductsTests` runs 22 combinations of criteria against `SP_Products_Search`).
+A migrated route has to answer what the stored procedure and `docs/api/openapi/openapi.yaml` say. Its acceptance test checks three things against a real SQL Server with the full schema: the body fulfils the OpenAPI schema (`OpenApiContract`), it equals the answer of the procedure it replaces on the same data (the oracle; when a procedure is retired its script moves to `tests/ShopCart.Host.Tests/ReferenceProcedures`, which only the test database receives), and the permissions of the application account. See `ListBranchesTests` and the catalogue tests (`SearchProductsTests` runs 22 combinations of criteria against the reference `SP_Products_Search`).
 
 Known difference with Express, deliberate: the text of the validation messages is not the one of Zod (the code, the status and the field paths are).
 
