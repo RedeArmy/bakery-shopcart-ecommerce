@@ -8,7 +8,7 @@ namespace ShopCart.WebKernel.RateLimiting;
 
 /// <summary>
 /// Aplica una política a las rutas de un grupo, con el comportamiento del limitador de Express: la clave es la dirección del cliente
-/// (ya resuelta por las cabeceras de nginx, que es el único proxy de confianza), las cabeceras <c>RateLimit-*</c> salen en cada
+/// (ya resuelta por las cabeceras de nginx, que es el único proxy de confianza) o, si la política lo pide, la cuenta autenticada, las cabeceras <c>RateLimit-*</c> salen en cada
 /// respuesta y al pasar el límite se responde 429 con <c>Retry-After</c> y el error del contrato.
 /// </summary>
 public static class RateLimitFilter
@@ -19,7 +19,7 @@ public static class RateLimitFilter
         {
             var context = invocation.HttpContext;
             var now = context.RequestServices.GetRequiredService<IClock>().UtcNow;
-            var key = $"{policy.Name}:ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+            var key = $"{policy.Name}:{ClientKey(context, policy)}";
             var hit = context.RequestServices.GetRequiredService<IRateLimitStore>().Hit(key, policy.Window, now);
 
             var resetSeconds = Math.Max(1, (int)Math.Ceiling((hit.ResetAt - now).TotalSeconds));
@@ -35,6 +35,12 @@ public static class RateLimitFilter
             context.Response.Headers.RetryAfter = resetSeconds.ToString(CultureInfo.InvariantCulture);
             return ApiResults.TooManyRequests(context);
         });
+
+    // La cuenta que presentó el token (su sub) si la política cuenta por cuenta y hay sesión; en cualquier otro caso, la dirección del cliente
+    private static string ClientKey(HttpContext context, RateLimitPolicy policy) =>
+        policy.PerAccount && context.User.FindFirst("sub")?.Value is { Length: > 0 } account
+            ? $"user:{account}"
+            : $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
 
     /// <summary>Registra el almacén de contadores; el Host lo llama una vez.</summary>
     public static IServiceCollection AddRateLimiting(this IServiceCollection services)

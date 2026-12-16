@@ -65,6 +65,8 @@ describe('docker/nginx/nginx.conf', () => {
     '= /api/v1/admin/branches',
     '= /api/v1/admin/categories',
     '= /api/v1/admin/products',
+    '= /api/v1/admin/users',
+    '= /api/v1/admin/audit-log',
     '~ ^/api/v1/admin/products/[^/]+$',
   ])('sends only the reads of %s to .NET and keeps the writes in Express', (selector) => {
     const location = locations.find((candidate) => candidate.selector === selector);

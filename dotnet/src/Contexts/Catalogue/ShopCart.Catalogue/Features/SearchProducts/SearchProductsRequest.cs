@@ -17,24 +17,19 @@ internal static partial class SearchProductsRequest
     {
         var issues = new List<ValidationIssue>();
 
-        var page = Integer(query, "page", 1, 1, int.MaxValue, issues);
-        var size = Integer(query, "size", 20, 1, 100, issues);
-        var text = query["q"].ToString().Trim();
-        if (text.Length > MaxTextLength)
-        {
-            issues.Add(new ValidationIssue("q", $"The text must have at most {MaxTextLength} characters"));
-        }
+        var (page, size) = QueryReader.Paging(query, issues);
+        var text = QueryReader.Text(query, "q", MaxTextLength, issues);
 
         int? categoryId = null;
         if (query.TryGetValue("category", out var rawCategory))
         {
-            var category = Integer(query, "category", 0, 1, int.MaxValue, issues);
+            var category = QueryReader.Whole(query, "category", 0, 1, int.MaxValue, issues);
             categoryId = rawCategory.Count > 0 ? category : null;
         }
 
         var min = Money(query, "min", issues);
         var max = Money(query, "max", issues);
-        var inStockOnly = Flag(query, "available", issues);
+        var inStockOnly = QueryReader.Flag(query, "available", issues) ?? false;
         var sort = Sort(query, issues);
 
         if (issues.Count > 0)
@@ -42,25 +37,7 @@ internal static partial class SearchProductsRequest
             return (null, issues);
         }
 
-        return (new SearchProductsQuery(text.Length == 0 ? null : text, categoryId, min, max, inStockOnly, sort, page, size), issues);
-    }
-
-    private static int Integer(IQueryCollection query, string name, int fallback, int minimum, int maximum, List<ValidationIssue> issues)
-    {
-        if (!query.TryGetValue(name, out var raw))
-        {
-            return fallback;
-        }
-
-        if (int.TryParse(raw.ToString().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) && value >= minimum && value <= maximum)
-        {
-            return value;
-        }
-
-        issues.Add(new ValidationIssue(name, maximum == int.MaxValue
-            ? $"{name} must be an integer of at least {minimum}"
-            : $"{name} must be an integer between {minimum} and {maximum}"));
-        return fallback;
+        return (new SearchProductsQuery(text, categoryId, min, max, inStockOnly, sort, page, size), issues);
     }
 
     private static decimal? Money(IQueryCollection query, string name, List<ValidationIssue> issues)
@@ -78,25 +55,6 @@ internal static partial class SearchProductsRequest
 
         issues.Add(new ValidationIssue(name, "Amounts are decimal strings such as \"145.00\""));
         return null;
-    }
-
-    private static bool Flag(IQueryCollection query, string name, List<ValidationIssue> issues)
-    {
-        if (!query.TryGetValue(name, out var raw))
-        {
-            return false;
-        }
-
-        switch (raw.ToString())
-        {
-            case "true":
-                return true;
-            case "false":
-                return false;
-            default:
-                issues.Add(new ValidationIssue(name, "Expected true or false"));
-                return false;
-        }
     }
 
     private static ProductSort Sort(IQueryCollection query, List<ValidationIssue> issues)

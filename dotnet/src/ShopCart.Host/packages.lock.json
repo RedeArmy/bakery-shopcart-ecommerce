@@ -259,6 +259,15 @@
         "resolved": "9.0.21",
         "contentHash": "zyXIA630BG8DQnWzzS6WATjnnzXdelvJaW9U/qajt+09JV7Xvu8YuvQdwLldmPF4W5jYS76811eGcDdXxGYmfw=="
       },
+      "shopcart.audit": {
+        "type": "Project",
+        "dependencies": {
+          "Asp.Versioning.Http": "[10.2.3, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
+        }
+      },
       "shopcart.branches": {
         "type": "Project",
         "dependencies": {
@@ -269,6 +278,15 @@
         }
       },
       "shopcart.catalogue": {
+        "type": "Project",
+        "dependencies": {
+          "Asp.Versioning.Http": "[10.2.3, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
+        }
+      },
+      "shopcart.identity": {
         "type": "Project",
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
