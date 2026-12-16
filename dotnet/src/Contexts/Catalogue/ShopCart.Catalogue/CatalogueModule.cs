@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ShopCart.Catalogue.Features.AdminListCategories;
 using ShopCart.Catalogue.Features.GetProduct;
 using ShopCart.Catalogue.Features.ListCategories;
 using ShopCart.Catalogue.Features.SearchProducts;
@@ -27,6 +28,7 @@ public static class CatalogueModule
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         return services
             .AddScoped<IQueryHandler<ListCategoriesQuery, IReadOnlyList<CategoryNodeResponse>>, ListCategoriesHandler>()
+            .AddScoped<IQueryHandler<AdminListCategoriesQuery, IReadOnlyList<CategoryResponse>>, AdminListCategoriesHandler>()
             .AddScoped<IQueryHandler<GetProductQuery, Result<ProductDetailResponse>>, GetProductHandler>()
             .AddScoped<IQueryHandler<SearchProductsQuery, PagedResult<ProductSummaryResponse>>, SearchProductsHandler>();
     }
@@ -42,6 +44,15 @@ public static class CatalogueModule
         ListCategoriesEndpoint.Map(group);
         GetProductEndpoint.Map(group);
         SearchProductsEndpoint.Map(group);
+
+        // La administración: solo un administrador, y sin la política de lectura pública (el borde ya pone el tope grueso)
+        var administration = routes
+            .NewVersionedApi("Catalogue")
+            .MapGroup("/api/v{version:apiVersion}/admin")
+            .HasApiVersion(new ApiVersion(1, 0));
+        AdminListCategoriesEndpoint.Map(administration);
+        SearchProductsEndpoint.MapAdministration(administration);
+        GetProductEndpoint.MapAdministration(administration);
         return routes;
     }
 }

@@ -73,14 +73,6 @@ test('an unknown product answers the error of the contract, from .NET', async ({
   expect(body.error.requestId).toBe(response.headers()['x-request-id']);
 });
 
-test('the catalogue maintenance of the administrator is still served by Express', async ({
-  request,
-}) => {
-  const response = await request.get('/api/v1/admin/products');
-  expect(response.status()).toBe(401);
-  expect(response.headers()['api-supported-versions']).toBeUndefined();
-});
-
 test('a page past the last one still reports how many products there are', async ({ request }) => {
   const response = await request.get('/api/v1/products?page=999');
   expect(response.status()).toBe(200);
@@ -112,4 +104,32 @@ test('the writes on the branches of the administrator are still served by Expres
   const response = await request.post('/api/v1/admin/branches', { data: {} });
   expect(response.status()).toBe(401);
   expect(response.headers()['api-supported-versions']).toBeUndefined();
+});
+
+test('the catalogue reads of the administrator ask for a token and their writes stay in Express', async ({
+  request,
+}) => {
+  for (const path of [
+    '/api/v1/admin/categories',
+    '/api/v1/admin/products',
+    '/api/v1/admin/products/1',
+  ]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(401);
+    const body = (await response.json()) as { error: { code: string; requestId: string } };
+    expect(body.error.code, path).toBe('UNAUTHENTICATED');
+    expect(body.error.requestId, path).toBe(response.headers()['x-request-id']);
+  }
+
+  // Las escrituras no se tocan: un 401 de Express no lleva la cabecera de versiones de .NET
+  for (const [method, path] of [
+    ['POST', '/api/v1/admin/categories'],
+    ['PUT', '/api/v1/admin/categories/1'],
+    ['POST', '/api/v1/admin/products'],
+    ['PUT', '/api/v1/admin/products/1'],
+  ] as const) {
+    const response = await request.fetch(path, { method, data: {} });
+    expect(response.status(), `${method} ${path}`).toBe(401);
+    expect(response.headers()['api-supported-versions'], `${method} ${path}`).toBeUndefined();
+  }
 });

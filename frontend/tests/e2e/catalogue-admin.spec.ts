@@ -6,7 +6,17 @@ import { expect, expectVisibleRetrying, test } from './fixtures';
 test('the administrator maintains the categories and reads the products and their prices of one', async ({
   staff: page,
 }) => {
-  await page.getByRole('banner').getByRole('link', { name: 'Catálogos' }).click();
+  // Las lecturas del administrador las sirve .NET, que acepta el token que emitió Express al iniciar sesión
+  const [categories] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/admin/categories') &&
+        response.request().method() === 'GET',
+    ),
+    page.getByRole('banner').getByRole('link', { name: 'Catálogos' }).click(),
+  ]);
+  expect(categories.status()).toBe(200);
+  expect(categories.headers()['api-supported-versions']).toBe('1.0');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Mantenimiento del catálogo' }),
   ).toBeVisible();
@@ -41,7 +51,15 @@ test('the administrator maintains the categories and reads the products and thei
   // Los productos de una categoría, con los precios de sus variantes (solo se leen)
   await main.getByRole('button', { name: 'Productos' }).click();
   await expect(page).toHaveURL(/view=products/);
-  await main.getByRole('combobox', { name: 'Categoría' }).selectOption({ label: 'Pasteles' });
+  const [products] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes('/api/v1/admin/products?') && response.request().method() === 'GET',
+    ),
+    main.getByRole('combobox', { name: 'Categoría' }).selectOption({ label: 'Pasteles' }),
+  ]);
+  expect(products.status()).toBe(200);
+  expect(products.headers()['api-supported-versions']).toBe('1.0');
   await expect(page).toHaveURL(/category=\d+/);
   const product = main.getByRole('listitem').first();
   await expectVisibleRetrying(page, product);
