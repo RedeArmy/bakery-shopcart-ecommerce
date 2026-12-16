@@ -67,6 +67,7 @@ describe('docker/nginx/nginx.conf', () => {
     '= /api/v1/admin/products',
     '= /api/v1/admin/users',
     '= /api/v1/admin/audit-log',
+    '~ ^/api/v1/admin/dashboard/(?:summary|sales|sales-by-category|top-products|abandoned-carts)$',
     '~ ^/api/v1/admin/products/[^/]+$',
   ])('sends only the reads of %s to .NET and keeps the writes in Express', (selector) => {
     const location = locations.find((candidate) => candidate.selector === selector);
@@ -75,6 +76,23 @@ describe('docker/nginx/nginx.conf', () => {
     expect(map).toMatch(/default backend_upstream;/);
     expect(map).toMatch(/GET dotnet_upstream;/);
     expect(map.match(/dotnet_upstream/g)).toHaveLength(1);
+  });
+
+  // La exportación comparte la caché de los reportes en Express: no entra en la ruta de los reportes que se leen en .NET
+  it('keeps the export of the dashboard reports in Express', () => {
+    const reads = locations.find((candidate) => candidate.selector.includes('/admin/dashboard/'));
+    const pattern = new RegExp(reads?.selector.replace(/^~ /, '') ?? '');
+    expect(pattern.test('/api/v1/admin/dashboard/export')).toBe(false);
+    for (const report of [
+      'summary',
+      'sales',
+      'sales-by-category',
+      'top-products',
+      'abandoned-carts',
+    ]) {
+      expect(pattern.test(`/api/v1/admin/dashboard/${report}`)).toBe(true);
+    }
+    expect(pattern.test('/api/v1/admin/dashboard/summary/extra')).toBe(false);
   });
 
   it('answers the rate limit of the edge with the error of the contract', () => {
