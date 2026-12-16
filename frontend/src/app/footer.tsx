@@ -2,9 +2,13 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { isStaffRole, useSession } from '../shared/auth';
 import { BRAND, whatsappUrl } from '../shared/brand';
+import { FacebookIcon, InstagramIcon, MapPinIcon, WhatsAppIcon } from '../shared/ui/icons';
 import { CheckerStrip } from '../shared/ui/layout-kit';
 
 const LINK = 'text-stone-300 hover:text-white hover:underline';
+// Cada contacto lleva su icono, de adorno: el texto es quien dice a dónde lleva
+const CONTACT = 'flex items-center gap-2';
+const ICON = 'shrink-0 stroke-current text-butter';
 
 export function Footer() {
   const { t } = useTranslation();
@@ -74,9 +78,10 @@ export function Footer() {
                 href={whatsappUrl(t('home.custom.message'))}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={LINK}
+                className={`${LINK} ${CONTACT}`}
               >
-                {t('footer.whatsapp', { phone: BRAND.phoneLabel })}
+                <WhatsAppIcon className={ICON} />
+                <span>{t('footer.whatsapp', { phone: BRAND.phoneLabel })}</span>
               </a>
             </li>
             <li>
@@ -84,9 +89,10 @@ export function Footer() {
                 href={BRAND.instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={LINK}
+                className={`${LINK} ${CONTACT}`}
               >
-                {BRAND.instagramLabel}
+                <InstagramIcon className={ICON} />
+                <span>{BRAND.instagramLabel}</span>
               </a>
             </li>
             <li>
@@ -94,12 +100,16 @@ export function Footer() {
                 href={BRAND.facebookUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={LINK}
+                className={`${LINK} ${CONTACT}`}
               >
-                {t('footer.facebook')}
+                <FacebookIcon className={ICON} />
+                <span>{t('footer.facebook')}</span>
               </a>
             </li>
-            <li className="text-stone-300">{t('footer.location')}</li>
+            <li className={`${CONTACT} text-stone-300`}>
+              <MapPinIcon className={ICON} />
+              <span>{t('footer.location')}</span>
+            </li>
           </ul>
         </div>
       </div>
