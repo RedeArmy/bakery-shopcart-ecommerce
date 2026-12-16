@@ -21,6 +21,7 @@
     "db/runner/src/demo-catalogue-data.ts",
     "frontend/src/shared/api/generated/**",
     "docs/api/postman/ShopCart.postman_collection.es.json",
+    "docs/brand/luca-logo-proposal.html",
     "tools/scripts/lib/spelling-rules.ts",
     "tools/scripts/arch-fixtures/**",
     "LICENSE",
