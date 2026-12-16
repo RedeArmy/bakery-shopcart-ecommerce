@@ -1,7 +1,7 @@
 using System.Reflection;
 using NetArchTest.Rules;
-using ShopCart.Branches;
 using ShopCart.Audit;
+using ShopCart.Branches;
 using ShopCart.Catalogue;
 using ShopCart.Identity;
 using ShopCart.Platform;
