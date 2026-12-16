@@ -63,7 +63,9 @@ The connection comes from the same `DB_*` variables as the Express backend, or f
 
 A migrated route has to answer what the stored procedure and `docs/api/openapi/openapi.yaml` say. Its acceptance test checks three things against a real SQL Server with the full schema: the body fulfils the OpenAPI schema (`OpenApiContract`), it equals the answer of the procedure it replaces on the same data (the oracle until the procedure is retired), and the permissions of the application account. See `ListBranchesTests` and the catalogue tests (`SearchProductsTests` runs 22 combinations of criteria against `SP_Products_Search`).
 
-Known differences with Express, deliberate: the text of the validation messages is not the one of Zod (the code, the status and the field paths are), and the public routes have no in-process rate limit until phase 7 (the edge one applies).
+Known difference with Express, deliberate: the text of the validation messages is not the one of Zod (the code, the status and the field paths are).
+
+The 120 requests a minute per IP of the public catalogue are enforced at the edge (the `catalogue` zone of `docker/nginx/nginx.conf`), because the in-process limiter lives in Express. The edge answers 429 with the error of the contract. The headers of the proxy are defined once at server level and no `location` may redefine them (a test guards it): in nginx a single `proxy_set_header` in a location drops all the inherited ones, which left .NET without the real client address.
 
 ## Rules
 

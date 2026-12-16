@@ -58,8 +58,9 @@ internal sealed class SearchProductsHandler(CatalogueDbContext database)
                 row.Available))
             .ToList();
 
-        // Una página vacía informa 0 en total, como el procedimiento que reemplaza: el total viaja en cada fila y sin filas no hay de dónde leerlo
-        return new PagedResult<ProductSummaryResponse>(items, query.Page, query.Size, items.Count == 0 ? 0 : total);
+        // El total es el de la búsqueda, no el de la página: una página más allá de la última sigue informando cuántos hay
+        // (el procedimiento lo leía de las filas de la página y daba 0, con lo que la interfaz mostraba "0 resultados")
+        return new PagedResult<ProductSummaryResponse>(items, query.Page, query.Size, total);
     }
 
     private async Task<IQueryable<PricedProduct>> PricedProducts(SearchProductsQuery query, CancellationToken cancellationToken)

@@ -1,0 +1,55 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const conf = readFileSync(resolve(import.meta.dirname, '../../../docker/nginx/nginx.conf'), 'utf8');
+
+/** Cada bloque `location ... { ... }` con su cabecera; no hay llaves anidadas dentro de una ubicación. */
+const locations = [...conf.matchAll(/^\s*location\s+([^{]+?)\s*\{([^}]*)\}/gm)].map((match) => ({
+  selector: match[1] ?? '',
+  body: match[2] ?? '',
+}));
+
+describe('docker/nginx/nginx.conf', () => {
+  it('finds the locations it is meant to check', () => {
+    expect(locations.length).toBeGreaterThan(8);
+  });
+
+  // En nginx, una sola proxy_set_header dentro de una ubicación anula todas las del nivel superior: la ruta pierde Host,
+  // X-Forwarded-For y la conexión persistente sin que nada falle. Así llegó .NET al principio, sin la IP real del cliente.
+  it.each(locations.map((location) => [location.selector, location.body]))(
+    'does not redefine proxy headers inside %s',
+    (_selector, body) => {
+      expect(body).not.toMatch(/proxy_set_header/);
+    },
+  );
+
+  it('sets the headers of the proxy once, at server level, including the request id', () => {
+    for (const header of [
+      'Host',
+      'X-Real-IP',
+      'X-Forwarded-For',
+      'X-Forwarded-Proto',
+      'X-Request-Id',
+    ]) {
+      expect(conf.match(new RegExp(`proxy_set_header ${header} `, 'g'))).toHaveLength(1);
+    }
+  });
+
+  it('gives the public catalogue its own zone, in every location that serves it from .NET', () => {
+    const catalogue = locations.filter(({ selector }) =>
+      /\/api\/v1\/(categories|products)/.test(selector),
+    );
+    expect(catalogue).toHaveLength(3);
+    for (const { body } of catalogue) {
+      expect(body).toMatch(/limit_req zone=catalogue /);
+      expect(body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
+    }
+    expect(conf).toMatch(/limit_req_zone \$binary_remote_addr zone=catalogue:\w+ rate=120r\/m;/);
+  });
+
+  it('answers the rate limit of the edge with the error of the contract', () => {
+    expect(conf).toMatch(/error_page 429 = @rate_limited;/);
+    expect(conf).toMatch(/"code":"RATE_LIMITED"/);
+  });
+});
