@@ -8,6 +8,9 @@
   <Folder Name="/src/Contexts/Audit/">
     <Project Path="src/Contexts/Audit/ShopCart.Audit/ShopCart.Audit.csproj" />
   </Folder>
+  <Folder Name="/src/Contexts/Dashboard/">
+    <Project Path="src/Contexts/Dashboard/ShopCart.Dashboard/ShopCart.Dashboard.csproj" />
+  </Folder>
   <Folder Name="/src/Contexts/Branches/">
     <Project Path="src/Contexts/Branches/ShopCart.Branches/ShopCart.Branches.csproj" />
   </Folder>

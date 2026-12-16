@@ -7,8 +7,18 @@ import { expect, test } from './fixtures';
 test('the administrator opens the dashboard from the menu, reads the reports and picks a period', async ({
   staff: page,
 }) => {
+  // Los cuatro reportes de la pantalla los sirve el backend en .NET: se espera a sus respuestas y se comprueba quién las dio
+  const reports = ['summary', 'sales', 'sales-by-category', 'top-products'].map((report) =>
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === `/api/v1/admin/dashboard/${report}`,
+    ),
+  );
   await page.getByRole('banner').getByRole('link', { name: 'Panel', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Hola / })).toBeVisible();
+  for (const response of await Promise.all(reports)) {
+    expect(response.status(), response.url()).toBe(200);
+    expect(response.headers()['api-supported-versions'], response.url()).toBe('1.0');
+  }
 
   // El personal no compra: sin tienda, sin carrito y sin el aviso de los pasteles por encargo
   const header = page.getByRole('banner');
