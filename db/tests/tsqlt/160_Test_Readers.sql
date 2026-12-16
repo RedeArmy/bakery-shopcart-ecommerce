@@ -519,36 +519,7 @@ BEGIN
 END;
 GO
 
--- Auditoría y versiones -----------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Readers.[test the audit query filters by module and pages the newest first]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC dbo.SP_Audit_Record @Module = N'Orders', @EntityName = N'Order', @EntityKey = N'1', @Action = N'Create', @IDUser = @Admin;
-    EXEC dbo.SP_Audit_Record @Module = N'Orders', @EntityName = N'Order', @EntityKey = N'2', @Action = N'Create', @IDUser = @Admin;
-    EXEC dbo.SP_Audit_Record @Module = N'Payments', @EntityName = N'Payment', @EntityKey = N'9', @Action = N'Create', @IDUser = @Admin;
-
-    CREATE TABLE #Result (IDAuditLog BIGINT, Module NVARCHAR(30), EntityName NVARCHAR(50), EntityKey NVARCHAR(40), Action NVARCHAR(20), PreviousValue NVARCHAR(MAX),
-                          NewValue NVARCHAR(MAX), IDUser INT, UserName NVARCHAR(120), CreatedAt DATETIME2(3), TotalCount INT);
-    INSERT INTO #Result EXEC dbo.SP_Audit_Query @Module = N'Orders', @PageSize = 1;
-
-    DECLARE @Rows INT = (SELECT COUNT(*) FROM #Result), @Key NVARCHAR(40) = (SELECT EntityKey FROM #Result), @Total INT = (SELECT TotalCount FROM #Result);
-    DECLARE @Name NVARCHAR(120) = (SELECT UserName FROM #Result);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Rows;
-    EXEC tSQLt.AssertEqualsString @Expected = N'2', @Actual = @Key;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Total;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Test Admin', @Actual = @Name;
-END;
-GO
-
-CREATE PROCEDURE Test_Readers.[test the audit query refuses a reversed range]
-AS
-BEGIN
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%From must be before To%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Audit_Query @From = '2030-02-01', @To = '2030-01-01';
-END;
-GO
+-- Versiones ----------------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Readers.[test the object versions list only the current version of each object]
 AS

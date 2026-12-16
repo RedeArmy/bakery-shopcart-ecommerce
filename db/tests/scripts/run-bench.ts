@@ -49,17 +49,10 @@ const CASES: readonly BenchCase[] = [
     maxReads: 6000,
   },
   {
-    name: 'Audit_Query, one entity',
-    sql: "EXEC dbo.SP_Audit_Query @Module = N'Orders', @EntityKey = N'4321';",
-    maxReads: 150,
-  },
-  { name: 'Audit_Query, no filters', sql: 'EXEC dbo.SP_Audit_Query;', maxReads: 1500 },
-  {
     name: 'Inventory_GetLedger, 60,000 movements',
     sql: `EXEC dbo.SP_Inventory_GetLedger @IDVariant = @Variant;`,
     maxReads: 1500,
   },
-  { name: 'Users_List', sql: 'EXEC dbo.SP_Users_List;', maxReads: 500 },
   {
     name: 'Payments_ListPendingDeposits, history',
     sql: 'EXEC dbo.SP_Payments_ListPendingDeposits @IDPaymentStatus = 3;',

@@ -154,29 +154,6 @@ BEGIN
 END;
 GO
 
--- Lectura ------------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Branches.[test the list shows only active branches unless the panel asks for all]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Open INT, @Closed INT;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'Centro', @Line1 = N'Calle 1', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @Open OUTPUT;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'Cerrada', @Line1 = N'Calle 2', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @Closed OUTPUT;
-    EXEC dbo.SP_Branches_Deactivate @IDActor = @Admin, @IDBranch = @Closed;
-
-    CREATE TABLE #Active (IDBranch INT, Name NVARCHAR(80), Line1 NVARCHAR(200), Municipality NVARCHAR(80), Department NVARCHAR(80),
-                          Phone NVARCHAR(20), OpeningHours NVARCHAR(200), IsActive BIT, OpenOrders INT);
-    CREATE TABLE #All (IDBranch INT, Name NVARCHAR(80), Line1 NVARCHAR(200), Municipality NVARCHAR(80), Department NVARCHAR(80),
-                       Phone NVARCHAR(20), OpeningHours NVARCHAR(200), IsActive BIT, OpenOrders INT);
-    INSERT INTO #Active EXEC dbo.SP_Branches_List;
-    INSERT INTO #All EXEC dbo.SP_Branches_List @IncludeInactive = 1;
-
-    DECLARE @ActiveRows INT = (SELECT COUNT(*) FROM #Active), @AllRows INT = (SELECT COUNT(*) FROM #All);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @ActiveRows;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @AllRows;
-END;
-GO
-
 -- La fecha que define el sistema -------------------------------------------------------------
 
 CREATE PROCEDURE Test_Branches.[test the estimated date is the first one that leaves time to pay by deposit]

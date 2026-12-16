@@ -419,7 +419,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const variantsOf = async (): Promise<Record<string, Record<string, unknown>>> => {
       const rows = await rowsOf(`
         SELECT v.IDVariant, v.UnitsPerPack, h.IDVariant AS IDStockHolder, h.OnHandStock, h.ReservedStock
-        FROM dbo.Variants AS v JOIN dbo.Variants AS h ON h.IDVariant = COALESCE(v.IDStockVariant, v.IDVariant)
+        FROM dbo.Variants AS v JOIN dbo.Variants AS h ON h.IDVariant = v.IDStockHolder
         WHERE v.IDProduct = ${idPackProduct}`);
       return Object.fromEntries(
         rows.map((row) => {

@@ -33,7 +33,7 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
         await using var connection = new SqlConnection(ConnectionString);
         await connection.OpenAsync();
         await ExecuteAsync(connection, DatabaseScripts.ControlTables());
-        foreach (var script in DatabaseScripts.InExecutionOrder())
+        foreach (var script in DatabaseScripts.InExecutionOrder().Concat(DatabaseScripts.ReferenceProcedures()))
         {
             foreach (var batch in DatabaseScripts.Batches(await File.ReadAllTextAsync(script)))
             {
