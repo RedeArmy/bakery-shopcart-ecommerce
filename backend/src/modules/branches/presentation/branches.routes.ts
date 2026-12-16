@@ -33,15 +33,7 @@ export function createBranchesRouter(kit: RouteKit, repository: BranchesReposito
   const required = kit.idempotent({ required: true });
   const optional = kit.idempotent({ required: false });
 
-  // Las sucursales activas se ven sin cuenta: el cliente las elige al comprar y el visitante las puede consultar
-  router.get('/branches', kit.rateLimit(POLICIES.publicCatalogue), async (_req, res) => {
-    res.json(await repository.list(false));
-  });
-
-  router.get('/admin/branches', ...administrator, async (_req, res) => {
-    res.json(await repository.list(true));
-  });
-
+  // Las lecturas (la lista pública y la del administrador) las sirve el backend .NET: aquí quedan las escrituras
   router.post('/admin/branches', ...administrator, write, required, async (req, res) => {
     const id = await repository.create(
       requireUser(req).idUser,

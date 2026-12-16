@@ -1,17 +1,3 @@
-import type { Page, Row } from '../../../platform/http/serialise.js';
-
-export interface ProductSearch {
-  query: string | null;
-  categoryId: number | null;
-  minPrice: string | null;
-  maxPrice: string | null;
-  inStockOnly: boolean;
-  includeInactive: boolean;
-  sort: 'name' | 'price_asc' | 'price_desc' | 'newest';
-  page: number;
-  size: number;
-}
-
 export interface CategoryInput {
   name: string;
   description: string | null;
@@ -30,14 +16,11 @@ export interface VariantInput {
   attributes: { name: string; value: string }[] | null;
 }
 
-/** Puerto de datos del catálogo; el adaptador SQL llama a SP_Categories_*, SP_Products_* y SP_Variants_*. */
+/** Puerto de datos del catálogo; el adaptador SQL llama a las escrituras de SP_Categories_*, SP_Products_* y SP_Variants_*; las lecturas son del backend .NET. */
 export interface CatalogueRepository {
-  listCategories(includeInactive: boolean): Promise<Row[]>;
   createCategory(actor: number, input: CategoryInput): Promise<number>;
   updateCategory(actor: number, id: number, input: CategoryInput): Promise<void>;
   deactivateCategory(actor: number, id: number): Promise<void>;
-  searchProducts(search: ProductSearch): Promise<Page<Row>>;
-  getProduct(id: number, includeInactive: boolean): Promise<Row>;
   createProduct(actor: number, input: ProductInput): Promise<number>;
   updateProduct(
     actor: number,

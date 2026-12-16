@@ -4,7 +4,7 @@ import type { RouteKit } from '../../platform/http/route-kit.js';
 import { createSqlCatalogueRepository } from './infrastructure/sql-catalogue-repository.js';
 import { createCatalogueRouter } from './presentation/catalogue.routes.js';
 
-export { buildCategoryTree, createCatalogueRouter } from './presentation/catalogue.routes.js';
+export { createCatalogueRouter } from './presentation/catalogue.routes.js';
 export type { CatalogueRepository } from './application/catalogue-repository.js';
 
 /** Módulo de tratamiento ligero (controlador → repositorio): no hay lógica de negocio fuera de los procedimientos. */

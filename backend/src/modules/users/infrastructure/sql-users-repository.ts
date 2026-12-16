@@ -1,8 +1,8 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import { camelRow, toPage } from '../../../platform/http/serialise.js';
-import type { Page, Row } from '../../../platform/http/serialise.js';
-import type { AddressInput, UserSearch, UsersRepository } from '../application/users-repository.js';
+import { camelRow } from '../../../platform/http/serialise.js';
+import type { Row } from '../../../platform/http/serialise.js';
+import type { AddressInput, UsersRepository } from '../application/users-repository.js';
 
 /** Adaptador SQL de direcciones y cuentas. La pertenencia de una dirección se comprueba dentro del procedimiento. */
 export function createSqlUsersRepository(execute: ProcedureExecutor): UsersRepository {
@@ -39,17 +39,6 @@ export function createSqlUsersRepository(execute: ProcedureExecutor): UsersRepos
         [{ name: 'IDSavedAddress', type: sql.Int }],
       );
       return result.output['IDSavedAddress'] as number;
-    },
-
-    async listUsers(search: UserSearch): Promise<Page<Row>> {
-      const result = await execute<Row>('dbo.SP_Users_List', [
-        { name: 'Search', type: sql.NVarChar(100), value: search.search },
-        { name: 'IDRole', type: sql.TinyInt, value: search.roleId },
-        { name: 'IsActive', type: sql.Bit, value: search.isActive },
-        { name: 'PageNumber', type: sql.Int, value: search.page },
-        { name: 'PageSize', type: sql.Int, value: search.size },
-      ]);
-      return toPage(result.rows, search.page, search.size);
     },
 
     async setUserStatus(actor: number, idUser: number, isActive: boolean): Promise<void> {

@@ -90,12 +90,6 @@ const guest = { guestToken: 'x' };
 const cases: Case[] = [
   // Catálogo
   [
-    'listCategories',
-    (e) => createSqlCatalogueRepository(e).listCategories(false),
-    'dbo.SP_Categories_List',
-    ['IncludeInactive'],
-  ],
-  [
     'createCategory',
     (e) =>
       createSqlCatalogueRepository(e).createCategory(1, {
@@ -123,33 +117,6 @@ const cases: Case[] = [
     (e) => createSqlCatalogueRepository(e).deactivateCategory(1, 2),
     'dbo.SP_Categories_Deactivate',
     ['IDActor', 'IDCategory'],
-  ],
-  [
-    'searchProducts',
-    (e) =>
-      createSqlCatalogueRepository(e).searchProducts({
-        query: null,
-        categoryId: null,
-        minPrice: null,
-        maxPrice: null,
-        inStockOnly: false,
-        includeInactive: false,
-        sort: 'name',
-        page: 1,
-        size: 20,
-      }),
-    'dbo.SP_Products_Search',
-    [
-      'Query',
-      'IDCategory',
-      'MinPrice',
-      'MaxPrice',
-      'InStockOnly',
-      'IncludeInactive',
-      'SortBy',
-      'PageNumber',
-      'PageSize',
-    ],
   ],
   [
     'createProduct',
@@ -267,19 +234,6 @@ const cases: Case[] = [
     ['IDSavedAddress'],
   ],
   [
-    'listUsers',
-    (e) =>
-      createSqlUsersRepository(e).listUsers({
-        search: null,
-        roleId: null,
-        isActive: null,
-        page: 1,
-        size: 20,
-      }),
-    'dbo.SP_Users_List',
-    ['Search', 'IDRole', 'IsActive', 'PageNumber', 'PageSize'],
-  ],
-  [
     'setUserStatus',
     (e) => createSqlUsersRepository(e).setUserStatus(1, 2, true),
     'dbo.SP_Users_SetStatus',
@@ -387,20 +341,6 @@ const cases: Case[] = [
     ['IDMovement'],
   ],
   // Auditoría
-  [
-    'audit query',
-    (e) =>
-      createSqlAuditRepository(e).query({
-        module: null,
-        entityKey: null,
-        from: null,
-        to: null,
-        page: 1,
-        size: 20,
-      }),
-    'dbo.SP_Audit_Query',
-    ['Module', 'EntityKey', 'From', 'To', 'PageNumber', 'PageSize'],
-  ],
   [
     'reconciliation',
     (e) => createSqlAuditRepository(e).reconciliation(100),
@@ -645,12 +585,6 @@ const cases: Case[] = [
     (e) => createSqlCheckoutRepository(e).depositWindow(1, null),
     'dbo.SP_Payments_GetMethodsAndWindow',
     ['IDUser', 'DeliveryDate'],
-  ],
-  [
-    'branches list',
-    (e) => createSqlBranchesRepository(e).list(true),
-    'dbo.SP_Branches_List',
-    ['IncludeInactive'],
   ],
   [
     'branches create',

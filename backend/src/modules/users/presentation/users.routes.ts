@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../../platform/http/authentication.js';
 import type { RouteKit } from '../../../platform/http/route-kit.js';
-import { pageQuery, positiveInt } from '../../../platform/http/serialise.js';
+import { positiveInt } from '../../../platform/http/serialise.js';
 import { POLICIES } from '../../../platform/rate-limit/rate-limit.js';
 import type { UsersRepository } from '../application/users-repository.js';
 
@@ -21,15 +21,6 @@ const addressBody = z.object({
   department: z.string().trim().min(1).max(80),
   reference: z.string().trim().max(200).nullish(),
   isActive: z.boolean().default(true),
-});
-
-const usersQuery = pageQuery.extend({
-  search: z.string().trim().max(100).optional(),
-  role: z.coerce.number().int().min(1).max(3).optional(),
-  active: z
-    .enum(['true', 'false'])
-    .transform((value) => value === 'true')
-    .optional(),
 });
 
 export function createUsersRouter(kit: RouteKit, repository: UsersRepository): Router {
@@ -76,20 +67,7 @@ export function createUsersRouter(kit: RouteKit, repository: UsersRepository): R
     },
   );
 
-  // --- Administración de cuentas -----------------------------------------------------------
-
-  router.get('/admin/users', ...administrator, async (req, res) => {
-    const query = usersQuery.parse(req.query);
-    res.json(
-      await repository.listUsers({
-        search: query.search ?? null,
-        roleId: query.role ?? null,
-        isActive: query.active ?? null,
-        page: query.page,
-        size: query.size,
-      }),
-    );
-  });
+  // --- Administración de cuentas: la lista la sirve el backend .NET, aquí queda el cambio de estado -----
 
   router.patch(
     '/admin/users/:id',
