@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 
 namespace ShopCart.WebKernel;
@@ -7,7 +8,7 @@ namespace ShopCart.WebKernel;
 /// Lee valores de la cadena de consulta con las mismas reglas que el backend Express (Zod). Cada lectura anota su error en la lista
 /// que recibe y devuelve el valor por defecto, para que el endpoint recoja todos los errores a la vez, como hace él.
 /// </summary>
-public static class QueryReader
+public static partial class QueryReader
 {
     /// <summary>Un entero entre <paramref name="minimum"/> y <paramref name="maximum"/>; si falta, <paramref name="fallback"/>.</summary>
     public static int Whole(IQueryCollection query, string name, int fallback, int minimum, int maximum, List<ValidationIssue> issues)
@@ -63,4 +64,29 @@ public static class QueryReader
 
         return text.Length == 0 ? null : text;
     }
+
+    /// <summary>
+    /// Un instante ISO 8601 con zona, como el <c>z.iso.datetime({ offset: true })</c> de Express: segundos obligatorios y la zona es «Z» o ±HH:MM.
+    /// Se devuelve en UTC y con milisegundos, que es lo que guardan las columnas DATETIME2(3); nulo si no viene.
+    /// </summary>
+    public static DateTime? Instant(IQueryCollection query, string name, List<ValidationIssue> issues)
+    {
+        if (!query.TryGetValue(name, out var raw))
+        {
+            return null;
+        }
+
+        var text = raw.ToString();
+        if (IsoInstant().IsMatch(text) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var value))
+        {
+            var utc = value.UtcDateTime;
+            return new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
+        }
+
+        issues.Add(new ValidationIssue(name, "Expected an ISO 8601 date and time with its zone, such as 2026-03-01T10:00:00Z"));
+        return null;
+    }
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex IsoInstant();
 }

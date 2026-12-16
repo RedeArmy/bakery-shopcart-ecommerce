@@ -24,6 +24,10 @@ public static class ApiResults
     public static IResult Forbidden(HttpContext context) =>
         Error(context, StatusCodes.Status403Forbidden, "FORBIDDEN", "The role is not allowed to do this");
 
+    /// <summary>Un parámetro que la base de datos rechazaría (<c>INVALID_PARAMETER</c>, el 50400 de los procedimientos que reemplaza).</summary>
+    public static IResult InvalidParameter(HttpContext context, string message) =>
+        Error(context, StatusCodes.Status400BadRequest, "INVALID_PARAMETER", message);
+
     public static IResult TooManyRequests(HttpContext context) =>
         Error(context, StatusCodes.Status429TooManyRequests, "RATE_LIMITED", "Too many requests, try again later");
 
