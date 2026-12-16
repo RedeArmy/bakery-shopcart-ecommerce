@@ -65,6 +65,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0019 | `V0019__add_packaging_units.sql` | Packagings share one stock in units | Schema, additive | High | Draft |
 | V0020 | `V0020__add_read_role_for_the_dotnet_backend.sql` | Read role for the .NET backend | Permissions | High | Draft |
 | V0021 | `V0021__grant_catalogue_read_to_the_dotnet_role.sql` | Catalogue read for the .NET role | Permissions | Medium | Draft |
+| V0022 | `V0022__grant_users_and_audit_read_to_the_dotnet_role.sql` | Users and audit log read for the .NET role | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -452,6 +453,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0022: Users and audit log read for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0022__grant_users_and_audit_read_to_the_dotnet_role.sql` |
+| SHA-256 | `6986264f7486dda1e5e3efe3b5fc4a7456294feb54512936733f037155a61e74` |
+| Description | The account list and the audit log of the administrator are served by the .NET backend, which reads with EF Core. The migration grants `SELECT` to the role `shopcart_reader` created by V0020 on `AuditLog` and `Roles`, and on `Users` only by column. |
+| Objects created, altered or dropped | Permissions of the role `shopcart_reader` only: `SELECT` on `AuditLog` and `Roles`, and `SELECT` on the columns `IDUser`, `IDRole`, `Email`, `FullName`, `Phone`, `IsActive`, `LockedUntil`, `CreatedAt` and `IsGuest` of `Users` |
+| Key rules | Read only, and by column on `Users`: `PasswordHash`, `FailedAttempts` and `EmailKey` stay unreadable for the application account, so that no mistake in the .NET code can read a password hash. The writes keep going through procedures and the schema `DENY` of `INSERT`, `UPDATE` and `DELETE` stays |
+| Depends on | V0020, V0001, V0008 |
+| Data migration | None |
+| Online impact | Metadata only, no locks on user tables |
+| Compatibility | The Express backend is not affected: it executes procedures |
+| Rollback | `REVOKE SELECT` on the three tables from the role; not scripted, because it would break the routes already served by .NET |
+| Tests | `UsersReadPermissionTests` in `dotnet/tests/ShopCart.Host.Tests` read the three tables as the application account and check that `PasswordHash` cannot be read, seen failing with the grants removed; the end-to-end suite checks it on the real stack |
+| Author, date | Eder Yafeth Garcia Quiroa, 16 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -538,3 +558,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 9 November 2026 | V0019 added: packagings share one stock measured in units | Eder Yafeth Garcia Quiroa |
 | 15 December 2026 | V0020 added: read role for the .NET backend | Eder Yafeth Garcia Quiroa |
 | 15 December 2026 | V0021 added: catalogue read for the .NET role | Eder Yafeth Garcia Quiroa |
+| 16 December 2026 | V0022 added: users and audit log read for the .NET role | Eder Yafeth Garcia Quiroa |
