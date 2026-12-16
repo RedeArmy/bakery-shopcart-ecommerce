@@ -60,11 +60,16 @@ describe('docker/nginx/nginx.conf', () => {
     expect(conf).toMatch(/limit_req_zone \$binary_remote_addr zone=general:\w+ rate=300r\/m;/);
   });
 
-  // El método decide el backend: si esta ruta fuera de .NET para todos los métodos, el alta de sucursales dejaría de funcionar
-  it('sends only the reads of the administrator branches to .NET and keeps the writes in Express', () => {
-    const location = locations.find(({ selector }) => selector === '= /api/v1/admin/branches');
-    expect(location?.body).toMatch(/proxy_pass http:\/\/\$admin_branches_upstream;/);
-    const map = /map \$request_method \$admin_branches_upstream \{([^}]*)\}/.exec(conf)?.[1] ?? '';
+  // El método decide el backend: si una de estas rutas fuera de .NET para todos los métodos, sus altas, ediciones y bajas dejarían de funcionar
+  it.each([
+    '= /api/v1/admin/branches',
+    '= /api/v1/admin/categories',
+    '= /api/v1/admin/products',
+    '~ ^/api/v1/admin/products/[^/]+$',
+  ])('sends only the reads of %s to .NET and keeps the writes in Express', (selector) => {
+    const location = locations.find((candidate) => candidate.selector === selector);
+    expect(location?.body).toMatch(/proxy_pass http:\/\/\$admin_reads_upstream;/);
+    const map = /map \$request_method \$admin_reads_upstream \{([^}]*)\}/.exec(conf)?.[1] ?? '';
     expect(map).toMatch(/default backend_upstream;/);
     expect(map).toMatch(/GET dotnet_upstream;/);
     expect(map.match(/dotnet_upstream/g)).toHaveLength(1);
