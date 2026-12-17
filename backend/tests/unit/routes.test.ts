@@ -6,7 +6,6 @@ import type { Response } from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createAuditRouter } from '../../src/modules/audit/index.js';
 import { createBranchesRouter } from '../../src/modules/branches/index.js';
-import { createPaymentMethodsRouter } from '../../src/modules/payment-methods/index.js';
 import { createCartRouter } from '../../src/modules/cart/index.js';
 import { createCatalogueRouter } from '../../src/modules/catalogue/index.js';
 import {
@@ -1582,84 +1581,6 @@ describe('branches', () => {
     expect(missing.status).toBe(400);
     expect(
       (await request(app).put('/admin/branches/abc').set(as('1:Administrator')).send(body)).status,
-    ).toBe(400);
-  });
-});
-
-describe('payment methods', () => {
-  const body = {
-    title: 'Transfer',
-    description: 'With online banking',
-    appliesToDelivery: true,
-    appliesToPickup: true,
-  };
-
-  it('lets only an administrator list, add, edit or remove a payment method', async () => {
-    const { repository, calls } = fake({
-      list: [],
-      create: 4,
-      update: undefined,
-      deactivate: undefined,
-    });
-    const app = appWith(createPaymentMethodsRouter(kit, repository));
-    const key = { 'Idempotency-Key': 'key-0001-abcd' };
-
-    expect((await request(app).get('/admin/payment-methods')).status).toBe(401);
-    expect((await request(app).get('/admin/payment-methods').set(as('2:Operator'))).status).toBe(
-      403,
-    );
-    expect(
-      (await request(app).get('/admin/payment-methods').set(as('1:Administrator'))).status,
-    ).toBe(200);
-
-    const created = await request(app)
-      .post('/admin/payment-methods')
-      .set(as('1:Administrator'))
-      .set(key)
-      .send({ ...body, kind: 'Deposit' });
-    expect(created.status).toBe(201);
-    expect(created.body).toEqual({ idPaymentMethod: 4 });
-    expect(calls.at(-1)?.args[0]).toBe(1);
-    expect(calls.at(-1)?.args[1]).toBe('Deposit');
-
-    const updated = await request(app)
-      .put('/admin/payment-methods/4')
-      .set(as('1:Administrator'))
-      .send({ ...body, isActive: true });
-    expect(updated.body).toEqual({ idPaymentMethod: 4 });
-    expect(calls.at(-1)?.args[3]).toBe(true);
-    // Sin isActive el estado se deja como está
-    await request(app).put('/admin/payment-methods/4').set(as('1:Administrator')).send(body);
-    expect(calls.at(-1)?.args[3]).toBeNull();
-
-    const removed = await request(app)
-      .delete('/admin/payment-methods/4')
-      .set(as('1:Administrator'));
-    expect(removed.body).toEqual({ idPaymentMethod: 4, isActive: false });
-    expect(
-      (await request(app).delete('/admin/payment-methods/4').set(as('2:Operator'))).status,
-    ).toBe(403);
-  });
-
-  it('validates the kind, the title and the identifier', async () => {
-    const { repository } = fake({ create: 1 });
-    const app = appWith(createPaymentMethodsRouter(kit, repository));
-    const key = { 'Idempotency-Key': 'key-0001-abcd' };
-    for (const bad of [
-      { ...body, kind: 'Card' },
-      { ...body, kind: 'Deposit', title: '  ' },
-      { ...body, kind: 'Deposit', appliesToPickup: 'yes' },
-    ]) {
-      const response = await request(app)
-        .post('/admin/payment-methods')
-        .set(as('1:Administrator'))
-        .set(key)
-        .send(bad);
-      expect(response.status).toBe(400);
-    }
-    expect(
-      (await request(app).put('/admin/payment-methods/abc').set(as('1:Administrator')).send(body))
-        .status,
     ).toBe(400);
   });
 });

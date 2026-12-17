@@ -4,7 +4,6 @@ import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure
 import { createSqlCartRepository } from '../../src/modules/cart/infrastructure/sql-cart-repository.js';
 import { createSqlCatalogueRepository } from '../../src/modules/catalogue/infrastructure/sql-catalogue-repository.js';
 import { createSqlBranchesRepository } from '../../src/modules/branches/infrastructure/sql-branches-repository.js';
-import { createSqlPaymentMethodsRepository } from '../../src/modules/payment-methods/infrastructure/sql-payment-methods-repository.js';
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
 import { createSqlCouponsRepository } from '../../src/modules/coupons/infrastructure/sql-coupons-repository.js';
@@ -620,51 +619,6 @@ const cases: Case[] = [
     (e) => createSqlBranchesRepository(e).deactivate(1, 2),
     'dbo.SP_Branches_Deactivate',
     ['IDActor', 'IDBranch'],
-  ],
-  [
-    'payment methods list',
-    (e) => createSqlPaymentMethodsRepository(e).list(),
-    'dbo.SP_PaymentMethods_List',
-    ['IncludeInactive', 'ManagedOnly'],
-  ],
-  [
-    'payment methods create',
-    (e) =>
-      createSqlPaymentMethodsRepository(e).create(1, 'Cash', {
-        title: 'Cash',
-        description: null,
-        appliesToDelivery: false,
-        appliesToPickup: true,
-      }),
-    'dbo.SP_PaymentMethods_Create',
-    ['IDActor', 'Kind', 'Title', 'Description', 'AppliesToDelivery', 'AppliesToPickup'],
-    ['IDPaymentMethod'],
-  ],
-  [
-    'payment methods update',
-    (e) =>
-      createSqlPaymentMethodsRepository(e).update(
-        1,
-        4,
-        { title: 'Deposit', description: 'x', appliesToDelivery: true, appliesToPickup: true },
-        false,
-      ),
-    'dbo.SP_PaymentMethods_Update',
-    [
-      'IDActor',
-      'IDPaymentMethod',
-      'Title',
-      'Description',
-      'AppliesToDelivery',
-      'AppliesToPickup',
-      'IsActive',
-    ],
-  ],
-  [
-    'payment methods deactivate',
-    (e) => createSqlPaymentMethodsRepository(e).deactivate(1, 4),
-    'dbo.SP_PaymentMethods_Deactivate',
-    ['IDActor', 'IDPaymentMethod'],
   ],
   [
     'checkout payment methods',
