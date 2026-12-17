@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using ShopCart.PersistenceKernel;
 
 namespace ShopCart.Catalogue.Infrastructure;
 
 /// <summary>
-/// Vista de lectura de las tablas del catálogo. El esquema lo crean los scripts V* (no hay migraciones de EF, ADR-0032):
-/// este contexto solo describe lo que lee y nunca crea ni cambia tablas.
+/// Las tablas del catálogo. El esquema lo crean los scripts V* (no hay migraciones de EF, ADR-0032): este contexto nunca crea ni
+/// cambia tablas, y solo escribe lo que la cuenta de la aplicación tiene concedido (categorías, V0026, y la bitácora).
 /// </summary>
 internal sealed class CatalogueDbContext(DbContextOptions<CatalogueDbContext> options) : DbContext(options)
 {
@@ -21,5 +22,5 @@ internal sealed class CatalogueDbContext(DbContextOptions<CatalogueDbContext> op
     public DbSet<VariantAttributeRow> VariantAttributes => Set<VariantAttributeRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogueDbContext).Assembly);
+        modelBuilder.MapAuditedWrites().ApplyConfigurationsFromAssembly(typeof(CatalogueDbContext).Assembly);
 }

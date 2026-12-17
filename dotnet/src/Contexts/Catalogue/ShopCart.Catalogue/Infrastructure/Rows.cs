@@ -4,13 +4,13 @@ internal sealed class CategoryRow
 {
     public int Id { get; init; }
 
-    public int? ParentId { get; init; }
+    public int? ParentId { get; set; }
 
-    public string Name { get; init; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
 
-    public string? Description { get; init; }
+    public string? Description { get; set; }
 
-    public bool IsActive { get; init; }
+    public bool IsActive { get; set; }
 }
 
 internal sealed class ProductRow

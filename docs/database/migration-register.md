@@ -69,6 +69,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0023 | `V0023__grant_dashboard_read_to_the_dotnet_role.sql` | Dashboard read for the .NET role | Permissions | High | Draft |
 | V0024 | `V0024__retire_the_read_procedures_served_by_dotnet.sql` | Retire the read procedures served by .NET | Procedures | Medium | Draft |
 | V0025 | `V0025__add_write_role_for_the_dotnet_backend.sql` | Write role for the .NET backend | Permissions | High | Draft |
+| V0026 | `V0026__grant_category_writes_to_the_dotnet_role.sql` | Category writes for the .NET role | Permissions | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -532,6 +533,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0026: Category writes for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0026__grant_category_writes_to_the_dotnet_role.sql` |
+| SHA-256 | `87fea579c7ea7d7dd0d6f0f3dbbabfcbf79dbcef388c53735c4a57d0921bd094` |
+| Description | Creating, editing and deactivating a category move to the .NET backend. The role `shopcart_writer` may now insert and update `Categories`; reading it was granted by V0021 |
+| Objects created, altered or dropped | Two permissions for `shopcart_writer`. No table or data is touched |
+| Key rules | No delete: a category is deactivated |
+| Depends on | V0021, V0025 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The dashboard cache still notices a renamed category, because its version mark is computed from the data. The three `SP_Categories_*` write procedures stay as the reference of the .NET parity tests until a later change |
+| Rollback | `REVOKE INSERT, UPDATE` from the role; not scripted, because it would break the routes already served by .NET |
+| Tests | `CategoryAdministrationTests` in `dotnet/tests/ShopCart.Host.Tests` run, as the application account, what is allowed and what is not |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -622,3 +642,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 16 December 2026 | V0023 added: dashboard read for the .NET role | Eder Yafeth Garcia Quiroa |
 | 16 December 2026 | V0024 added: the read procedures served by .NET are retired | Eder Yafeth Garcia Quiroa |
 | 16 December 2026 | V0025 added: write role for the .NET backend | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0026 added: category writes for the .NET role | Eder Yafeth Garcia Quiroa |
