@@ -135,6 +135,16 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       (await rowsOf(`SELECT OnHandStock FROM dbo.Variants WHERE IDVariant = ${idV}`))[0],
       'OnHandStock',
     );
+  // Las categorías las escribe el backend .NET: aquí se siembran en la base para colgar de ellas los productos
+  const seedCategory = async (name: string): Promise<number> =>
+    num(
+      (
+        await rowsOf(
+          `INSERT INTO dbo.Categories (Name) VALUES (N'${name}'); SELECT CAST(SCOPE_IDENTITY() AS INT) AS IDCategory;`,
+        )
+      )[0],
+      'IDCategory',
+    );
   let idVariant: number;
   let idProduct: number;
   let idBankAccount: number;
@@ -210,11 +220,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     administrator = (await createStaff(3, 'admin')).token;
     operator = (await createStaff(2, 'operator')).token;
 
-    // Catálogo mínimo por la API de administración
-    const category = await post(administrator, '/admin/categories', { name: `IT Cakes ${runId}` });
-    expect(category.status).toBe(201);
+    // Catálogo mínimo: la categoría en la base y lo demás por la API de administración
+    const idCategory = await seedCategory(`IT Cakes ${runId}`);
     const product = await post(administrator, '/admin/products', {
-      categoryId: num(category.body, 'idCategory'),
+      categoryId: idCategory,
       name: `IT Milk cake ${runId}`,
       description: 'Integration product',
       leadTimeDays: 0,
@@ -274,7 +283,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const noKey = await as(customerA.token, api().post('/api/v1/checkout/start')).send({});
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
-    const invalid = await post(administrator, '/admin/categories', { name: '' });
+    const invalid = await post(administrator, '/admin/branches', { name: '' });
     expect(invalid.status).toBe(400);
     expect(str(invalid.body, 'error.code')).toBe('VALIDATION_ERROR');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
@@ -354,8 +363,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   });
 
   it('sells a product in packs that share one stock: 54 units are 9 bags of 6 and 4 dozens, and 50 are 8 bags', async () => {
-    const category = await post(administrator, '/admin/categories', { name: `IT Packs ${runId}` });
-    const idPackCategory = num(category.body, 'idCategory');
+    const idPackCategory = await seedCategory(`IT Packs ${runId}`);
     const created = await post(administrator, '/admin/products', {
       categoryId: idPackCategory,
       name: `IT Champurradas ${runId}`,
@@ -998,19 +1006,21 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(await names()).toContain(`IT Cakes ${runId}`);
     expect(await names()).toBe(await names());
 
-    const rename = (name: string): Test =>
-      as(administrator, api().put(`/api/v1/admin/categories/${idCategory}`).send({ name }));
-    expect((await rename(`IT Cakes ${runId} renamed`)).status).toBe(200);
+    const rename = (name: string): Promise<Json[]> =>
+      rowsOf(
+        `UPDATE dbo.Categories SET Name = N'${name}' WHERE IDCategory = ${idCategory}; SELECT 1 AS Done;`,
+      );
+    await rename(`IT Cakes ${runId} renamed`);
     expect(await names()).toContain(`IT Cakes ${runId} renamed`);
-    expect((await rename(`IT Cakes ${runId}`)).status).toBe(200);
+    await rename(`IT Cakes ${runId}`);
     expect(await names()).not.toContain('renamed');
   });
 
   it('lets a guest check out with a deposit and recover the order, while coupons, made-to-order products and personalisation need an account', async () => {
     // Un producto por encargo (pide dos días) y uno del mismo día (el de los demás flujos)
-    const category = await post(administrator, '/admin/categories', { name: `IT Custom ${runId}` });
+    const idCustomCategory = await seedCategory(`IT Custom ${runId}`);
     const madeToOrder = await post(administrator, '/admin/products', {
-      categoryId: num(category.body, 'idCategory'),
+      categoryId: idCustomCategory,
       name: `IT Custom cake ${runId}`,
       description: 'Made to order',
       leadTimeDays: 2,

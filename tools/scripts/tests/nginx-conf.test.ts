@@ -63,7 +63,6 @@ describe('docker/nginx/nginx.conf', () => {
   // El método decide el backend: si una de estas rutas fuera de .NET para todos los métodos, sus altas, ediciones y bajas dejarían de funcionar
   it.each([
     '= /api/v1/admin/branches',
-    '= /api/v1/admin/categories',
     '= /api/v1/admin/products',
     '= /api/v1/admin/users',
     '= /api/v1/admin/audit-log',
@@ -76,6 +75,17 @@ describe('docker/nginx/nginx.conf', () => {
     expect(map).toMatch(/default backend_upstream;/);
     expect(map).toMatch(/GET dotnet_upstream;/);
     expect(map.match(/dotnet_upstream/g)).toHaveLength(1);
+  });
+
+  // Lo que ya migró entero: un método que volviera a Express respondería 404, porque allí esas rutas ya no existen
+  it.each([
+    '= /api/v1/admin/categories',
+    '~ ^/api/v1/admin/categories/[^/]+$',
+    '= /api/v1/admin/payment-methods',
+    '~ ^/api/v1/admin/payment-methods/[^/]+$',
+  ])('sends every method of %s to .NET', (selector) => {
+    const location = locations.find((candidate) => candidate.selector === selector);
+    expect(location?.body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
   });
 
   // La exportación comparte la caché de los reportes en Express: no entra en la ruta de los reportes que se leen en .NET

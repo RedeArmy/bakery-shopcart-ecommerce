@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using ShopCart.Payments.Domain;
 using ShopCart.SharedKernel;
@@ -11,7 +10,7 @@ public sealed record PaymentMethodIdResponse(int IdPaymentMethod);
 
 public sealed record PaymentMethodStateResponse(int IdPaymentMethod, bool IsActive);
 
-/// <summary>Lo que comparten los endpoints: el cuerpo, el identificador de la ruta, quién actúa y cómo se responde un fallo.</summary>
+/// <summary>Lo que comparten los endpoints: el cuerpo, el identificador de la ruta y cómo se responde un fallo.</summary>
 internal static class PaymentMethodHttp
 {
     public static PaymentMethodDetails ReadDetails(BodyReader body) => new(
@@ -32,16 +31,12 @@ internal static class PaymentMethodHttp
         return ApiResults.Failure(context, status, error.Code, error.Message);
     }
 
-    /// <summary>La cuenta que hace el cambio, tal como la dice el token ya validado.</summary>
-    public static int Actor(HttpContext context) =>
-        int.Parse(context.User.FindFirst("sub")!.Value, CultureInfo.InvariantCulture);
-
-    /// <summary>Lee el identificador de la ruta: un entero positivo. Uno que no cabe en la tabla simplemente no existe.</summary>
+    /// <summary>El identificador de la ruta. Uno que no cabe en la tabla simplemente no existe.</summary>
     public static (byte Id, IResult? Failure) Identifier(HttpContext context, string raw)
     {
-        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id < 1)
+        if (WriteRequests.ReadId(context, raw, out var id) is { } invalid)
         {
-            return (0, ApiResults.ValidationFailed(context, [new ValidationIssue("id", "id must be a positive integer")]));
+            return (0, invalid);
         }
 
         return id > byte.MaxValue ? ((byte)0, Failed(context, PaymentMethodRules.NotFound)) : ((byte)id, null);

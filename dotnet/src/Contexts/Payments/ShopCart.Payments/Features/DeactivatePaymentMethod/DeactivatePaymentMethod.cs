@@ -57,7 +57,7 @@ internal static class DeactivatePaymentMethodEndpoint
                     return failure;
                 }
 
-                var result = await handler.HandleAsync(new DeactivatePaymentMethodCommand(PaymentMethodHttp.Actor(context), method), cancellationToken);
+                var result = await handler.HandleAsync(new DeactivatePaymentMethodCommand(context.ActorId(), method), cancellationToken);
                 return result.IsSuccess ? Results.Ok(result.Value) : PaymentMethodHttp.Failed(context, result.Error);
             })
             .RequireRoles(AccessRoles.Administrator)

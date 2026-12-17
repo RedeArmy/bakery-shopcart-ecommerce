@@ -85,6 +85,32 @@ public sealed class BodyReader
         return text.Length == 0 ? null : text;
     }
 
+    /// <summary>
+    /// Un entero positivo que puede faltar o ser nulo. Como <c>z.coerce.number()</c>, admite el número escrito como texto.
+    /// </summary>
+    public int? OptionalId(string name)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        var number = 0;
+        var isWhole = value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetInt32(out number),
+            JsonValueKind.String => int.TryParse(value.GetString(), System.Globalization.CultureInfo.InvariantCulture, out number),
+            _ => false,
+        };
+        if (isWhole && number > 0)
+        {
+            return number;
+        }
+
+        Fail(name, $"{name} must be a positive integer");
+        return null;
+    }
+
     public bool RequiredFlag(string name)
     {
         if (TryGet(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False)

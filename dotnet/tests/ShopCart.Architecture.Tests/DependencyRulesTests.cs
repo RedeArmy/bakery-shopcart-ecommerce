@@ -6,6 +6,7 @@ using ShopCart.Catalogue;
 using ShopCart.Dashboard;
 using ShopCart.Identity;
 using ShopCart.Payments;
+using ShopCart.PersistenceKernel;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
@@ -27,6 +28,7 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Dashboard = typeof(DashboardModule).Assembly;
     private static readonly Assembly Payments = typeof(PaymentsModule).Assembly;
     private static readonly Assembly WebKernel = typeof(ApiResults).Assembly;
+    private static readonly Assembly PersistenceKernel = typeof(AuditRow).Assembly;
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
@@ -177,6 +179,19 @@ public sealed class DependencyRulesTests
         var result = Types.InAssembly(WebKernel)
             .ShouldNot()
             .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Dashboard", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(Describe(result));
+    }
+
+    [Fact]
+    public void The_persistence_kernel_serves_the_contexts_and_knows_none_of_them_nor_the_web()
+    {
+        var others = AllContexts.Select(name => $"ShopCart.{name}").ToArray();
+
+        var result = Types.InAssembly(PersistenceKernel)
+            .ShouldNot()
+            .HaveDependencyOnAny([.. others, "ShopCart.Host", "ShopCart.WebKernel", "Microsoft.AspNetCore"])
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));

@@ -89,35 +89,6 @@ const guest = { guestToken: 'x' };
 const cases: Case[] = [
   // Catálogo
   [
-    'createCategory',
-    (e) =>
-      createSqlCatalogueRepository(e).createCategory(1, {
-        name: 'a',
-        description: null,
-        parentId: null,
-      }),
-    'dbo.SP_Categories_Create',
-    ['IDActor', 'Name', 'Description', 'IDParentCategory'],
-    ['IDCategory'],
-  ],
-  [
-    'updateCategory',
-    (e) =>
-      createSqlCatalogueRepository(e).updateCategory(1, 2, {
-        name: 'a',
-        description: null,
-        parentId: null,
-      }),
-    'dbo.SP_Categories_Update',
-    ['IDActor', 'IDCategory', 'Name', 'Description', 'IDParentCategory'],
-  ],
-  [
-    'deactivateCategory',
-    (e) => createSqlCatalogueRepository(e).deactivateCategory(1, 2),
-    'dbo.SP_Categories_Deactivate',
-    ['IDActor', 'IDCategory'],
-  ],
-  [
     'createProduct',
     (e) => createSqlCatalogueRepository(e).createProduct(1, product),
     'dbo.SP_Products_Create',

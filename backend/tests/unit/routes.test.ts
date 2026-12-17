@@ -211,22 +211,23 @@ describe('catalogue routes', () => {
 
   it('lets only an administrator write, with the actor taken from the token', async () => {
     const { repository, calls } = fake({
-      createCategory: 9,
+      createProduct: 9,
       updateProduct: undefined,
       changePrice: undefined,
     });
     const app = appWith(createCatalogueRouter(kit, repository));
+    const product = { categoryId: 1, name: 'Cakes' };
     expect(
-      (await request(app).post('/admin/categories').set(as('2:Operator')).send({ name: 'X' }))
-        .status,
+      (await request(app).post('/admin/products').set(as('2:Operator')).send(product)).status,
     ).toBe(403);
-    expect((await request(app).post('/admin/categories').send({ name: 'X' })).status).toBe(401);
+    expect((await request(app).post('/admin/products').send(product)).status).toBe(401);
     const created = await request(app)
-      .post('/admin/categories')
+      .post('/admin/products')
       .set(as('1:Administrator'))
-      .send({ name: 'Cakes' });
+      .set('Idempotency-Key', 'key-0001-abcd')
+      .send(product);
     expect(created.status).toBe(201);
-    expect(created.body).toEqual({ idCategory: 9 });
+    expect(created.body).toEqual({ idProduct: 9 });
     expect(calls.at(-1)?.args[0]).toBe(1);
 
     await request(app)
