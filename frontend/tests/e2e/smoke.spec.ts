@@ -157,3 +157,11 @@ test('the reports of the dashboard ask for a token and the export stays in Expre
   expect(exported.status()).toBe(401);
   expect(exported.headers()['api-supported-versions']).toBeUndefined();
 });
+
+// Express ya no tiene esta ruta: un 400 de validación en lugar de un 404 demuestra que el borde la envía al .NET
+test('the registration of an account is validated by the backend', async ({ request }) => {
+  const response = await request.post('/api/v1/auth/register', { data: {} });
+  expect(response.status()).toBe(400);
+  const body = (await response.json()) as { error: { code: string } };
+  expect(body.error.code).toBe('VALIDATION_ERROR');
+});

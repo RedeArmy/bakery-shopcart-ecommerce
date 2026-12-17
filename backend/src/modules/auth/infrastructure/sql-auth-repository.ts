@@ -38,20 +38,6 @@ const toUser = (row: UserRow): UserRecord => ({
 /** Adaptador SQL de la autenticación: no hay SQL en línea, solo llamadas a procedimientos con parámetros tipados. */
 export function createSqlAuthRepository(execute: ProcedureExecutor): AuthRepositoryPort {
   return {
-    async register(input) {
-      const result = await execute(
-        'dbo.SP_Users_Register',
-        [
-          { name: 'Email', type: sql.NVarChar(256), value: input.email },
-          { name: 'PasswordHash', type: sql.NVarChar(255), value: input.passwordHash },
-          { name: 'FullName', type: sql.NVarChar(120), value: input.fullName },
-          { name: 'Phone', type: sql.NVarChar(20), value: input.phone },
-        ],
-        [{ name: 'IDUser', type: sql.Int }],
-      );
-      return result.output['IDUser'] as number;
-    },
-
     async findByEmail(email): Promise<LoginRecord | null> {
       const result = await execute<LoginRow>('dbo.SP_Users_GetByEmail', [
         { name: 'Email', type: sql.NVarChar(256), value: email },

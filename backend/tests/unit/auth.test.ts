@@ -46,10 +46,13 @@ class FakeRepository implements AuthRepositoryPort {
   rotatedFrom: string[] = [];
   rotation: { outcome: RotateOutcome; idUser: number | null } = { outcome: 'Rotated', idUser: 1 };
 
-  register(input: { email: string; passwordHash: string; fullName: string; phone: string | null }) {
-    if (this.users.some((user) => user.email === input.email)) {
-      return Promise.reject(new AppError(409, 'CONFLICT', 'duplicate'));
-    }
+  /** Siembra la cuenta con la que se prueba: el alta la hace el backend .NET */
+  addAccount(input: {
+    email: string;
+    passwordHash: string;
+    fullName: string;
+    phone: string | null;
+  }) {
     const idUser = this.users.length + 1;
     this.users.push({
       idUser,
@@ -63,7 +66,6 @@ class FakeRepository implements AuthRepositoryPort {
       isLocked: false,
       lockedUntil: null,
     });
-    return Promise.resolve(idUser);
   }
   findByEmail(email: string) {
     return Promise.resolve(this.users.find((user) => user.email === email) ?? null);
@@ -153,55 +155,23 @@ function build(repository: FakeRepository, secure = false) {
   return app;
 }
 
-const validRegistration = {
-  email: 'Ana@Shopcart.test ',
+const account = {
+  email: 'ana@shopcart.test',
   password: 'a long enough password',
   fullName: 'Ana',
+  phone: null,
 };
 
-describe('registration', () => {
-  let repository: FakeRepository;
-  beforeEach(() => {
-    repository = new FakeRepository();
-  });
-
-  it('creates the account with a hashed password and a normalised email', async () => {
-    const response = await request(build(repository))
-      .post('/auth/register')
-      .send(validRegistration);
-    expect(response.status).toBe(201);
-    expect(response.body).toEqual({ idUser: 1 });
-    expect(repository.users[0]?.email).toBe('ana@shopcart.test');
-    expect(repository.users[0]?.passwordHash).toBe('hashed:a long enough password');
-  });
-
-  it('answers 409 EMAIL_ALREADY_REGISTERED for a repeated email', async () => {
-    const app = build(repository);
-    await request(app).post('/auth/register').send(validRegistration);
-    const again = await request(app).post('/auth/register').send(validRegistration);
-    expect(again.status).toBe(409);
-    expect(errorCodeOf(again)).toBe('EMAIL_ALREADY_REGISTERED');
-  });
-
-  it('rejects a short password, an invalid email and a missing name', async () => {
-    const app = build(repository);
-    for (const body of [
-      { ...validRegistration, password: 'short' },
-      { ...validRegistration, email: 'not-an-email' },
-      { email: 'a@b.test', password: 'a long enough password' },
-    ]) {
-      const response = await request(app).post('/auth/register').send(body);
-      expect(response.status).toBe(400);
-      expect(errorCodeOf(response)).toBe('VALIDATION_ERROR');
-    }
-  });
-});
+const addAccount = (repository: FakeRepository): void => {
+  const { password, ...data } = account;
+  repository.addAccount({ ...data, passwordHash: `hashed:${password}` });
+};
 
 describe('login', () => {
   let repository: FakeRepository;
-  beforeEach(async () => {
+  beforeEach(() => {
     repository = new FakeRepository();
-    await request(build(repository)).post('/auth/register').send(validRegistration);
+    addAccount(repository);
   });
 
   it('returns a session whose access token identifies the user and stores only the refresh hash', async () => {
@@ -259,9 +229,9 @@ describe('login', () => {
 
 describe('refresh, logout and profile', () => {
   let repository: FakeRepository;
-  beforeEach(async () => {
+  beforeEach(() => {
     repository = new FakeRepository();
-    await request(build(repository)).post('/auth/register').send(validRegistration);
+    addAccount(repository);
   });
   const refreshToken = 'r'.repeat(40);
 
@@ -322,15 +292,15 @@ describe('refresh token cookie (ADR-0026)', () => {
   const cookieOf = (response: { headers: Record<string, unknown> }): string[] =>
     (response.headers['set-cookie'] as string[] | undefined) ?? [];
 
-  beforeEach(async () => {
+  beforeEach(() => {
     repository = new FakeRepository();
-    await request(build(repository)).post('/auth/register').send(validRegistration);
+    addAccount(repository);
   });
 
   it('sets the cookie on login with the attributes that keep scripts and other sites out', async () => {
     const response = await request(build(repository))
       .post('/auth/login')
-      .send({ email: 'ana@shopcart.test', password: validRegistration.password });
+      .send({ email: 'ana@shopcart.test', password: account.password });
     expect(response.status).toBe(200);
     const [cookie] = cookieOf(response);
     const body = response.body as { refreshToken: string };
@@ -345,7 +315,7 @@ describe('refresh token cookie (ADR-0026)', () => {
   it('adds Secure when the application is served over https', async () => {
     const response = await request(build(repository, true))
       .post('/auth/login')
-      .send({ email: 'ana@shopcart.test', password: validRegistration.password });
+      .send({ email: 'ana@shopcart.test', password: account.password });
     expect(cookieOf(response)[0]).toContain('Secure');
   });
 
@@ -473,7 +443,7 @@ describe('guest accounts', () => {
   });
 
   it('refuses the email of a registered account with its own code', async () => {
-    await request(build(repository)).post('/auth/register').send(validRegistration);
+    addAccount(repository);
     const app = build(repository);
     const { token } = await startGuest(app);
     const response = await request(app)

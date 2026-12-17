@@ -77,6 +77,41 @@ public sealed partial class BodyReader
         return text;
     }
 
+    /// <summary>Un texto obligatorio tal como llega, sin recortar: una contraseña puede empezar o terminar con espacios.</summary>
+    public string RequiredSecret(string name, int minLength, int maxLength)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind != JsonValueKind.String)
+        {
+            FailField(name, "Expected string");
+            return string.Empty;
+        }
+
+        var text = value.GetString()!;
+        if (text.Length < minLength || text.Length > maxLength)
+        {
+            Fail(name, $"{name} must have between {minLength} and {maxLength} characters");
+        }
+
+        return text;
+    }
+
+    /// <summary>Un texto recortado que puede faltar o ser nulo, pero que vacío sigue siendo vacío: el formato lo juzga quien llama.</summary>
+    public string? OptionalTrimmed(string name)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return value.GetString()!.Trim();
+        }
+
+        FailField(name, "Expected string");
+        return null;
+    }
+
     /// <summary>Un texto que puede faltar o ser nulo; vacío cuenta como nulo, que es como se guarda.</summary>
     public string? OptionalText(string name, int maxLength)
     {

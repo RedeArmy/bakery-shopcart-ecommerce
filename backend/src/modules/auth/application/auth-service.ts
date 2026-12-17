@@ -25,12 +25,6 @@ export type RotateOutcome = 'Rotated' | 'NotFound' | 'Expired' | 'UserInactive' 
 
 /** Puerto de acceso a datos de la autenticación; el adaptador SQL llama a SP_Users_* y SP_Tokens_*. */
 export interface AuthRepositoryPort {
-  register(input: {
-    email: string;
-    passwordHash: string;
-    fullName: string;
-    phone: string | null;
-  }): Promise<number>;
   findByEmail(email: string): Promise<LoginRecord | null>;
   findById(idUser: number): Promise<UserRecord | null>;
   recordFailedAttempt(email: string): Promise<void>;
@@ -71,13 +65,6 @@ export interface GuestContactCommand {
   phone: string | null;
 }
 
-export interface RegisterCommand {
-  email: string;
-  password: string;
-  fullName: string;
-  phone: string | null;
-}
-
 const INVALID_CREDENTIALS = () =>
   new AppError(401, 'INVALID_CREDENTIALS', 'The email or the password is incorrect');
 const REFRESH_INVALID = () =>
@@ -98,26 +85,6 @@ export class AuthService {
     private readonly clock: Clock,
     private readonly accessMinutes: number,
   ) {}
-
-  async register(command: RegisterCommand): Promise<Result<{ idUser: number }, AppError>> {
-    const passwordHash = await this.hasher.hash(command.password);
-    try {
-      const idUser = await this.repository.register({
-        email: command.email,
-        passwordHash,
-        fullName: command.fullName,
-        phone: command.phone,
-      });
-      return ok({ idUser });
-    } catch (error) {
-      if (error instanceof AppError && error.httpStatus === 409) {
-        return err(
-          new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'The email is already registered'),
-        );
-      }
-      throw error;
-    }
-  }
 
   async login(email: string, password: string): Promise<Result<Session, AppError>> {
     const account = await this.repository.findByEmail(email);

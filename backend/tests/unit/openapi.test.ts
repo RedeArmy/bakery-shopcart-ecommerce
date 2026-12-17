@@ -83,6 +83,7 @@ const servedByDotnet = [
   'POST /api/v1/admin/payment-methods',
   'POST /api/v1/admin/products',
   'POST /api/v1/admin/variants',
+  'POST /api/v1/auth/register',
   'PUT /api/v1/addresses/:id',
   'PUT /api/v1/admin/bank-accounts/:id',
   'PUT /api/v1/admin/branches/:id',

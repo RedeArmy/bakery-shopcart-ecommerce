@@ -73,6 +73,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0027 | `V0027__grant_product_writes_to_the_dotnet_role.sql` | Product writes for the .NET role | Permissions | Medium | Draft |
 | V0028 | `V0028__grant_variant_writes_to_the_dotnet_role.sql` | Variant writes for the .NET role | Permissions | Medium | Draft |
 | V0029 | `V0029__grant_bank_account_branch_and_address_writes_to_the_dotnet_role.sql` | Bank account, branch and address writes for the .NET role | Permissions | Medium | Draft |
+| V0030 | `V0030__grant_account_registration_to_the_dotnet_role.sql` | Customer registration for the .NET role | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -606,6 +607,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0030: Customer registration for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0030__grant_account_registration_to_the_dotnet_role.sql` |
+| SHA-256 | `7ef8018f3a68ebc150dae042704463bea7a5d6defdf6ad50648ddf79200143fb` |
+| Description | The registration of customer accounts moves to the .NET backend. The role `shopcart_writer` may now insert into `Users` |
+| Objects created, altered or dropped | Permission for `shopcart_writer`. No table or data is touched |
+| Key rules | The application still cannot read the password hash, update or delete an account. SQL Server cannot restrict an INSERT by column or value, so the role of a new account is fixed by the code (always customer); `SP_Users_Register` used to guarantee it inside the database |
+| Depends on | V0025 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | `SP_Users_Register` stays: the Express integration tests seed accounts with it. Sign-in stays in Express and verifies the hashes written by .NET |
+| Rollback | `REVOKE` the permission from the role; not scripted, because it would break the registration served by .NET |
+| Tests | `RegisterUserTests` in `dotnet/tests/ShopCart.Host.Tests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -700,3 +720,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0027 added: product writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0028 added: variant writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0029 added: bank account, branch and address writes for the .NET role | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0030 added: customer registration for the .NET role | Eder Yafeth Garcia Quiroa |
