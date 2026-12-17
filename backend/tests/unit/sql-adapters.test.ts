@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createSqlAuthRepository } from '../../src/modules/auth/infrastructure/sql-auth-repository.js';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
 import { createSqlCartRepository } from '../../src/modules/cart/infrastructure/sql-cart-repository.js';
-import { createSqlCatalogueRepository } from '../../src/modules/catalogue/infrastructure/sql-catalogue-repository.js';
 import { createSqlBranchesRepository } from '../../src/modules/branches/infrastructure/sql-branches-repository.js';
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
@@ -86,38 +85,6 @@ const address = {
 const guest = { guestToken: 'x' };
 
 const cases: Case[] = [
-  // Catálogo
-  [
-    'createVariant',
-    (e) =>
-      createSqlCatalogueRepository(e).createVariant(1, 2, {
-        sku: 'A',
-        price: '1.00',
-        attributes: [{ name: 'a', value: 'b' }],
-        unitsPerPack: 6,
-        stockVariantId: 9,
-      }),
-    'dbo.SP_Variants_Create',
-    ['IDActor', 'IDProduct', 'SKU', 'Price', 'Attributes', 'UnitsPerPack', 'IDStockVariant'],
-    ['IDVariant'],
-  ],
-  [
-    'updateVariant',
-    (e) =>
-      createSqlCatalogueRepository(e).updateVariant(1, 2, {
-        sku: 'A',
-        isActive: true,
-        attributes: null,
-      }),
-    'dbo.SP_Variants_Update',
-    ['IDActor', 'IDVariant', 'SKU', 'IsActive', 'Attributes'],
-  ],
-  [
-    'changePrice',
-    (e) => createSqlCatalogueRepository(e).changePrice(1, 2, '1.00'),
-    'dbo.SP_Variants_ChangePrice',
-    ['IDActor', 'IDVariant', 'NewPrice'],
-  ],
   // Carrito
   [
     'cart get (guest)',

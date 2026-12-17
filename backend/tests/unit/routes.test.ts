@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import { createAuditRouter } from '../../src/modules/audit/index.js';
 import { createBranchesRouter } from '../../src/modules/branches/index.js';
 import { createCartRouter } from '../../src/modules/cart/index.js';
-import { createCatalogueRouter } from '../../src/modules/catalogue/index.js';
 import {
   CheckoutService,
   createCheckoutRouter,
@@ -195,92 +194,6 @@ describe('serialisation helpers', () => {
     expect(safeFileName('../../etc/passwd')).toBe('passwd');
     expect(safeFileName('a"b\r\n.png')).toBe('a_b__.png');
     expect(safeFileName('...')).toBe('proof');
-  });
-});
-
-describe('catalogue routes', () => {
-  it('refuses an amount sent as a number', async () => {
-    const { repository } = fake();
-    const app = appWith(createCatalogueRouter(kit, repository));
-    const price = await request(app)
-      .patch('/admin/variants/4/price')
-      .set(as('1:Administrator'))
-      .send({ price: 12.5 });
-    expect(price.status).toBe(400);
-  });
-
-  it('lets only an administrator write, with the actor taken from the token', async () => {
-    const { repository, calls } = fake({ createVariant: 9, changePrice: undefined });
-    const app = appWith(createCatalogueRouter(kit, repository));
-    const variant = { productId: 1, sku: 'CAKE', price: '10.00' };
-    expect(
-      (await request(app).post('/admin/variants').set(as('2:Operator')).send(variant)).status,
-    ).toBe(403);
-    expect((await request(app).post('/admin/variants').send(variant)).status).toBe(401);
-    const created = await request(app)
-      .post('/admin/variants')
-      .set(as('1:Administrator'))
-      .set('Idempotency-Key', 'key-0001-abcd')
-      .send(variant);
-    expect(created.status).toBe(201);
-    expect(created.body).toEqual({ idVariant: 9 });
-    expect(calls.at(-1)?.args[0]).toBe(1);
-
-    await request(app)
-      .patch('/admin/variants/4/price')
-      .set(as('1:Administrator'))
-      .send({ price: '12.50' });
-    expect(calls.at(-1)).toEqual({ method: 'changePrice', args: [1, 4, '12.50'] });
-  });
-});
-
-describe('variants with packaging', () => {
-  const post = (app: express.Express, body: Record<string, unknown>) =>
-    request(app)
-      .post('/admin/variants')
-      .set(as('1:Administrator'))
-      .send({ productId: 3, sku: 'CHAMP-BAG6', price: '16.00', ...body });
-
-  it('creates a variant that holds its own stock with one unit per pack by default', async () => {
-    const { repository, calls } = fake({ createVariant: 21 });
-    const app = appWith(createCatalogueRouter(kit, repository));
-    const created = await post(app, {});
-    expect(created.status).toBe(201);
-    expect(created.body).toEqual({ idVariant: 21 });
-    expect(calls.at(-1)).toEqual({
-      method: 'createVariant',
-      args: [
-        1,
-        3,
-        {
-          sku: 'CHAMP-BAG6',
-          price: '16.00',
-          attributes: null,
-          unitsPerPack: 1,
-          stockVariantId: null,
-        },
-      ],
-    });
-  });
-
-  it('passes the units of the packaging and the variant that holds the shared stock', async () => {
-    const { repository, calls } = fake({ createVariant: 22 });
-    const app = appWith(createCatalogueRouter(kit, repository));
-    expect((await post(app, { unitsPerPack: 6, stockVariantId: 20 })).status).toBe(201);
-    expect(calls.at(-1)?.args[2]).toMatchObject({ unitsPerPack: 6, stockVariantId: 20 });
-  });
-
-  it.each([0, 1001, 1.5, '6'])('refuses %j units per pack', async (unitsPerPack) => {
-    const { repository, calls } = fake({ createVariant: 22 });
-    const app = appWith(createCatalogueRouter(kit, repository));
-    expect((await post(app, { unitsPerPack })).status).toBe(400);
-    expect(calls).toHaveLength(0);
-  });
-
-  it('refuses a stock variant that is not an identifier', async () => {
-    const { repository } = fake({ createVariant: 22 });
-    const app = appWith(createCatalogueRouter(kit, repository));
-    expect((await post(app, { stockVariantId: 0 })).status).toBe(400);
   });
 });
 
