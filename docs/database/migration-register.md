@@ -74,6 +74,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0028 | `V0028__grant_variant_writes_to_the_dotnet_role.sql` | Variant writes for the .NET role | Permissions | Medium | Draft |
 | V0029 | `V0029__grant_bank_account_branch_and_address_writes_to_the_dotnet_role.sql` | Bank account, branch and address writes for the .NET role | Permissions | Medium | Draft |
 | V0030 | `V0030__grant_account_registration_to_the_dotnet_role.sql` | Customer registration for the .NET role | Permissions | High | Draft |
+| V0031 | `V0031__retire_the_write_procedures_served_by_dotnet.sql` | Retire the write procedures replaced by .NET | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -626,6 +627,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0031: Retire the write procedures replaced by .NET
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0031__retire_the_write_procedures_served_by_dotnet.sql` |
+| SHA-256 | `bf47293afcbe6d085bee11349a97298592cfdb26478523d1da27675299654646` |
+| Description | Drops the thirteen write procedures that nothing calls since the .NET backend took over those writes |
+| Objects created, altered or dropped | Drops `SP_Users_Register`, `SP_Categories_Update/Deactivate`, `SP_Products_Update/Deactivate`, `SP_Variants_Update/ChangePrice`, `SP_Addresses_Save`, `SP_Branches_Update/Deactivate` and `SP_PaymentMethods_Create/Update/Deactivate`, and marks them as not current in `ObjectVersions` |
+| Key rules | No table or data is touched. The creation procedures that the demo catalogue of the runner still calls stay |
+| Depends on | V0030 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | A backend older than the .NET routes would fail on these writes. `SP_PaymentMethods_Create`, `SP_Variants_Update` and `SP_Variants_ChangePrice` move to the .NET tests as the reference of the parity tests |
+| Rollback | Restore the files of `db/objects/procedures` from git history and apply them again |
+| Tests | The .NET administration tests cover the behaviour; `npm run sql:coverage` counts the procedures that remain |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -721,3 +741,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0028 added: variant writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0029 added: bank account, branch and address writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0030 added: customer registration for the .NET role | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0031 added: the write procedures replaced by .NET are retired | Eder Yafeth Garcia Quiroa |

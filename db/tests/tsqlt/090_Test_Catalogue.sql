@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Catalogue (clase de pruebas tSQLt)
-   Version  : 1.0.0
+   Version  : 1.1.0
    Cambio   : Categorías, productos y variantes: reglas, permisos, bitácora y búsqueda
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
@@ -113,120 +113,7 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_Catalogue.[test updating a category records the previous and the new values]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCategory INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Wedding cakes');
-
-    EXEC dbo.SP_Categories_Update @IDActor = @IDAdmin, @IDCategory = @IDCategory, @Name = N'Bridal cakes', @Description = N'For weddings';
-
-    DECLARE @Previous NVARCHAR(MAX) = (SELECT PreviousValue FROM dbo.AuditLog WHERE Module = N'Categories' AND Action = N'Update');
-    DECLARE @New NVARCHAR(MAX) = (SELECT NewValue FROM dbo.AuditLog WHERE Module = N'Categories' AND Action = N'Update');
-    DECLARE @PreviousName NVARCHAR(80) = JSON_VALUE(@Previous, '$.Name');
-    DECLARE @NewName NVARCHAR(80) = JSON_VALUE(@New, '$.Name');
-    EXEC tSQLt.AssertEqualsString @Expected = N'Wedding cakes', @Actual = @PreviousName;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Bridal cakes', @Actual = @NewName;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test saving a category with the same data leaves no audit entry]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCategory INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-
-    EXEC dbo.SP_Categories_Update @IDActor = @IDAdmin, @IDCategory = @IDCategory, @Name = N'Cakes';
-
-    DECLARE @Audit INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Categories');
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Audit;
-END;
-GO
-
 -- Un árbol sin ciclos: ni la propia categoría ni una descendiente puede ser su padre
-CREATE PROCEDURE Test_Catalogue.[test a category cannot become a child of its own descendant]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCakes INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-    DECLARE @IDWedding INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Wedding cakes');
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%own ancestor%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Categories_Update @IDActor = @IDAdmin, @IDCategory = @IDCakes, @Name = N'Cakes', @IDParentCategory = @IDWedding;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test a category cannot be its own parent]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCakes INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%own ancestor%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Categories_Update @IDActor = @IDAdmin, @IDCategory = @IDCakes, @Name = N'Cakes', @IDParentCategory = @IDCakes;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test renaming a category to an existing name is a conflict]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDWedding INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Wedding cakes');
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%already exists%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Categories_Update @IDActor = @IDAdmin, @IDCategory = @IDWedding, @Name = N'cakes';
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test updating an unknown category answers not found]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Category not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Categories_Update @IDActor = @IDAdmin, @IDCategory = -1, @Name = N'Whatever';
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test a category with active products cannot be deactivated]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDWedding INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Wedding cakes');
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%still has active%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Categories_Deactivate @IDActor = @IDAdmin, @IDCategory = @IDWedding;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test a category with active subcategories cannot be deactivated]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCakes INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-    UPDATE dbo.Products SET IsActive = 0;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%still has active%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Categories_Deactivate @IDActor = @IDAdmin, @IDCategory = @IDCakes;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test an empty category is deactivated once and the repeat is harmless]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCategory INT;
-    EXEC dbo.SP_Categories_Create @IDActor = @IDAdmin, @Name = N'Seasonal', @IDCategory = @IDCategory OUTPUT;
-
-    EXEC dbo.SP_Categories_Deactivate @IDActor = @IDAdmin, @IDCategory = @IDCategory;
-    EXEC dbo.SP_Categories_Deactivate @IDActor = @IDAdmin, @IDCategory = @IDCategory;
-
-    DECLARE @Active INT = (SELECT CAST(IsActive AS INT) FROM dbo.Categories WHERE IDCategory = @IDCategory);
-    DECLARE @Audit INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Categories' AND Action = N'Deactivate');
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Active;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Audit;
-END;
-GO
-
 -- Productos ---------------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Catalogue.[test creating a product stores it and leaves an audit entry]
@@ -282,86 +169,10 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_Catalogue.[test updating a product changes it and records the change]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCategory INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
-
-    EXEC dbo.SP_Products_Update @IDActor = @IDAdmin, @IDProduct = @IDProduct, @IDCategory = @IDCategory, @Name = N'Dark chocolate cake', @LeadTimeDays = 3;
-
-    DECLARE @Name NVARCHAR(150) = (SELECT Name FROM dbo.Products WHERE IDProduct = @IDProduct);
-    DECLARE @Audit INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Products' AND Action = N'Update' AND EntityKey = CAST(@IDProduct AS NVARCHAR(40)));
-    EXEC tSQLt.AssertEqualsString @Expected = N'Dark chocolate cake', @Actual = @Name;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Audit;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test an edit based on an outdated row version is a conflict]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCategory INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
-    DECLARE @Stale BINARY(8) = (SELECT CAST(RowVer AS BINARY(8)) FROM dbo.Products WHERE IDProduct = @IDProduct);
-    UPDATE dbo.Products SET Description = N'Changed by someone else' WHERE IDProduct = @IDProduct;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%modified by someone else%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Products_Update @IDActor = @IDAdmin, @IDProduct = @IDProduct, @IDCategory = @IDCategory, @Name = N'Chocolate cake',
-         @LeadTimeDays = 1, @RowVer = @Stale;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test an edit based on the current row version succeeds]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCategory INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
-    DECLARE @Current BINARY(8) = (SELECT CAST(RowVer AS BINARY(8)) FROM dbo.Products WHERE IDProduct = @IDProduct);
-
-    EXEC dbo.SP_Products_Update @IDActor = @IDAdmin, @IDProduct = @IDProduct, @IDCategory = @IDCategory, @Name = N'Chocolate gateau',
-         @LeadTimeDays = 1, @RowVer = @Current;
-
-    DECLARE @Name NVARCHAR(150) = (SELECT Name FROM dbo.Products WHERE IDProduct = @IDProduct);
-    EXEC tSQLt.AssertEqualsString @Expected = N'Chocolate gateau', @Actual = @Name;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test updating an unknown product answers not found]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDCategory INT = (SELECT IDCategory FROM dbo.Categories WHERE Name = N'Cakes');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Product not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Products_Update @IDActor = @IDAdmin, @IDProduct = -1, @IDCategory = @IDCategory, @Name = N'Whatever', @LeadTimeDays = 0;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test deactivating a product also deactivates its variants]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
-
-    EXEC dbo.SP_Products_Deactivate @IDActor = @IDAdmin, @IDProduct = @IDProduct;
-    EXEC dbo.SP_Products_Deactivate @IDActor = @IDAdmin, @IDProduct = @IDProduct;
-
-    DECLARE @ActiveVariants INT = (SELECT COUNT(*) FROM dbo.Variants WHERE IDProduct = @IDProduct AND IsActive = 1);
-    DECLARE @Active INT = (SELECT CAST(IsActive AS INT) FROM dbo.Products WHERE IDProduct = @IDProduct);
-    DECLARE @Audit INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Products' AND Action = N'Deactivate');
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @ActiveVariants;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Active;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Audit;
-END;
-GO
-
 -- Un producto desactivado ya no puede reservarse: la reserva solo mira la variante
 CREATE PROCEDURE Test_Catalogue.[test a deactivated product can no longer be reserved]
 AS
 BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
     DECLARE @IDCustomer INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'customer@shopcart.test');
     DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
     DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-S');
@@ -370,7 +181,8 @@ BEGIN
     INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (@IDCart, @IDVariant, 1);
     IF NOT EXISTS (SELECT 1 FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes')
         INSERT INTO dbo.Configuration (SettingKey, SettingValue) VALUES (N'ReservationMinutes', N'15');
-    EXEC dbo.SP_Products_Deactivate @IDActor = @IDAdmin, @IDProduct = @IDProduct;
+    UPDATE dbo.Products SET IsActive = 0 WHERE IDProduct = @IDProduct;
+    UPDATE dbo.Variants SET IsActive = 0 WHERE IDProduct = @IDProduct;
 
     DECLARE @IDReservation INT;
     EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%no longer available%', @ExpectedErrorNumber = 50409;
@@ -511,148 +323,8 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_Catalogue.[test updating a variant changes its sku and state and records the change]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-L');
-
-    EXEC dbo.SP_Variants_Update @IDActor = @IDAdmin, @IDVariant = @IDVariant, @SKU = N'CAKE-LARGE', @IsActive = 0;
-
-    DECLARE @SKU NVARCHAR(40) = (SELECT SKU FROM dbo.Variants WHERE IDVariant = @IDVariant);
-    DECLARE @Active INT = (SELECT CAST(IsActive AS INT) FROM dbo.Variants WHERE IDVariant = @IDVariant);
-    DECLARE @Audit INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Products' AND EntityName = N'Variant' AND Action = N'Update'
-                          AND EntityKey = CAST(@IDVariant AS NVARCHAR(40)));
-    EXEC tSQLt.AssertEqualsString @Expected = N'CAKE-LARGE', @Actual = @SKU;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Active;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Audit;
-END;
-GO
-
 -- NULL deja los atributos intactos, [] los borra y una lista nueva los reemplaza
-CREATE PROCEDURE Test_Catalogue.[test attributes are kept when null replaced by a list and cleared by an empty array]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
-    DECLARE @IDVariant INT;
-    EXEC dbo.SP_Variants_Create @IDActor = @IDAdmin, @IDProduct = @IDProduct, @SKU = N'ATT-1', @Price = 10.00,
-         @Attributes = N'[{"name":"Size","value":"S"}]', @IDVariant = @IDVariant OUTPUT;
-
-    EXEC dbo.SP_Variants_Update @IDActor = @IDAdmin, @IDVariant = @IDVariant, @SKU = N'ATT-1', @IsActive = 1, @Attributes = NULL;
-    DECLARE @Kept INT = (SELECT COUNT(*) FROM dbo.VariantAttributes WHERE IDVariant = @IDVariant);
-
-    EXEC dbo.SP_Variants_Update @IDActor = @IDAdmin, @IDVariant = @IDVariant, @SKU = N'ATT-1', @IsActive = 1,
-         @Attributes = N'[{"name":"Colour","value":"Red"},{"name":"Size","value":"M"}]';
-    DECLARE @Replaced INT = (SELECT COUNT(*) FROM dbo.VariantAttributes WHERE IDVariant = @IDVariant);
-    DECLARE @Size NVARCHAR(60) = (SELECT va.Value FROM dbo.VariantAttributes AS va JOIN dbo.Attributes AS a ON a.IDAttribute = va.IDAttribute
-                                  WHERE va.IDVariant = @IDVariant AND a.Name = N'Size');
-
-    EXEC dbo.SP_Variants_Update @IDActor = @IDAdmin, @IDVariant = @IDVariant, @SKU = N'ATT-1', @IsActive = 1, @Attributes = N'[]';
-    DECLARE @Cleared INT = (SELECT COUNT(*) FROM dbo.VariantAttributes WHERE IDVariant = @IDVariant);
-
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Kept;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Replaced;
-    EXEC tSQLt.AssertEqualsString @Expected = N'M', @Actual = @Size;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Cleared;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test renaming a variant to an existing sku is a conflict]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-L');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%SKU already exists%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Variants_Update @IDActor = @IDAdmin, @IDVariant = @IDVariant, @SKU = N'CAKE-S', @IsActive = 1;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test a variant of an inactive product cannot be activated]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-S');
-    EXEC dbo.SP_Products_Deactivate @IDActor = @IDAdmin, @IDProduct = @IDProduct;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%inactive product%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Variants_Update @IDActor = @IDAdmin, @IDVariant = @IDVariant, @SKU = N'CAKE-S', @IsActive = 1;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test updating an unknown variant answers not found]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Variant not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Variants_Update @IDActor = @IDAdmin, @IDVariant = -1, @SKU = N'X', @IsActive = 1;
-END;
-GO
-
 -- Precio ------------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Catalogue.[test changing a price keeps both prices as text in the audit log]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-S');
-
-    EXEC dbo.SP_Variants_ChangePrice @IDActor = @IDAdmin, @IDVariant = @IDVariant, @NewPrice = 125.75;
-
-    DECLARE @Price DECIMAL(18,2) = (SELECT Price FROM dbo.Variants WHERE IDVariant = @IDVariant);
-    DECLARE @Previous NVARCHAR(MAX) = (SELECT PreviousValue FROM dbo.AuditLog WHERE Module = N'Prices' AND EntityKey = CAST(@IDVariant AS NVARCHAR(40)));
-    DECLARE @New NVARCHAR(MAX) = (SELECT NewValue FROM dbo.AuditLog WHERE Module = N'Prices' AND EntityKey = CAST(@IDVariant AS NVARCHAR(40)));
-    DECLARE @PreviousPrice NVARCHAR(20) = JSON_VALUE(@Previous, '$.Price');
-    DECLARE @NewPrice NVARCHAR(20) = JSON_VALUE(@New, '$.Price');
-
-    EXEC tSQLt.AssertEquals @Expected = 125.75, @Actual = @Price;
-    EXEC tSQLt.AssertEqualsString @Expected = N'100.00', @Actual = @PreviousPrice;
-    EXEC tSQLt.AssertEqualsString @Expected = N'125.75', @Actual = @NewPrice;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test repeating the same price leaves no audit entry]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-S');
-
-    EXEC dbo.SP_Variants_ChangePrice @IDActor = @IDAdmin, @IDVariant = @IDVariant, @NewPrice = 100.00;
-
-    DECLARE @Audit INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Prices');
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Audit;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test a price of zero or less is rejected]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-S');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%NewPrice greater than zero%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Variants_ChangePrice @IDActor = @IDAdmin, @IDVariant = @IDVariant, @NewPrice = -5.00;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test only an administrator can change a price]
-AS
-BEGIN
-    DECLARE @IDCustomer INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'customer@shopcart.test');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-S');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%administrator%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Variants_ChangePrice @IDActor = @IDCustomer, @IDVariant = @IDVariant, @NewPrice = 1.00;
-END;
-GO
-
-CREATE PROCEDURE Test_Catalogue.[test changing the price of an unknown variant answers not found]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Variant not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Variants_ChangePrice @IDActor = @IDAdmin, @IDVariant = -1, @NewPrice = 10.00;
-END;
-GO
 
 -- La función que protege todas las escrituras del catálogo
 CREATE PROCEDURE Test_Catalogue.[test only an active administrator passes the administrator check]
