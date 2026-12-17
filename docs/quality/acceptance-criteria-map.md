@@ -24,9 +24,9 @@ Also covered, because RF-01 states them as rules: passwords are hashed with argo
 
 | Criterion | Enforced in | Evidence |
 |---|---|---|
-| A price change does not alter orders already placed | `OrderLines` keeps its own copy of SKU, name and price, and a trigger refuses to edit it | **tSQLt** `Test_Orders` (the order lines freeze the sku name and price that were sold), `Test_Triggers` (the price of an order line cannot change; the amounts of an order cannot change), `Test_Catalogue` (changing a price keeps both prices as text in the audit log) |
+| A price change does not alter orders already placed | `OrderLines` keeps its own copy of SKU, name and price, and a trigger refuses to edit it | **tSQLt** `Test_Orders` (the order lines freeze the sku name and price that were sold), `Test_Triggers` (the price of an order line cannot change; the amounts of an order cannot change), **.NET** `VariantAdministrationTests` (the price change keeps both prices in the audit log) |
 
-Also covered: a product with sales is deactivated and hidden from the store, never deleted (`Test_Catalogue`: deactivating a product also deactivates its variants; an inactive product answers not found to the public), search with text, category, price range, availability, sorting and paging on the server (`Test_Catalogue`), and the SKU is unique whatever its case.
+Also covered: a product with sales is deactivated and hidden from the store, never deleted (**.NET** `ProductAdministrationTests`, `GetProductTests`), search with text, category, price range, availability, sorting and paging on the server (**.NET** `SearchProductsTests`), and the SKU is unique whatever its case.
 
 ## RF-03 · Inventory
 
