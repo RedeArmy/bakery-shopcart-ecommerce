@@ -68,6 +68,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0022 | `V0022__grant_users_and_audit_read_to_the_dotnet_role.sql` | Users and audit log read for the .NET role | Permissions | High | Draft |
 | V0023 | `V0023__grant_dashboard_read_to_the_dotnet_role.sql` | Dashboard read for the .NET role | Permissions | High | Draft |
 | V0024 | `V0024__retire_the_read_procedures_served_by_dotnet.sql` | Retire the read procedures served by .NET | Procedures | Medium | Draft |
+| V0025 | `V0025__add_write_role_for_the_dotnet_backend.sql` | Write role for the .NET backend | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -512,6 +513,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0025: Write role for the .NET backend
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0025__add_write_role_for_the_dotnet_backend.sql` |
+| SHA-256 | `ef3fe036dd262111f3a71fc730f9644b5adc615a3a41363a2ff554f39cd10d81` |
+| Description | The payment methods of the administrator are the first writes of the .NET backend. The migration creates the role `shopcart_writer` with what those writes need: read, insert and update `PaymentMethods`; insert into `AuditLog`; read, insert and update `IdempotentRequests` |
+| Objects created, altered or dropped | Created: role `shopcart_writer` and its permissions. No table or data is touched |
+| Key rules | Nothing can be deleted through the role, and `UPDATE` and `DELETE` on `AuditLog` are denied to it. On every start the runner adds the application account to the role and no longer keeps the schema-wide `DENY` of `INSERT`, `UPDATE` and `DELETE`, which would win over these grants; without a grant the account still cannot write a table |
+| Depends on | V0008, V0009, V0017, V0020 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps writing through its procedures. The four `SP_PaymentMethods_*` procedures stay: the checkout reads `SP_PaymentMethods_List` and the .NET parity tests compare with the other three |
+| Rollback | `REVOKE` the permissions from the role; not scripted, because it would break the routes already served by .NET |
+| Tests | `PaymentMethodAdministrationTests` in `dotnet/tests/ShopCart.Host.Tests` run, as the application account, what the role allows and what it does not |
+| Author, date | Eder Yafeth Garcia Quiroa, 16 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -601,3 +621,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 16 December 2026 | V0022 added: users and audit log read for the .NET role | Eder Yafeth Garcia Quiroa |
 | 16 December 2026 | V0023 added: dashboard read for the .NET role | Eder Yafeth Garcia Quiroa |
 | 16 December 2026 | V0024 added: the read procedures served by .NET are retired | Eder Yafeth Garcia Quiroa |
+| 16 December 2026 | V0025 added: write role for the .NET backend | Eder Yafeth Garcia Quiroa |

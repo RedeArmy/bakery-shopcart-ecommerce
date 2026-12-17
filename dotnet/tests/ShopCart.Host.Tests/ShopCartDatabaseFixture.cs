@@ -46,7 +46,7 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
 
     /// <summary>
     /// Lo que hace <c>provisionAppLogin</c> del ejecutor Node al final de cada arranque (db/runner/src/database.ts): la cuenta de la
-    /// aplicación ejecuta procedimientos, lee solo por el rol shopcart_reader y no escribe. Se repite aquí porque el ejecutor es de Node;
+    /// aplicación ejecuta procedimientos y lee y escribe tablas solo por los roles shopcart_reader y shopcart_writer. Se repite aquí porque el ejecutor es de Node;
     /// la pila completa (e2e) comprueba el original.
     /// </summary>
     private static async Task ProvisionApplicationAccountAsync(SqlConnection connection) =>
@@ -54,8 +54,8 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
             CREATE USER shopcart_app WITHOUT LOGIN;
             GRANT EXECUTE ON SCHEMA::dbo TO shopcart_app;
             ALTER ROLE shopcart_reader ADD MEMBER shopcart_app;
-            REVOKE SELECT ON SCHEMA::dbo FROM shopcart_app;
-            DENY INSERT, UPDATE, DELETE ON SCHEMA::dbo TO shopcart_app;
+            ALTER ROLE shopcart_writer ADD MEMBER shopcart_app;
+            REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM shopcart_app;
             """);
 
     public async ValueTask DisposeAsync() => await _container.DisposeAsync();
