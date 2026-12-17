@@ -14,6 +14,7 @@
     <ProjectReference Include="..\Contexts\Branches\ShopCart.Branches\ShopCart.Branches.csproj" />
     <ProjectReference Include="..\Contexts\Catalogue\ShopCart.Catalogue\ShopCart.Catalogue.csproj" />
     <ProjectReference Include="..\Contexts\Identity\ShopCart.Identity\ShopCart.Identity.csproj" />
+    <ProjectReference Include="..\Contexts\Payments\ShopCart.Payments\ShopCart.Payments.csproj" />
     <ProjectReference Include="..\Contexts\Platform\ShopCart.Platform\ShopCart.Platform.csproj" />
     <ProjectReference Include="..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
   </ItemGroup>

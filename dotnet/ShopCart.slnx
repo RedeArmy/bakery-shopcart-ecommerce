@@ -11,6 +11,9 @@
   <Folder Name="/src/Contexts/Dashboard/">
     <Project Path="src/Contexts/Dashboard/ShopCart.Dashboard/ShopCart.Dashboard.csproj" />
   </Folder>
+  <Folder Name="/src/Contexts/Payments/">
+    <Project Path="src/Contexts/Payments/ShopCart.Payments/ShopCart.Payments.csproj" />
+  </Folder>
   <Folder Name="/src/Contexts/Branches/">
     <Project Path="src/Contexts/Branches/ShopCart.Branches/ShopCart.Branches.csproj" />
   </Folder>

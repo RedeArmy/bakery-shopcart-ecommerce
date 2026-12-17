@@ -5,6 +5,7 @@ using ShopCart.Branches;
 using ShopCart.Catalogue;
 using ShopCart.Dashboard;
 using ShopCart.Identity;
+using ShopCart.Payments;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
@@ -24,11 +25,12 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Identity = typeof(IdentityModule).Assembly;
     private static readonly Assembly Audit = typeof(AuditModule).Assembly;
     private static readonly Assembly Dashboard = typeof(DashboardModule).Assembly;
+    private static readonly Assembly Payments = typeof(PaymentsModule).Assembly;
     private static readonly Assembly WebKernel = typeof(ApiResults).Assembly;
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
-    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard"];
+    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments"];
 
     public static TheoryData<string> ContextNames => new(AllContexts);
 
@@ -40,6 +42,7 @@ public sealed class DependencyRulesTests
         "Identity" => Identity,
         "Audit" => Audit,
         "Dashboard" => Dashboard,
+        "Payments" => Payments,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
