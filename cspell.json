@@ -78,6 +78,7 @@
     "Shouldly",
     "Swashbuckle",
     "xunit",
+    "Konscious",
     "Testcontainers",
     "Kestrel",
     "OTLP",
