@@ -32,6 +32,7 @@ builder.Services.AddSingleton(identity);
 builder.Services.AddSingleton<IClock, SystemClock>();
 
 // Errores como Problem Details (RFC 9457): nunca se devuelve una traza de pila al cliente
+builder.Services.AddExceptionHandler<ClientCancellationExceptionHandler>();
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context =>
         context.ProblemDetails.Extensions["traceId"] = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? context.HttpContext.TraceIdentifier);
