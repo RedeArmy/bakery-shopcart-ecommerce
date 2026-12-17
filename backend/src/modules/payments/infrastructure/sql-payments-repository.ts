@@ -3,7 +3,6 @@ import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.j
 import { camelRow, toPage } from '../../../platform/http/serialise.js';
 import type { Page, Row } from '../../../platform/http/serialise.js';
 import type {
-  BankAccountInput,
   CashSearch,
   DepositSearch,
   PaymentsRepository,
@@ -158,33 +157,9 @@ export function createSqlPaymentsRepository(execute: ProcedureExecutor): Payment
       return result.output['Outcome'] as string;
     },
 
-    async listBankAccounts(includeInactive: boolean): Promise<Row[]> {
-      const result = await execute<Row>('dbo.SP_BankAccounts_List', [
-        { name: 'IncludeInactive', type: sql.Bit, value: includeInactive },
-      ]);
+    async listBankAccounts(): Promise<Row[]> {
+      const result = await execute<Row>('dbo.SP_BankAccounts_List');
       return result.rows.map((row) => camelRow(row));
-    },
-
-    async saveBankAccount(
-      actor: number,
-      idBankAccount: number | null,
-      input: BankAccountInput,
-    ): Promise<number> {
-      const result = await execute(
-        'dbo.SP_BankAccounts_Save',
-        [
-          { name: 'IDActor', type: sql.Int, value: actor },
-          { name: 'IDBankAccount', type: sql.Int, value: idBankAccount },
-          { name: 'BankName', type: sql.NVarChar(80), value: input.bankName },
-          { name: 'AccountType', type: sql.NVarChar(12), value: input.accountType },
-          { name: 'AccountNumber', type: sql.NVarChar(30), value: input.accountNumber },
-          { name: 'HolderName', type: sql.NVarChar(120), value: input.holderName },
-          { name: 'Instructions', type: sql.NVarChar(300), value: input.instructions },
-          { name: 'IsActive', type: sql.Bit, value: input.isActive },
-        ],
-        [{ name: 'IDSaved', type: sql.Int }],
-      );
-      return result.output['IDSaved'] as number;
     },
 
     async listRefunds(status: string | null, limit: number): Promise<Row[]> {

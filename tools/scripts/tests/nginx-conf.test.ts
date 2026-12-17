@@ -62,7 +62,6 @@ describe('docker/nginx/nginx.conf', () => {
 
   // El método decide el backend: si una de estas rutas fuera de .NET para todos los métodos, sus altas, ediciones y bajas dejarían de funcionar
   it.each([
-    '= /api/v1/admin/branches',
     '= /api/v1/admin/users',
     '= /api/v1/admin/audit-log',
     '~ ^/api/v1/admin/dashboard/(?:summary|sales|sales-by-category|top-products|abandoned-carts)$',
@@ -77,6 +76,12 @@ describe('docker/nginx/nginx.conf', () => {
 
   // Lo que ya migró entero: un método que volviera a Express respondería 404, porque allí esas rutas ya no existen
   it.each([
+    '= /api/v1/addresses',
+    '~ ^/api/v1/addresses/[^/]+$',
+    '= /api/v1/admin/bank-accounts',
+    '~ ^/api/v1/admin/bank-accounts/[^/]+$',
+    '= /api/v1/admin/branches',
+    '~ ^/api/v1/admin/branches/[^/]+$',
     '= /api/v1/admin/categories',
     '~ ^/api/v1/admin/categories/[^/]+$',
     '= /api/v1/admin/products',

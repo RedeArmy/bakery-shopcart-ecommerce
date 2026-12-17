@@ -105,6 +105,42 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     return str(response.body, 'accessToken');
   }
 
+  // La cuenta del token, para sembrar en su nombre lo que ya se crea en el backend .NET
+  const userOf = (token: string): number =>
+    Number(
+      (
+        JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()) as {
+          sub: string;
+        }
+      ).sub,
+    );
+
+  const seedAddress = async (token: string, recipient: string): Promise<number> =>
+    num(
+      (
+        await admin.query(
+          `DECLARE @id INT;
+           EXEC dbo.SP_Addresses_Save @IDUser = ${userOf(token)}, @Label = N'Home', @Recipient = N'${recipient}', @Phone = N'55550000',
+                @Line1 = N'5th Avenue 10-20', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDSavedAddress = @id OUTPUT;
+           SELECT @id AS IDAddress;`,
+        )
+      ).recordset[0],
+      'IDAddress',
+    );
+
+  const seedBranch = async (name: string): Promise<number> =>
+    num(
+      (
+        await admin.query(
+          `DECLARE @id INT;
+           EXEC dbo.SP_Branches_Create @IDActor = ${userOf(administrator)}, @Name = N'${name}', @Line1 = N'6th Avenue 10-20',
+                @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @id OUTPUT;
+           SELECT @id AS IDBranch;`,
+        )
+      ).recordset[0],
+      'IDBranch',
+    );
+
   async function newCustomer(label: string): Promise<{ token: string; idAddress: number }> {
     const email = `it-${label}-${runId}@shopcart.test`;
     const registered = await api()
@@ -112,16 +148,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       .send({ email, password, fullName: `IT ${label}` });
     expect(registered.status).toBe(201);
     const token = await login(email);
-    const address = await post(token, '/addresses', {
-      label: 'Home',
-      recipient: `IT ${label}`,
-      phone: '55550000',
-      line1: '5th Avenue 10-20',
-      municipality: 'Guatemala',
-      department: 'Guatemala',
-    });
-    expect(address.status).toBe(201);
-    return { token, idAddress: num(address.body, 'idAddress') };
+    return { token, idAddress: await seedAddress(token, `IT ${label}`) };
   }
 
   let operator: string;
@@ -266,13 +293,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       reason: 'Initial stock',
     });
     expect(entry.status).toBe(201);
-    const bank = await post(administrator, '/admin/bank-accounts', {
-      bankName: `IT Bank ${runId}`,
-      accountType: 'Checking',
-      accountNumber: `ACC-${runId}`,
-      holderName: 'Pastelería',
-    });
-    idBankAccount = num(bank.body, 'idBankAccount');
+    const [bank] = (
+      await admin.query(
+        `DECLARE @id INT;
+         EXEC dbo.SP_BankAccounts_Save @IDActor = ${userOf(administrator)}, @BankName = N'IT Bank ${runId}', @AccountType = N'Checking',
+              @AccountNumber = N'ACC-${runId}', @HolderName = N'Pastelería', @IDSaved = @id OUTPUT;
+         SELECT @id AS IDBankAccount;`,
+      )
+    ).recordset as Json[];
+    idBankAccount = num(bank, 'IDBankAccount');
 
     customerA = await newCustomer('ana');
     customerB = await newCustomer('luis');
@@ -306,7 +335,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const noKey = await as(customerA.token, api().post('/api/v1/checkout/start')).send({});
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
-    const invalid = await post(administrator, '/admin/branches', { name: '' });
+    const invalid = await post(administrator, '/admin/inventory/entries', { idVariant: 'x' });
     expect(invalid.status).toBe(400);
     expect(str(invalid.body, 'error.code')).toBe('VALIDATION_ERROR');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
@@ -556,18 +585,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       (await uploadProof(customerB.token, first.idOrder, `STOLEN-${runId}`, '200.00')).status,
     ).toBe(404);
     expect(num((await get(customerB.token, '/orders')).body, 'total')).toBe(0);
-    expect(
-      (
-        await as(customerB.token, api().put(`/api/v1/addresses/${customerA.idAddress}`)).send({
-          label: 'x',
-          recipient: 'x',
-          phone: '55550000',
-          line1: 'x',
-          municipality: 'x',
-          department: 'x',
-        })
-      ).status,
-    ).toBe(404);
   });
 
   it('rejects a file that is not an image or a PDF and a file above the limit', async () => {
@@ -1080,20 +1097,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(str((await get(guest.token, '/cart')).body, 'discount')).toBe('0.00');
 
     // Sin correo de contacto no se crea el pedido
-    const address = await post(guest.token, '/addresses', {
-      label: 'Home',
-      recipient: 'Guest Buyer',
-      phone: '55550000',
-      line1: '5th Avenue 10-20',
-      municipality: 'Guatemala',
-      department: 'Guatemala',
-    });
-    expect(address.status).toBe(201);
+    const idAddress = await seedAddress(guest.token, 'Guest Buyer');
     const started = await post(guest.token, '/checkout/start');
     expect(started.status).toBe(201);
     const confirmBody = {
       idReservation: num(started.body, 'idReservation'),
-      idAddress: num(address.body, 'idAddress'),
+      idAddress,
       deliveryDate,
       method: 'BANK_DEPOSIT',
       idBankAccount,
@@ -1143,25 +1152,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(field(accountLogin.body, 'user.isGuest')).toBe(false);
   });
 
-  it('lets the administrator manage the branches and a customer pick an order up in one, with the date set by the system', async () => {
-    const branch = {
-      name: `Branch ${runId}`,
-      line1: '6th Avenue 10-20',
-      municipality: 'Guatemala',
-      department: 'Guatemala',
-      openingHours: 'Monday to Friday 8:00 to 18:00',
-    };
-    // Solo un administrador mantiene las sucursales
-    expect((await post(customerA.token, '/admin/branches', branch)).status).toBe(403);
-    const created = await post(administrator, '/admin/branches', branch);
-    expect(created.status).toBe(201);
-    const idBranch = num(created.body, 'idBranch');
-    // Dos sucursales activas no comparten nombre
-    expect((await post(administrator, '/admin/branches', branch)).status).toBe(409);
-
-    const branchRows = (): Promise<Json[]> =>
-      rowsOf(`SELECT IsActive FROM dbo.Branches WHERE IDBranch = ${idBranch}`);
-    expect((await branchRows())[0]?.['IsActive']).toBe(true);
+  it('lets a customer pick an order up in a branch, with the date set by the system', async () => {
+    const branchName = `Branch ${runId}`;
+    const idBranch = await seedBranch(branchName);
 
     // La fecha ya no se elige: el sistema la estima y el depósito está disponible para ella
     const cart = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
@@ -1203,32 +1196,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     // El pedido guarda la sucursal y ninguna dirección; otro cliente no lo ve
     const order = await get(customerA.token, `/orders/${idOrder}`);
     expect(str(order.body, 'fulfilmentType')).toBe('Pickup');
-    expect(str(order.body, 'pickupBranchName')).toBe(branch.name);
+    expect(str(order.body, 'pickupBranchName')).toBe(branchName);
     expect(field(order.body, 'deliveryLine1')).toBeNull();
     expect(str(order.body, 'requestedDeliveryDate')).toBe(
       str(methods.body, 'estimatedDeliveryDate'),
     );
     expect((await get(customerB.token, `/orders/${idOrder}`)).status).toBe(404);
-
-    // Con un pedido esperando no se puede cerrar la sucursal
-    const blocked = await as(administrator, api().delete(`/api/v1/admin/branches/${idBranch}`));
-    expect(blocked.status).toBe(422);
-    expect(str(blocked.body, 'error.code')).toBe('BRANCH_HAS_OPEN_ORDERS');
-
-    // Al cancelarse el pedido sí: se desactiva, deja de ofrecerse y la administración la sigue viendo
-    const cancelled = await post(customerA.token, `/orders/${idOrder}/cancel`, {});
-    expect(cancelled.status).toBe(200);
-    const removed = await as(administrator, api().delete(`/api/v1/admin/branches/${idBranch}`));
-    expect(removed.status).toBe(200);
-    expect(field(removed.body, 'isActive')).toBe(false);
-    // Deja de ofrecerse pero la fila se conserva
-    expect((await branchRows())[0]?.['IsActive']).toBe(false);
-    // Una sucursal desactivada ya no se puede editar
-    const edited = await as(administrator, api().put(`/api/v1/admin/branches/${idBranch}`)).send(
-      branch,
-    );
-    expect(edited.status).toBe(422);
-    expect(str(edited.body, 'error.code')).toBe('BRANCH_INACTIVE');
   });
 
   it('offers a cash method only for pickups and lets an operator confirm the payment', async () => {
@@ -1257,13 +1230,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const forPickup = await get(customerA.token, '/checkout/payment-methods?fulfilment=Pickup');
     expect(JSON.stringify(forPickup.body)).toContain(title);
 
-    const branch = await post(administrator, '/admin/branches', {
-      name: `Cash branch ${runId}`,
-      line1: '6th Avenue 10-20',
-      municipality: 'Guatemala',
-      department: 'Guatemala',
-    });
-    const idBranch = num(branch.body, 'idBranch');
+    const idBranch = await seedBranch(`Cash branch ${runId}`);
     const started = await post(customerA.token, '/checkout/start');
     expect(started.status).toBe(201);
     const idReservation = num(started.body, 'idReservation');

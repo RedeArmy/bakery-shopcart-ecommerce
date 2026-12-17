@@ -5,7 +5,6 @@ import request from 'supertest';
 import type { Response } from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createAuditRouter } from '../../src/modules/audit/index.js';
-import { createBranchesRouter } from '../../src/modules/branches/index.js';
 import { createCartRouter } from '../../src/modules/cart/index.js';
 import {
   CheckoutService,
@@ -268,38 +267,10 @@ describe('cart routes', () => {
   });
 });
 
-describe('addresses and accounts', () => {
-  it('lists and saves addresses of the token owner only, and changes the status of an account', async () => {
-    const { repository, calls } = fake({
-      listAddresses: [],
-      saveAddress: 4,
-    });
+describe('accounts', () => {
+  it('changes the status of an account only for an administrator', async () => {
+    const { repository, calls } = fake({});
     const app = appWith(createUsersRouter(kit, repository));
-    const body = {
-      label: 'Home',
-      recipient: 'Ana',
-      phone: '55550000',
-      line1: '5th Avenue',
-      municipality: 'G',
-      department: 'G',
-    };
-    await request(app).get('/addresses').set(as('7:Customer'));
-    expect(calls.at(-1)).toEqual({ method: 'listAddresses', args: [7, false] });
-    expect((await request(app).post('/addresses').set(as('7:Customer')).send(body)).status).toBe(
-      201,
-    );
-    expect(calls.at(-1)?.args.slice(0, 2)).toEqual([7, null]);
-    await request(app).put('/addresses/9').set(as('7:Customer')).send(body);
-    expect(calls.at(-1)?.args.slice(0, 2)).toEqual([7, 9]);
-    expect(
-      (
-        await request(app)
-          .post('/addresses')
-          .set(as('7:Customer'))
-          .send({ ...body, phone: 'abc' })
-      ).status,
-    ).toBe(400);
-    expect((await request(app).get('/addresses').set(as('1:Administrator'))).status).toBe(403);
 
     await request(app).patch('/admin/users/3').set(as('1:Administrator')).send({ isActive: false });
     expect(calls.at(-1)).toEqual({ method: 'setUserStatus', args: [1, 3, false] });
@@ -1313,7 +1284,7 @@ describe('payments', () => {
     expect(unknown.status).toBe(404);
   });
 
-  it('keeps the review, the accounts and the refunds in the hands of the right roles', async () => {
+  it('keeps the review and the refunds in the hands of the right roles', async () => {
     const { app, calls } = build({
       listDeposits: { items: [], page: 1, size: 20, total: 0 },
       listCash: { items: [], page: 1, size: 20, total: 0 },
@@ -1321,7 +1292,6 @@ describe('payments', () => {
       confirmCash: 'Approved',
       reject: 'Rejected',
       listBankAccounts: [],
-      saveBankAccount: 3,
       listRefunds: [],
       markRefund: undefined,
       createAttempt: { idPayment: 12, expiresAt: 'x' },
@@ -1366,7 +1336,7 @@ describe('payments', () => {
     expect(calls.at(-1)?.args).toEqual([2, 12]);
     // Las cuentas se muestran al cliente que paga; no se eligen
     expect((await request(app).get('/bank-accounts').set(as('7:Customer'))).status).toBe(200);
-    expect(calls.at(-1)?.args).toEqual([false]);
+    expect(calls.at(-1)?.method).toBe('listBankAccounts');
     expect((await request(app).get('/bank-accounts')).status).toBe(401);
     expect(
       (await request(app).post('/admin/payments/11/reject').set(as('2:Operator')).send({})).status,
@@ -1380,18 +1350,6 @@ describe('payments', () => {
       ).body,
     ).toEqual({ outcome: 'Rejected' });
 
-    const account = { bankName: 'B', accountType: 'Savings', accountNumber: '1', holderName: 'H' };
-    expect(
-      (await request(app).post('/admin/bank-accounts').set(as('2:Operator')).send(account)).status,
-    ).toBe(403);
-    expect(
-      (await request(app).post('/admin/bank-accounts').set(as('1:Administrator')).send(account))
-        .status,
-    ).toBe(201);
-    expect(
-      (await request(app).put('/admin/bank-accounts/3').set(as('1:Administrator')).send(account))
-        .status,
-    ).toBe(200);
     expect(
       (await request(app).get('/admin/refunds?status=Pending').set(as('1:Administrator'))).status,
     ).toBe(200);
@@ -1426,65 +1384,6 @@ describe('payments', () => {
     expect((await request(app).get('/admin/orders/4/payment').set(as('2:Operator'))).status).toBe(
       200,
     );
-  });
-});
-
-describe('branches', () => {
-  const body = {
-    name: 'Centro',
-    line1: '6th Avenue',
-    municipality: 'Guatemala',
-    department: 'Guatemala',
-  };
-
-  it('lets only an administrator add, edit or remove a branch, with the actor taken from the token', async () => {
-    const { repository, calls } = fake({ create: 9, update: undefined, deactivate: undefined });
-    const app = appWith(createBranchesRouter(kit, repository));
-    const key = { 'Idempotency-Key': 'key-0001-abcd' };
-
-    expect(
-      (await request(app).post('/admin/branches').set(as('2:Operator')).send(body)).status,
-    ).toBe(403);
-    expect((await request(app).post('/admin/branches').send(body)).status).toBe(401);
-    const created = await request(app)
-      .post('/admin/branches')
-      .set(as('1:Administrator'))
-      .set(key)
-      .send(body);
-    expect(created.status).toBe(201);
-    expect(created.body).toEqual({ idBranch: 9 });
-    expect(calls.at(-1)?.args[0]).toBe(1);
-
-    const updated = await request(app)
-      .put('/admin/branches/9')
-      .set(as('1:Administrator'))
-      .send(body);
-    expect(updated.body).toEqual({ idBranch: 9 });
-    const removed = await request(app).delete('/admin/branches/9').set(as('1:Administrator'));
-    expect(removed.status).toBe(200);
-    expect(removed.body).toEqual({ idBranch: 9, isActive: false });
-    expect((await request(app).delete('/admin/branches/9').set(as('2:Operator'))).status).toBe(403);
-  });
-
-  it('validates the body and the identifier', async () => {
-    const { repository } = fake({ create: 1 });
-    const app = appWith(createBranchesRouter(kit, repository));
-    const key = { 'Idempotency-Key': 'key-0001-abcd' };
-    const empty = await request(app)
-      .post('/admin/branches')
-      .set(as('1:Administrator'))
-      .set(key)
-      .send({ ...body, name: '  ' });
-    expect(empty.status).toBe(400);
-    const missing = await request(app)
-      .post('/admin/branches')
-      .set(as('1:Administrator'))
-      .set(key)
-      .send({ name: 'Only a name' });
-    expect(missing.status).toBe(400);
-    expect(
-      (await request(app).put('/admin/branches/abc').set(as('1:Administrator')).send(body)).status,
-    ).toBe(400);
   });
 });
 

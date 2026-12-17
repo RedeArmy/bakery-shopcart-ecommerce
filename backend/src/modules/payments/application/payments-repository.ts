@@ -19,15 +19,6 @@ export interface CashSearch {
   size: number;
 }
 
-export interface BankAccountInput {
-  bankName: string;
-  accountType: 'Checking' | 'Savings';
-  accountNumber: string;
-  holderName: string;
-  instructions: string | null;
-  isActive: boolean;
-}
-
 /** Puerto de datos completo de los pagos por depósito, las cuentas bancarias y los reembolsos. */
 export interface PaymentsRepository extends PaymentsRepositoryPort {
   createAttempt(
@@ -45,12 +36,8 @@ export interface PaymentsRepository extends PaymentsRepositoryPort {
   confirmCash(actor: number, idPayment: number): Promise<string>;
   /** Rejected, RejectedOrderCancelled (se agotaron los intentos) o AlreadyRejected. */
   reject(actor: number, idPayment: number, reason: string): Promise<string>;
-  listBankAccounts(includeInactive: boolean): Promise<Row[]>;
-  saveBankAccount(
-    actor: number,
-    idBankAccount: number | null,
-    input: BankAccountInput,
-  ): Promise<number>;
+  /** Solo las activas, las que ve quien paga; la administración de las cuentas es del backend .NET. */
+  listBankAccounts(): Promise<Row[]>;
   listRefunds(status: string | null, limit: number): Promise<Row[]>;
   markRefund(
     actor: number,

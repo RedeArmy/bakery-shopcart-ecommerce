@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ShopCart.Branches.Domain;
 using ShopCart.Branches.Infrastructure;
 using ShopCart.SharedKernel;
 
@@ -28,9 +29,6 @@ internal sealed class ListBranchesHandler(BranchesDbContext database)
                 branch.Phone,
                 branch.OpeningHours,
                 branch.IsActive,
-                database.Orders.Count(order => order.BranchId == branch.Id && OpenStatuses.Contains(order.StatusId))))
+                database.Orders.Count(order => order.BranchId == branch.Id && BranchRules.OpenOrderStatuses.Contains(order.StatusId))))
             .ToListAsync(cancellationToken);
-
-    // Pendiente de pago, pagado, en preparación y despachado: todavía hay alguien esperando recoger o recibir (S0002)
-    private static readonly byte[] OpenStatuses = [1, 2, 3, 4];
 }

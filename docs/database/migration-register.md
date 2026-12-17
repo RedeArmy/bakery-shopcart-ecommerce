@@ -72,6 +72,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0026 | `V0026__grant_category_writes_to_the_dotnet_role.sql` | Category writes for the .NET role | Permissions | Medium | Draft |
 | V0027 | `V0027__grant_product_writes_to_the_dotnet_role.sql` | Product writes for the .NET role | Permissions | Medium | Draft |
 | V0028 | `V0028__grant_variant_writes_to_the_dotnet_role.sql` | Variant writes for the .NET role | Permissions | Medium | Draft |
+| V0029 | `V0029__grant_bank_account_branch_and_address_writes_to_the_dotnet_role.sql` | Bank account, branch and address writes for the .NET role | Permissions | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -586,6 +587,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0029: Bank account, branch and address writes for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0029__grant_bank_account_branch_and_address_writes_to_the_dotnet_role.sql` |
+| SHA-256 | `66c478cb84dcecc69497a362ad7f35ab01553ac0431f9bbab4c843014e20617e` |
+| Description | The bank accounts of the administrator, the writes on the branches and the addresses of the customers move to the .NET backend. The role `shopcart_writer` may now insert and update `BankAccounts`, `Branches` and `Addresses`, and read `BankAccounts` and `Addresses` |
+| Objects created, altered or dropped | Permissions for `shopcart_writer`. No table or data is touched |
+| Key rules | Nobody can delete in the three tables. The currency of an account, the creation date of a branch and the owner of an address cannot be updated. SQL Server has no column-level insert, so a new row is bound by the constraints of its table |
+| Depends on | V0025 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The `SP_BankAccounts_*`, `SP_Branches_*` and `SP_Addresses_*` procedures stay: the checkout of Express still lists the accounts, the .NET parity tests use them as the reference and the demo catalogue of the runner creates accounts and branches with them |
+| Rollback | `REVOKE` the permissions from the role; not scripted, because it would break the routes already served by .NET |
+| Tests | `BankAccountAdministrationTests`, `BranchAdministrationTests` and `AddressTests` in `dotnet/tests/ShopCart.Host.Tests` run, as the application account, what is allowed and what is not |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -679,3 +699,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0026 added: category writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0027 added: product writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0028 added: variant writes for the .NET role | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0029 added: bank account, branch and address writes for the .NET role | Eder Yafeth Garcia Quiroa |
