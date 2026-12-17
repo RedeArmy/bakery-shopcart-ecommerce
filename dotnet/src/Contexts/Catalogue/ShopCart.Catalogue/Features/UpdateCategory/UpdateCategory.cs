@@ -87,14 +87,14 @@ internal static class UpdateCategoryEndpoint
                     return ApiResults.InvalidJson(context);
                 }
 
-                var details = CategoryHttp.ReadDetails(body);
+                var details = CatalogueHttp.ReadCategory(body);
                 if (body.Issues.Count > 0)
                 {
                     return ApiResults.ValidationFailed(context, body.Issues);
                 }
 
                 var result = await handler.HandleAsync(new UpdateCategoryCommand(context.ActorId(), category, details), cancellationToken);
-                return result.IsSuccess ? Results.Ok(result.Value) : CategoryHttp.Failed(context, result.Error);
+                return result.IsSuccess ? Results.Ok(result.Value) : CatalogueHttp.Failed(context, result.Error);
             })
             .RequireRoles(AccessRoles.Administrator)
             .RequireRateLimit(write)

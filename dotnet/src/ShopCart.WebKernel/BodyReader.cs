@@ -111,6 +111,36 @@ public sealed class BodyReader
         return null;
     }
 
+    /// <summary>Un entero positivo obligatorio, con las mismas reglas que <see cref="OptionalId"/>.</summary>
+    public int RequiredId(string name)
+    {
+        var before = _issues.Count;
+        var id = OptionalId(name);
+        if (id is null && _issues.Count == before)
+        {
+            FailField(name, $"{name} must be a positive integer");
+        }
+
+        return id ?? 0;
+    }
+
+    /// <summary>Un entero entre los límites que, si falta, vale <paramref name="fallback"/>. No admite nulo ni texto.</summary>
+    public int Whole(string name, int minimum, int maximum, int fallback)
+    {
+        if (!TryGet(name, out var value))
+        {
+            return fallback;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number >= minimum && number <= maximum)
+        {
+            return number;
+        }
+
+        FailField(name, $"{name} must be an integer between {minimum} and {maximum}");
+        return fallback;
+    }
+
     public bool RequiredFlag(string name)
     {
         if (TryGet(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False)

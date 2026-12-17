@@ -57,7 +57,7 @@ internal static class CreateCategoryEndpoint
                     return ApiResults.InvalidJson(context);
                 }
 
-                var details = CategoryHttp.ReadDetails(body);
+                var details = CatalogueHttp.ReadCategory(body);
                 if (body.Issues.Count > 0)
                 {
                     return ApiResults.ValidationFailed(context, body.Issues);
@@ -66,7 +66,7 @@ internal static class CreateCategoryEndpoint
                 var result = await handler.HandleAsync(new CreateCategoryCommand(context.ActorId(), details), cancellationToken);
                 return result.IsSuccess
                     ? Results.Json(result.Value, statusCode: StatusCodes.Status201Created)
-                    : CategoryHttp.Failed(context, result.Error);
+                    : CatalogueHttp.Failed(context, result.Error);
             })
             .RequireRoles(AccessRoles.Administrator)
             .RequireRateLimit(write)

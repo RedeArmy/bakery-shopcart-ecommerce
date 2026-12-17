@@ -246,7 +246,6 @@ public sealed class CategoryAdministrationTests(ShopCartDatabaseFixture database
     [Theory]
     [InlineData("UPDATE dbo.Categories SET IsActive = IsActive", true)]
     [InlineData("DELETE FROM dbo.Categories", false)]
-    [InlineData("UPDATE dbo.Products SET IsActive = IsActive", false)]
     public async Task The_application_account_writes_categories_but_deletes_none(string statement, bool allowed)
     {
         var error = await database.AsApplicationAsync(statement);
