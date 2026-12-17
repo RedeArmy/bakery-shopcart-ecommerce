@@ -14,6 +14,7 @@ COPY dotnet/src/Contexts/Catalogue/ShopCart.Catalogue/ShopCart.Catalogue.csproj 
 COPY dotnet/src/Contexts/Audit/ShopCart.Audit/ShopCart.Audit.csproj dotnet/src/Contexts/Audit/ShopCart.Audit/packages.lock.json src/Contexts/Audit/ShopCart.Audit/
 COPY dotnet/src/Contexts/Dashboard/ShopCart.Dashboard/ShopCart.Dashboard.csproj dotnet/src/Contexts/Dashboard/ShopCart.Dashboard/packages.lock.json src/Contexts/Dashboard/ShopCart.Dashboard/
 COPY dotnet/src/Contexts/Identity/ShopCart.Identity/ShopCart.Identity.csproj dotnet/src/Contexts/Identity/ShopCart.Identity/packages.lock.json src/Contexts/Identity/ShopCart.Identity/
+COPY dotnet/src/Contexts/Payments/ShopCart.Payments/ShopCart.Payments.csproj dotnet/src/Contexts/Payments/ShopCart.Payments/packages.lock.json src/Contexts/Payments/ShopCart.Payments/
 COPY dotnet/src/Contexts/Branches/ShopCart.Branches/ShopCart.Branches.csproj dotnet/src/Contexts/Branches/ShopCart.Branches/packages.lock.json src/Contexts/Branches/ShopCart.Branches/
 COPY dotnet/src/Contexts/Platform/ShopCart.Platform.Domain/ShopCart.Platform.Domain.csproj dotnet/src/Contexts/Platform/ShopCart.Platform.Domain/packages.lock.json src/Contexts/Platform/ShopCart.Platform.Domain/
 COPY dotnet/src/Contexts/Platform/ShopCart.Platform/ShopCart.Platform.csproj dotnet/src/Contexts/Platform/ShopCart.Platform/packages.lock.json src/Contexts/Platform/ShopCart.Platform/

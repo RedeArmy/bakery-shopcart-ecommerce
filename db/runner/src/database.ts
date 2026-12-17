@@ -37,6 +37,7 @@ export const RESTRICTED_PROCEDURES: readonly string[] = ['dbo.SP_Users_Provision
  * la cuenta de la aplicación se une a él en cada arranque. Un GRANT directo no serviría: el DENY de esquema vence a cualquier GRANT.
  */
 export const READER_ROLE = 'shopcart_reader';
+export const WRITER_ROLE = 'shopcart_writer';
 const LEVEL1_TYPES: Readonly<Record<string, string>> = {
   P: 'PROCEDURE',
   V: 'VIEW',
@@ -409,13 +410,14 @@ export async function applyScript(pool: sql.ConnectionPool, script: ScriptFile):
 }
 
 /**
- * Crea o actualiza el login de la aplicación: EXECUTE sobre los procedimientos y SELECT solo por el rol de lectura (ADR-0002, ADR-0032).
+ * Crea o actualiza el login de la aplicación: EXECUTE sobre los procedimientos, y leer y escribir tablas solo por los roles (ADR-0002, ADR-0032).
  * Se ejecuta en cada arranque: la contraseña de .env es la fuente de verdad, así que si se regenera
  * el archivo y se conserva el volumen, la base de datos se vuelve a alinear en lugar de rechazar a la aplicación.
  * El nombre y la contraseña se incrustan con QUOTENAME porque CREATE LOGIN no admite parámetros.
  */
 // El rol de lectura (V0020) da SELECT solo a las tablas de los módulos migrados. El REVOKE retira el DENY SELECT de esquema que dejó
-// V0009 (y este mismo código antes): un DENY de esquema vence al GRANT del rol, y el DENY de INSERT, UPDATE y DELETE se conserva.
+// V0009 (y este mismo código antes): un DENY de esquema vence al GRANT del rol. El de INSERT, UPDATE y DELETE se retira por lo mismo:
+// sin un GRANT la cuenta sigue sin poder escribir, y el rol de escritura (V0025) concede tabla por tabla.
 export async function provisionAppLogin(
   master: sql.ConnectionPool,
   database: sql.ConnectionPool,
@@ -444,8 +446,9 @@ export async function provisionAppLogin(
     ${RESTRICTED_PROCEDURES.map((name) => `IF OBJECT_ID(N'${name}', N'P') IS NOT NULL SET @statement += N'DENY EXECUTE ON OBJECT::${name} TO ' + @quotedUser + N';';`).join('\n    ')}
     IF DATABASE_PRINCIPAL_ID(N'${READER_ROLE}') IS NOT NULL
       SET @statement += N'ALTER ROLE ${READER_ROLE} ADD MEMBER ' + @quotedUser + N';';
-    SET @statement += N'REVOKE SELECT ON SCHEMA::dbo FROM ' + @quotedUser + N';';
-    SET @statement += N'DENY INSERT, UPDATE, DELETE ON SCHEMA::dbo TO ' + @quotedUser + N';';
+    IF DATABASE_PRINCIPAL_ID(N'${WRITER_ROLE}') IS NOT NULL
+      SET @statement += N'ALTER ROLE ${WRITER_ROLE} ADD MEMBER ' + @quotedUser + N';';
+    SET @statement += N'REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM ' + @quotedUser + N';';
     EXEC sp_executesql @statement;
   `);
 }

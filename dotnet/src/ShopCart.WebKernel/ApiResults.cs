@@ -31,6 +31,13 @@ public static class ApiResults
     public static IResult TooManyRequests(HttpContext context) =>
         Error(context, StatusCodes.Status429TooManyRequests, "RATE_LIMITED", "Too many requests, try again later");
 
+    public static IResult InvalidJson(HttpContext context) =>
+        Error(context, StatusCodes.Status400BadRequest, "INVALID_JSON", "Malformed JSON body");
+
+    /// <summary>Un fallo con un código estable propio de un caso de uso.</summary>
+    public static IResult Failure(HttpContext context, int status, string code, string message) =>
+        Error(context, status, code, message);
+
     private static IResult Error(HttpContext context, int status, string code, string message) =>
         Results.Json(new ApiErrorBody(new ApiErrorDetail(code, message, RequestId(context))), statusCode: status);
 

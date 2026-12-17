@@ -8,10 +8,12 @@ using ShopCart.Catalogue;
 using ShopCart.Dashboard;
 using ShopCart.Host.Infrastructure;
 using ShopCart.Identity;
+using ShopCart.Payments;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel.Authentication;
+using ShopCart.WebKernel.Idempotency;
 using ShopCart.WebKernel.RateLimiting;
 
 // Modo de sonda para el HEALTHCHECK del contenedor: consulta el servicio en marcha y termina sin arrancar otro
@@ -69,6 +71,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 builder.Services.AddRateLimiting();
+builder.Services.AddSingleton<IIdempotencyStore, SqlIdempotencyStore>();
 builder.Services.AddAccessTokenAuthentication();
 
 builder.Services.AddHealthChecks();
@@ -79,6 +82,7 @@ builder.Services.AddCatalogue(_ => DatabaseSettings.ConnectionString(builder.Con
 builder.Services.AddAudit(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 builder.Services.AddDashboard(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 builder.Services.AddIdentity(_ => DatabaseSettings.ConnectionString(builder.Configuration));
+builder.Services.AddPayments(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 
 var app = builder.Build();
 
@@ -107,6 +111,7 @@ app.MapCatalogue();
 app.MapIdentity();
 app.MapAudit();
 app.MapDashboard();
+app.MapPayments();
 
 await app.RunAsync();
 return 0;

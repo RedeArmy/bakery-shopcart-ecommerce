@@ -1235,32 +1235,17 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(str(edited.body, 'error.code')).toBe('BRANCH_INACTIVE');
   });
 
-  it('lets the administrator manage the payment methods, keeps the cash for pickups and lets an operator confirm it', async () => {
+  it('offers a cash method only for pickups and lets an operator confirm the payment', async () => {
+    // El alta, la edición y la baja de los métodos de pago las sirve el backend .NET (su propia suite las prueba):
+    // aquí el método se siembra en la base para comprobar lo que el checkout y los cobros hacen con él
     const title = `Cash ${runId}`;
-    const method = {
-      kind: 'Cash',
-      title,
-      description: 'Pay at the branch',
-      appliesToDelivery: true,
-      appliesToPickup: true,
-    };
-    // Solo un administrador mantiene los métodos de pago
-    expect((await post(customerA.token, '/admin/payment-methods', method)).status).toBe(403);
-    expect((await get(operator, '/admin/payment-methods')).status).toBe(403);
-    expect(
-      (await post(administrator, '/admin/payment-methods', { ...method, kind: 'Card' })).status,
-    ).toBe(400);
-    const created = await post(administrator, '/admin/payment-methods', method);
-    expect(created.status).toBe(201);
-    const idCash = num(created.body, 'idPaymentMethod');
-    expect((await post(administrator, '/admin/payment-methods', method)).status).toBe(409);
-    // El efectivo se guarda solo para recogidas, aunque se haya pedido también para entregas
-    const managed = (await get(administrator, '/admin/payment-methods')).body as Json[];
-    const stored = managed.find((row) => row['idPaymentMethod'] === idCash);
-    expect(stored?.['appliesToDelivery']).toBe(false);
-    expect(stored?.['appliesToPickup']).toBe(true);
-    // La tarjeta no se administra aquí
-    expect(managed.some((row) => row['kind'] === 'Card')).toBe(false);
+    const [stored] = await rowsOf(
+      `DECLARE @id TINYINT = (SELECT MAX(IDPaymentMethod) + 1 FROM dbo.PaymentMethods);
+       INSERT INTO dbo.PaymentMethods (IDPaymentMethod, Code, Name, Kind, Title, AppliesToDelivery, AppliesToPickup)
+       VALUES (@id, CONCAT(N'CASH_', @id), N'${title}', N'Cash', N'${title}', 0, 1);
+       SELECT @id AS IDPaymentMethod;`,
+    );
+    const idCash = num(stored, 'IDPaymentMethod');
 
     // Las cuentas se ven (no se eligen) para quien paga
     expect((await get(customerA.token, '/bank-accounts')).status).toBe(200);
@@ -1334,34 +1319,20 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     // Un depósito no es un pago en efectivo
     expect((await post(operator, `/admin/payments/999999/confirm-cash`, {})).status).toBe(404);
 
-    // Quitar el método deja de ofrecerlo; reactivarlo lo devuelve
-    const removed = await as(
-      administrator,
-      api().delete(`/api/v1/admin/payment-methods/${idCash}`),
-    );
-    expect(removed.status).toBe(200);
+    // Un método desactivado deja de ofrecerse; al reactivarlo vuelve
+    const offered = async (): Promise<string> =>
+      JSON.stringify(
+        (await get(customerB.token, '/checkout/payment-methods?fulfilment=Pickup')).body,
+      );
+    const activate = (active: number): Promise<Json[]> =>
+      rowsOf(
+        `UPDATE dbo.PaymentMethods SET IsActive = ${active} WHERE IDPaymentMethod = ${idCash}; SELECT 1 AS Done;`,
+      );
     await as(customerB.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({ quantity: 1 });
-    expect(
-      JSON.stringify(
-        (await get(customerB.token, '/checkout/payment-methods?fulfilment=Pickup')).body,
-      ),
-    ).not.toContain(title);
-    const reactivated = await as(
-      administrator,
-      api().put(`/api/v1/admin/payment-methods/${idCash}`),
-    ).send({
-      title,
-      description: 'Pay at the branch',
-      appliesToDelivery: false,
-      appliesToPickup: true,
-      isActive: true,
-    });
-    expect(reactivated.status).toBe(200);
-    expect(
-      JSON.stringify(
-        (await get(customerB.token, '/checkout/payment-methods?fulfilment=Pickup')).body,
-      ),
-    ).toContain(title);
+    await activate(0);
+    expect(await offered()).not.toContain(title);
+    await activate(1);
+    expect(await offered()).toContain(title);
     await as(customerB.token, api().delete(`/api/v1/cart/items/${idVariant}`));
   });
 
