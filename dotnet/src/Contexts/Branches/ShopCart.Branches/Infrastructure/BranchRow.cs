@@ -5,21 +5,23 @@ namespace ShopCart.Branches.Infrastructure;
 
 internal sealed class BranchRow
 {
-    public int Id { get; init; }
+    public int Id { get; set; }
 
-    public string Name { get; init; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
 
-    public string Line1 { get; init; } = string.Empty;
+    public string Line1 { get; set; } = string.Empty;
 
-    public string Municipality { get; init; } = string.Empty;
+    public string Municipality { get; set; } = string.Empty;
 
-    public string Department { get; init; } = string.Empty;
+    public string Department { get; set; } = string.Empty;
 
-    public string? Phone { get; init; }
+    public string? Phone { get; set; }
 
-    public string? OpeningHours { get; init; }
+    public string? OpeningHours { get; set; }
 
-    public bool IsActive { get; init; }
+    public bool IsActive { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
 }
 
 internal sealed class BranchRowConfiguration : IEntityTypeConfiguration<BranchRow>
@@ -36,5 +38,6 @@ internal sealed class BranchRowConfiguration : IEntityTypeConfiguration<BranchRo
         builder.Property(branch => branch.Phone).HasColumnName("Phone");
         builder.Property(branch => branch.OpeningHours).HasColumnName("OpeningHours");
         builder.Property(branch => branch.IsActive).HasColumnName("IsActive");
+        builder.Property(branch => branch.UpdatedAt).HasColumnName("UpdatedAt").HasPrecision(3);
     }
 }
