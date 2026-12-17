@@ -128,6 +128,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       'IDAddress',
     );
 
+  // Las cuentas las crea el backend .NET: aquí se siembran con el procedimiento y el mismo hash que verifica el inicio de sesión
+  const seedAccount = async (email: string, fullName: string): Promise<void> => {
+    const hash = await argon2PasswordHasher.hash(password);
+    await admin.query(
+      `DECLARE @id INT;
+       EXEC dbo.SP_Users_Register @Email = N'${email}', @PasswordHash = N'${hash}', @FullName = N'${fullName}', @IDUser = @id OUTPUT;`,
+    );
+  };
+
   const seedBranch = async (name: string): Promise<number> =>
     num(
       (
@@ -143,10 +152,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   async function newCustomer(label: string): Promise<{ token: string; idAddress: number }> {
     const email = `it-${label}-${runId}@shopcart.test`;
-    const registered = await api()
-      .post('/api/v1/auth/register')
-      .send({ email, password, fullName: `IT ${label}` });
-    expect(registered.status).toBe(201);
+    await seedAccount(email, `IT ${label}`);
     const token = await login(email);
     return { token, idAddress: await seedAddress(token, `IT ${label}`) };
   }
@@ -343,7 +349,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   it('keeps the session in an HttpOnly cookie: renews from it, detects a reused token and clears it on logout', async () => {
     const email = `it-cookie-${runId}@shopcart.test`;
-    await api().post('/api/v1/auth/register').send({ email, password, fullName: 'IT cookie' });
+    await seedAccount(email, 'IT cookie');
     const cookieOf = (response: { headers: Record<string, unknown> }): string =>
       ((response.headers['set-cookie'] as string[] | undefined) ?? [])[0] ?? '';
     const pair = (cookie: string): string => cookie.split(';')[0] ?? '';
@@ -1141,10 +1147,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     // Un invitado nunca inicia sesión por correo y contraseña; quien se registra después con ese correo no queda bloqueado
     const guestLogin = await api().post('/api/v1/auth/login').send({ email: guestEmail, password });
     expect(guestLogin.status).toBe(401);
-    const registered = await api()
-      .post('/api/v1/auth/register')
-      .send({ email: guestEmail, password, fullName: 'Guest Buyer' });
-    expect(registered.status).toBe(201);
+    await seedAccount(guestEmail, 'Guest Buyer');
     const accountLogin = await api()
       .post('/api/v1/auth/login')
       .send({ email: guestEmail, password });

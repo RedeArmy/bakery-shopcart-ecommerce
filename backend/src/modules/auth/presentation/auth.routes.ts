@@ -15,13 +15,6 @@ const phone = z
   .nullish()
   .transform((value) => value ?? null);
 
-const registerBody = z.object({
-  email,
-  // Largo mínimo de NIST; el máximo evita que una contraseña enorme se use para agotar el servidor con argon2
-  password: z.string().min(10).max(128),
-  fullName: z.string().trim().min(1).max(120),
-  phone,
-});
 const guestContactBody = z.object({
   email,
   fullName: z.string().trim().min(1).max(120),
@@ -44,7 +37,7 @@ export interface RefreshCookieSettings {
 export interface AuthRouteDependencies {
   service: AuthService;
   authenticate: RequestHandler;
-  /** Límites de docs/api/conventions.md: 5 por minuto para el alta y el inicio de sesión, 20 para renovar */
+  /** Límites de docs/api/conventions.md: 5 por minuto para el inicio de sesión, 20 para renovar */
   limitAuthentication: RequestHandler;
   limitRefresh: RequestHandler;
   refreshCookie: RefreshCookieSettings;
@@ -75,11 +68,6 @@ export function createAuthRouter({
       ? (req.body as { refreshToken?: unknown }).refreshToken
       : undefined) ?? readCookie(req, REFRESH_COOKIE_NAME);
 
-  router.post('/auth/register', limitAuthentication, async (req, res) => {
-    const body = registerBody.parse(req.body);
-    res.status(201).json(unwrap(await service.register(body)));
-  });
-
   router.post('/auth/login', limitAuthentication, async (req, res) => {
     const { email: address, password } = loginBody.parse(req.body);
     const session = unwrap(await service.login(address, password));
@@ -90,7 +78,7 @@ export function createAuthRouter({
     res.json(session);
   });
 
-  // Quien compra sin registrarse recibe una sesión de invitado; el límite es el mismo que el del alta y el inicio de sesión
+  // Quien compra sin registrarse recibe una sesión de invitado; el límite es el mismo que el del inicio de sesión
   router.post('/auth/guest', limitAuthentication, async (_req, res) => {
     const session = await service.startGuest();
     res.cookie(REFRESH_COOKIE_NAME, session.refreshToken, {
