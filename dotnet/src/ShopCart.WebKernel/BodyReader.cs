@@ -1,0 +1,130 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+
+namespace ShopCart.WebKernel;
+
+/// <summary>
+/// Lee el cuerpo JSON de una escritura con las reglas de Zod del backend Express: los campos que sobran se ignoran, cada campo que no
+/// cumple deja su error en la lista y un tipo equivocado nunca se convierte.
+/// </summary>
+public sealed class BodyReader
+{
+    private readonly JsonElement _body;
+    private readonly List<ValidationIssue> _issues = [];
+
+    private BodyReader(JsonElement body)
+    {
+        _body = body;
+        if (body.ValueKind != JsonValueKind.Object)
+        {
+            _issues.Add(new ValidationIssue(string.Empty, "Expected object"));
+        }
+    }
+
+    public IReadOnlyList<ValidationIssue> Issues => _issues;
+
+    /// <summary>El lector del cuerpo, o nulo si no es JSON bien formado.</summary>
+    public static async Task<BodyReader?> ReadAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        if (!request.HasJsonContentType())
+        {
+            return new BodyReader(default);
+        }
+
+        try
+        {
+            using var document = await JsonDocument.ParseAsync(request.Body, cancellationToken: cancellationToken);
+            return new BodyReader(document.RootElement.Clone());
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public void Fail(string path, string message) => _issues.Add(new ValidationIssue(path, message));
+
+    /// <summary>Un texto obligatorio, sin espacios sobrantes, de 1 a <paramref name="maxLength"/> caracteres.</summary>
+    public string RequiredText(string name, int maxLength)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind != JsonValueKind.String)
+        {
+            FailField(name, "Expected string");
+            return string.Empty;
+        }
+
+        var text = value.GetString()!.Trim();
+        if (text.Length == 0 || text.Length > maxLength)
+        {
+            Fail(name, $"{name} must have between 1 and {maxLength} characters");
+        }
+
+        return text;
+    }
+
+    /// <summary>Un texto que puede faltar o ser nulo; vacío cuenta como nulo, que es como se guarda.</summary>
+    public string? OptionalText(string name, int maxLength)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            FailField(name, "Expected string");
+            return null;
+        }
+
+        var text = value.GetString()!.Trim();
+        if (text.Length > maxLength)
+        {
+            Fail(name, $"{name} must have at most {maxLength} characters");
+        }
+
+        return text.Length == 0 ? null : text;
+    }
+
+    public bool RequiredFlag(string name)
+    {
+        if (TryGet(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return value.GetBoolean();
+        }
+
+        FailField(name, "Expected boolean");
+        return false;
+    }
+
+    /// <summary>Un indicador que puede faltar, pero no ser nulo ni otra cosa que un booleano.</summary>
+    public bool? OptionalFlag(string name)
+    {
+        if (!TryGet(name, out var value))
+        {
+            return null;
+        }
+
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return value.GetBoolean();
+        }
+
+        FailField(name, "Expected boolean");
+        return null;
+    }
+
+    private bool TryGet(string name, out JsonElement value)
+    {
+        value = default;
+        return _body.ValueKind == JsonValueKind.Object && _body.TryGetProperty(name, out value);
+    }
+
+    // Si el cuerpo entero no es un objeto, ya hay un error: no se repite uno por campo
+    private void FailField(string name, string message)
+    {
+        if (_body.ValueKind == JsonValueKind.Object)
+        {
+            Fail(name, message);
+        }
+    }
+}
