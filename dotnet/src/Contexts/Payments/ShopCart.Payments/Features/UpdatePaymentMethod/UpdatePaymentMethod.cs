@@ -86,7 +86,7 @@ internal static class UpdatePaymentMethodEndpoint
                     return ApiResults.ValidationFailed(context, body.Issues);
                 }
 
-                var result = await handler.HandleAsync(new UpdatePaymentMethodCommand(PaymentMethodHttp.Actor(context), method, details, isActive), cancellationToken);
+                var result = await handler.HandleAsync(new UpdatePaymentMethodCommand(context.ActorId(), method, details, isActive), cancellationToken);
                 return result.IsSuccess ? Results.Ok(result.Value) : PaymentMethodHttp.Failed(context, result.Error);
             })
             .RequireRoles(AccessRoles.Administrator)

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ShopCart.PersistenceKernel;
 
 namespace ShopCart.Payments.Infrastructure;
 
@@ -26,36 +27,6 @@ internal sealed class PaymentMethodRow
     public DateTime? UpdatedAt { get; set; }
 }
 
-/// <summary>Una entrada de la bitácora. Solo se inserta: la cuenta de la aplicación no puede cambiarlas ni borrarlas.</summary>
-internal sealed class AuditRow
-{
-    public long Id { get; set; }
-
-    public string Module { get; set; } = string.Empty;
-
-    public string EntityName { get; set; } = string.Empty;
-
-    public string EntityKey { get; set; } = string.Empty;
-
-    public string Action { get; set; } = string.Empty;
-
-    public string? PreviousValue { get; set; }
-
-    public string? NewValue { get; set; }
-
-    public int? UserId { get; set; }
-}
-
-/// <summary>Las columnas de una cuenta que dicen si puede administrar; aquí no se lee nada más de ella.</summary>
-internal sealed class ActorRow
-{
-    public int Id { get; set; }
-
-    public byte RoleId { get; set; }
-
-    public bool IsActive { get; set; }
-}
-
 /// <summary>
 /// Las tablas del contexto. El esquema lo crean los scripts V* (no hay migraciones de EF, ADR-0032) y la cuenta de la aplicación solo
 /// puede escribir lo que V0025 le concede: métodos de pago y entradas nuevas de la bitácora.
@@ -63,10 +34,6 @@ internal sealed class ActorRow
 internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : DbContext(options)
 {
     public DbSet<PaymentMethodRow> PaymentMethods => Set<PaymentMethodRow>();
-
-    public DbSet<AuditRow> Audit => Set<AuditRow>();
-
-    public DbSet<ActorRow> Actors => Set<ActorRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -82,19 +49,6 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             method.Property(row => row.Description).HasMaxLength(300);
             method.Property(row => row.UpdatedAt).HasPrecision(3);
         });
-        modelBuilder.Entity<AuditRow>(entry =>
-        {
-            entry.ToTable("AuditLog", "dbo");
-            entry.HasKey(row => row.Id);
-            entry.Property(row => row.Id).HasColumnName("IDAuditLog").ValueGeneratedOnAdd();
-            entry.Property(row => row.UserId).HasColumnName("IDUser");
-        });
-        modelBuilder.Entity<ActorRow>(actor =>
-        {
-            actor.ToTable("Users", "dbo");
-            actor.HasKey(row => row.Id);
-            actor.Property(row => row.Id).HasColumnName("IDUser");
-            actor.Property(row => row.RoleId).HasColumnName("IDRole");
-        });
+        modelBuilder.MapAuditedWrites();
     }
 }

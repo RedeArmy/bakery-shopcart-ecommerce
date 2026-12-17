@@ -11,16 +11,13 @@ using ShopCart.Payments.Features.ListPaymentMethods;
 using ShopCart.Payments.Features.UpdatePaymentMethod;
 using ShopCart.Payments.Infrastructure;
 using ShopCart.SharedKernel;
-using ShopCart.WebKernel.RateLimiting;
+using ShopCart.WebKernel;
 
 namespace ShopCart.Payments;
 
 /// <summary>Punto de entrada público del contexto: el Host solo conoce estos dos métodos.</summary>
 public static class PaymentsModule
 {
-    // La política de escrituras autenticadas de docs/api/conventions.md
-    private static readonly RateLimitPolicy WritePolicy = new("write", 60, TimeSpan.FromMinutes(1), PerAccount: true);
-
     /// <param name="connectionString">Cadena de la base de ShopCart, resuelta al primer uso.</param>
     public static IServiceCollection AddPayments(this IServiceCollection services, Func<IServiceProvider, string> connectionString)
     {
@@ -43,9 +40,9 @@ public static class PaymentsModule
             .HasApiVersion(new ApiVersion(1, 0));
 
         ListPaymentMethodsEndpoint.Map(administration);
-        CreatePaymentMethodEndpoint.Map(administration, WritePolicy);
-        UpdatePaymentMethodEndpoint.Map(administration, WritePolicy);
-        DeactivatePaymentMethodEndpoint.Map(administration, WritePolicy);
+        CreatePaymentMethodEndpoint.Map(administration, WriteRequests.Policy);
+        UpdatePaymentMethodEndpoint.Map(administration, WriteRequests.Policy);
+        DeactivatePaymentMethodEndpoint.Map(administration, WriteRequests.Policy);
         return routes;
     }
 }

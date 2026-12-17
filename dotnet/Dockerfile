@@ -8,6 +8,7 @@ WORKDIR /src
 # Primero solo lo necesario para restaurar: mientras no cambien los proyectos ni las versiones, la capa se reutiliza.
 # --locked-mode: los packages.lock.json fijan cada dependencia y un cambio sin actualizarlos hace fallar la construcción.
 COPY dotnet/global.json dotnet/Directory.Build.props dotnet/Directory.Packages.props dotnet/.editorconfig ./
+COPY dotnet/src/ShopCart.PersistenceKernel/ShopCart.PersistenceKernel.csproj dotnet/src/ShopCart.PersistenceKernel/packages.lock.json src/ShopCart.PersistenceKernel/
 COPY dotnet/src/ShopCart.SharedKernel/ShopCart.SharedKernel.csproj dotnet/src/ShopCart.SharedKernel/packages.lock.json src/ShopCart.SharedKernel/
 COPY dotnet/src/ShopCart.WebKernel/ShopCart.WebKernel.csproj dotnet/src/ShopCart.WebKernel/packages.lock.json src/ShopCart.WebKernel/
 COPY dotnet/src/Contexts/Catalogue/ShopCart.Catalogue/ShopCart.Catalogue.csproj dotnet/src/Contexts/Catalogue/ShopCart.Catalogue/packages.lock.json src/Contexts/Catalogue/ShopCart.Catalogue/

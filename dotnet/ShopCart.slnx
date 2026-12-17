@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/ShopCart.Host/ShopCart.Host.csproj" />
     <Project Path="src/ShopCart.SharedKernel/ShopCart.SharedKernel.csproj" />
+    <Project Path="src/ShopCart.PersistenceKernel/ShopCart.PersistenceKernel.csproj" />
     <Project Path="src/ShopCart.WebKernel/ShopCart.WebKernel.csproj" />
   </Folder>
   <Folder Name="/src/Contexts/" />

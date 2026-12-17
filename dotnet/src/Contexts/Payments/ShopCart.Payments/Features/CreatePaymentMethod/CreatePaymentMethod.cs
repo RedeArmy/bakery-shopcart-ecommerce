@@ -101,7 +101,7 @@ internal static class CreatePaymentMethodEndpoint
                     return ApiResults.ValidationFailed(context, body.Issues);
                 }
 
-                var result = await handler.HandleAsync(new CreatePaymentMethodCommand(PaymentMethodHttp.Actor(context), kind, details), cancellationToken);
+                var result = await handler.HandleAsync(new CreatePaymentMethodCommand(context.ActorId(), kind, details), cancellationToken);
                 return result.IsSuccess
                     ? Results.Json(result.Value, statusCode: StatusCodes.Status201Created)
                     : PaymentMethodHttp.Failed(context, result.Error);
