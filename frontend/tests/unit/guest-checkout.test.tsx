@@ -50,6 +50,44 @@ describe('a visitor becomes a guest only when it chooses to', () => {
     expect(callsTo(calls, 'POST', '/api/v1/auth/guest')).toHaveLength(1);
   });
 
+  it('does not read the cart of the guest until the visitor cart has been handed over', async () => {
+    getGuestToken();
+    const user = userEvent.setup();
+    let merged = false;
+    let finishMerge = (): void => undefined;
+    const { calls } = installFakeApi({
+      // Hasta la fusión, el carrito de la cuenta recién creada está vacío
+      'GET /api/v1/cart': (call) =>
+        json(call.headers.has('Authorization') && !merged ? emptyCart : oneLine),
+      'POST /api/v1/auth/guest': json(guestSession()),
+      'POST /api/v1/cart/merge': () =>
+        new Promise<Response>((resolve) => {
+          finishMerge = () => {
+            merged = true;
+            resolve(json(oneLine));
+          };
+        }),
+    });
+    const userReads = () =>
+      callsTo(calls, 'GET', '/api/v1/cart').filter((call) => call.headers.has('Authorization'));
+    renderApp('/checkout');
+    await user.click(await screen.findByRole('button', { name: 'Continuar como invitado' }));
+
+    // Lo que se escribe mientras la fusión sigue en camino no se puede perder
+    const name = await screen.findByLabelText('Nombre completo');
+    await user.type(name, 'María López');
+    expect(userReads()).toHaveLength(0);
+
+    act(() => {
+      finishMerge();
+    });
+    await waitFor(() => {
+      expect(userReads()).not.toHaveLength(0);
+    });
+    expect(screen.getByLabelText('Nombre completo')).toBe(name);
+    expect((name as HTMLInputElement).value).toBe('María López');
+  });
+
   it('does not open a guest session for a coupon: it tells the visitor that coupons need an account', async () => {
     getGuestToken();
     const { calls } = installFakeApi({ 'GET /api/v1/cart': json(oneLine) });

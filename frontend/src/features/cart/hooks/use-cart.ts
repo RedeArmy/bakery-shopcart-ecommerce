@@ -5,6 +5,7 @@ import type { SessionState } from '../../../shared/auth';
 import { EMPTY_CART } from '../model/cart-model';
 import type { Cart } from '../model/cart-model';
 import { getGuestToken, peekGuestToken } from '../model/guest-token';
+import { sendVisitorCart } from './cart-merge';
 
 export type CartMode = 'user' | 'guest';
 
@@ -48,6 +49,9 @@ export function useCart() {
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === 'guest' ? previous : undefined,
     queryFn: async ({ signal }) => {
+      // El carrito de la cuenta no se lee mientras el del visitante no se le haya entregado: llegaría vacío, y la pantalla
+      // se desmontaría con lo que el cliente ya escribió
+      if (owner.mode === 'user') await sendVisitorCart();
       const token = peekGuestToken();
       if (owner.mode === 'guest' && token === null) return EMPTY_CART;
       return unwrap(
