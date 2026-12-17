@@ -59,7 +59,7 @@ internal static class DeactivateCategoryEndpoint
                 }
 
                 var result = await handler.HandleAsync(new DeactivateCategoryCommand(context.ActorId(), category), cancellationToken);
-                return result.IsSuccess ? Results.Ok(result.Value) : CategoryHttp.Failed(context, result.Error);
+                return result.IsSuccess ? Results.Ok(result.Value) : CatalogueHttp.Failed(context, result.Error);
             })
             .RequireRoles(AccessRoles.Administrator)
             .RequireRateLimit(write)

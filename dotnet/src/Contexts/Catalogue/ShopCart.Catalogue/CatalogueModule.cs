@@ -7,11 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Catalogue.Features;
 using ShopCart.Catalogue.Features.AdminListCategories;
 using ShopCart.Catalogue.Features.CreateCategory;
+using ShopCart.Catalogue.Features.CreateProduct;
 using ShopCart.Catalogue.Features.DeactivateCategory;
+using ShopCart.Catalogue.Features.DeactivateProduct;
 using ShopCart.Catalogue.Features.GetProduct;
 using ShopCart.Catalogue.Features.ListCategories;
 using ShopCart.Catalogue.Features.SearchProducts;
 using ShopCart.Catalogue.Features.UpdateCategory;
+using ShopCart.Catalogue.Features.UpdateProduct;
 using ShopCart.Catalogue.Infrastructure;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
@@ -25,7 +28,7 @@ public static class CatalogueModule
     /// <summary>Lecturas públicas del catálogo: 120 por minuto por IP, la política que antes aplicaba Express.</summary>
     internal static readonly RateLimitPolicy ReadPolicy = new("catalogue", 120, TimeSpan.FromMinutes(1));
 
-    /// <param name="connectionString">Cadena de la base de ShopCart, resuelta al primer uso; la cuenta de la aplicación lee el catálogo y escribe las categorías.</param>
+    /// <param name="connectionString">Cadena de la base de ShopCart, resuelta al primer uso; la cuenta de la aplicación lee el catálogo y escribe categorías y productos.</param>
     public static IServiceCollection AddCatalogue(this IServiceCollection services, Func<IServiceProvider, string> connectionString)
     {
         services.AddDbContext<CatalogueDbContext>((provider, options) => options
@@ -36,6 +39,11 @@ public static class CatalogueModule
             .AddScoped<ICommandHandler<CreateCategoryCommand, CategoryIdResponse>, CreateCategoryHandler>()
             .AddScoped<ICommandHandler<UpdateCategoryCommand, CategoryIdResponse>, UpdateCategoryHandler>()
             .AddScoped<ICommandHandler<DeactivateCategoryCommand, CategoryStateResponse>, DeactivateCategoryHandler>();
+        services
+            .AddScoped<ProductWriter>()
+            .AddScoped<ICommandHandler<CreateProductCommand, ProductIdResponse>, CreateProductHandler>()
+            .AddScoped<ICommandHandler<UpdateProductCommand, ProductIdResponse>, UpdateProductHandler>()
+            .AddScoped<ICommandHandler<DeactivateProductCommand, ProductStateResponse>, DeactivateProductHandler>();
         return services
             .AddScoped<IQueryHandler<ListCategoriesQuery, IReadOnlyList<CategoryNodeResponse>>, ListCategoriesHandler>()
             .AddScoped<IQueryHandler<AdminListCategoriesQuery, IReadOnlyList<CategoryResponse>>, AdminListCategoriesHandler>()
@@ -66,6 +74,9 @@ public static class CatalogueModule
         CreateCategoryEndpoint.Map(administration, WriteRequests.Policy);
         UpdateCategoryEndpoint.Map(administration, WriteRequests.Policy);
         DeactivateCategoryEndpoint.Map(administration, WriteRequests.Policy);
+        CreateProductEndpoint.Map(administration, WriteRequests.Policy);
+        UpdateProductEndpoint.Map(administration, WriteRequests.Policy);
+        DeactivateProductEndpoint.Map(administration, WriteRequests.Policy);
         return routes;
     }
 }

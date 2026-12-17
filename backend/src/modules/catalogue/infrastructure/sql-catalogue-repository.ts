@@ -1,56 +1,13 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import type {
-  CatalogueRepository,
-  ProductInput,
-  VariantInput,
-} from '../application/catalogue-repository.js';
+import type { CatalogueRepository, VariantInput } from '../application/catalogue-repository.js';
 
-/** Adaptador SQL del catálogo: solo llama a SP_Products_* y SP_Variants_*, con parámetros tipados. */
+/** Adaptador SQL del catálogo: solo llama a SP_Variants_*, con parámetros tipados. */
 const attributesJson = (attributes: VariantInput['attributes']): string | null =>
   attributes === null ? null : JSON.stringify(attributes);
 
 export function createSqlCatalogueRepository(execute: ProcedureExecutor): CatalogueRepository {
   return {
-    async createProduct(actor: number, input: ProductInput): Promise<number> {
-      const result = await execute(
-        'dbo.SP_Products_Create',
-        [
-          { name: 'IDActor', type: sql.Int, value: actor },
-          { name: 'IDCategory', type: sql.Int, value: input.categoryId },
-          { name: 'Name', type: sql.NVarChar(150), value: input.name },
-          { name: 'Description', type: sql.NVarChar(1000), value: input.description },
-          { name: 'LeadTimeDays', type: sql.TinyInt, value: input.leadTimeDays },
-        ],
-        [{ name: 'IDProduct', type: sql.Int }],
-      );
-      return result.output['IDProduct'] as number;
-    },
-
-    async updateProduct(
-      actor: number,
-      id: number,
-      input: ProductInput,
-      rowVersion: Buffer | null,
-    ): Promise<void> {
-      await execute('dbo.SP_Products_Update', [
-        { name: 'IDActor', type: sql.Int, value: actor },
-        { name: 'IDProduct', type: sql.Int, value: id },
-        { name: 'IDCategory', type: sql.Int, value: input.categoryId },
-        { name: 'Name', type: sql.NVarChar(150), value: input.name },
-        { name: 'Description', type: sql.NVarChar(1000), value: input.description },
-        { name: 'LeadTimeDays', type: sql.TinyInt, value: input.leadTimeDays },
-        { name: 'RowVer', type: sql.VarBinary(8), value: rowVersion },
-      ]);
-    },
-
-    async deactivateProduct(actor: number, id: number): Promise<void> {
-      await execute('dbo.SP_Products_Deactivate', [
-        { name: 'IDActor', type: sql.Int, value: actor },
-        { name: 'IDProduct', type: sql.Int, value: id },
-      ]);
-    },
-
     async createVariant(
       actor: number,
       productId: number,

@@ -70,6 +70,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0024 | `V0024__retire_the_read_procedures_served_by_dotnet.sql` | Retire the read procedures served by .NET | Procedures | Medium | Draft |
 | V0025 | `V0025__add_write_role_for_the_dotnet_backend.sql` | Write role for the .NET backend | Permissions | High | Draft |
 | V0026 | `V0026__grant_category_writes_to_the_dotnet_role.sql` | Category writes for the .NET role | Permissions | Medium | Draft |
+| V0027 | `V0027__grant_product_writes_to_the_dotnet_role.sql` | Product writes for the .NET role | Permissions | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -548,6 +549,22 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Compatibility | The dashboard cache still notices a renamed category, because its version mark is computed from the data. The three `SP_Categories_*` write procedures stay as the reference of the .NET parity tests until a later change |
 | Rollback | `REVOKE INSERT, UPDATE` from the role; not scripted, because it would break the routes already served by .NET |
 | Tests | `CategoryAdministrationTests` in `dotnet/tests/ShopCart.Host.Tests` run, as the application account, what is allowed and what is not |
+
+### V0027: Product writes for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0027__grant_product_writes_to_the_dotnet_role.sql` |
+| SHA-256 | `71ab8fd32dde142200bf4f3f21d061b23ad08bce33a58cd5e2ed924616f5fb5b` |
+| Description | Creating, editing and deactivating a product move to the .NET backend. The role `shopcart_writer` may now insert and update `Products`, and update only `IsActive` of `Variants`, because retiring a product retires its variants |
+| Objects created, altered or dropped | Three permissions for `shopcart_writer`. No table or data is touched |
+| Key rules | No delete: a product is retired. The price and the stock of a variant stay out of reach |
+| Depends on | V0021, V0025 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The variant writes stay in Express. The three `SP_Products_*` write procedures stay as the reference of the .NET parity tests; the demo catalogue of the runner still creates its products with `SP_Products_Create` |
+| Rollback | `REVOKE` the three permissions from the role; not scripted, because it would break the routes already served by .NET |
+| Tests | `ProductAdministrationTests` in `dotnet/tests/ShopCart.Host.Tests` run, as the application account, what is allowed and what is not |
 | Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
@@ -643,3 +660,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 16 December 2026 | V0024 added: the read procedures served by .NET are retired | Eder Yafeth Garcia Quiroa |
 | 16 December 2026 | V0025 added: write role for the .NET backend | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0026 added: category writes for the .NET role | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0027 added: product writes for the .NET role | Eder Yafeth Garcia Quiroa |

@@ -17,15 +17,15 @@ internal sealed class ProductRow
 {
     public int Id { get; init; }
 
-    public int CategoryId { get; init; }
+    public int CategoryId { get; set; }
 
-    public string Name { get; init; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
 
-    public string? Description { get; init; }
+    public string? Description { get; set; }
 
-    public byte LeadTimeDays { get; init; }
+    public byte LeadTimeDays { get; set; }
 
-    public bool IsActive { get; init; }
+    public bool IsActive { get; set; }
 
     /// <summary>Versión de la fila (ROWVERSION): el panel la devuelve al editar para detectar cambios concurrentes.</summary>
     public byte[] RowVersion { get; init; } = [];
