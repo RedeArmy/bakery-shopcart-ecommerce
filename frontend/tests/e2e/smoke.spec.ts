@@ -43,13 +43,6 @@ test('the public branch list is served by the .NET backend through the edge', as
   expect(Array.isArray(await response.json())).toBe(true);
 });
 
-test('the branch administration is still served by Express', async ({ request }) => {
-  const response = await request.get('/api/v1/admin/branches');
-  // Sin sesión el panel responde 401 desde Express; si el borde lo enviara al .NET respondería 404
-  expect(response.status()).toBe(401);
-  expect(response.headers()['api-supported-versions']).toBeUndefined();
-});
-
 test('the public catalogue is served by the .NET backend through the edge', async ({ request }) => {
   const categories = await request.get('/api/v1/categories');
   expect(categories.status()).toBe(200);
@@ -99,12 +92,20 @@ test('the branch list of the administrator asks for a token and answers the erro
   expect(((await invalid.json()) as { error: { code: string } }).error.code).toBe('TOKEN_INVALID');
 });
 
-test('the writes on the branches of the administrator are still served by Express', async ({
+// Express ya no tiene estas rutas: un 401 en lugar de un 404 demuestra que el borde las envía al .NET
+test('the writes on the branches, the bank accounts and the addresses ask for a token', async ({
   request,
 }) => {
-  const response = await request.post('/api/v1/admin/branches', { data: {} });
-  expect(response.status()).toBe(401);
-  expect(response.headers()['api-supported-versions']).toBeUndefined();
+  for (const path of [
+    '/api/v1/admin/branches',
+    '/api/v1/admin/bank-accounts',
+    '/api/v1/addresses',
+  ]) {
+    const response = await request.post(path, { data: {} });
+    expect(response.status(), path).toBe(401);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code, path).toBe('UNAUTHENTICATED');
+  }
 });
 
 test('the catalogue of the administrator asks for a token', async ({ request }) => {

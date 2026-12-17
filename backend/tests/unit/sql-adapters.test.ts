@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createSqlAuthRepository } from '../../src/modules/auth/infrastructure/sql-auth-repository.js';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
 import { createSqlCartRepository } from '../../src/modules/cart/infrastructure/sql-cart-repository.js';
-import { createSqlBranchesRepository } from '../../src/modules/branches/infrastructure/sql-branches-repository.js';
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
 import { createSqlCouponsRepository } from '../../src/modules/coupons/infrastructure/sql-coupons-repository.js';
@@ -71,17 +70,6 @@ const coupon = {
   perCustomerUsageLimit: null,
   categoryId: null,
 };
-const address = {
-  label: 'a',
-  recipient: 'a',
-  phone: '1',
-  line1: 'a',
-  line2: null,
-  municipality: 'a',
-  department: 'a',
-  reference: null,
-  isActive: true,
-};
 const guest = { guestToken: 'x' };
 
 const cases: Case[] = [
@@ -123,32 +111,6 @@ const cases: Case[] = [
     'dbo.SP_Cart_MergeGuest',
     ['IDUser', 'GuestToken'],
     ['IDCart'],
-  ],
-  // Direcciones y cuentas
-  [
-    'listAddresses',
-    (e) => createSqlUsersRepository(e).listAddresses(1, false),
-    'dbo.SP_Addresses_List',
-    ['IDUser', 'IncludeInactive'],
-  ],
-  [
-    'saveAddress',
-    (e) => createSqlUsersRepository(e).saveAddress(1, null, address),
-    'dbo.SP_Addresses_Save',
-    [
-      'IDUser',
-      'IDAddress',
-      'Label',
-      'Recipient',
-      'Phone',
-      'Line1',
-      'Line2',
-      'Municipality',
-      'Department',
-      'Reference',
-      'IsActive',
-    ],
-    ['IDSavedAddress'],
   ],
   [
     'setUserStatus',
@@ -437,33 +399,9 @@ const cases: Case[] = [
   ],
   [
     'listBankAccounts',
-    (e) => createSqlPaymentsRepository(e).listBankAccounts(true),
+    (e) => createSqlPaymentsRepository(e).listBankAccounts(),
     'dbo.SP_BankAccounts_List',
-    ['IncludeInactive'],
-  ],
-  [
-    'saveBankAccount',
-    (e) =>
-      createSqlPaymentsRepository(e).saveBankAccount(1, null, {
-        bankName: 'b',
-        accountType: 'Savings',
-        accountNumber: '1',
-        holderName: 'h',
-        instructions: null,
-        isActive: true,
-      }),
-    'dbo.SP_BankAccounts_Save',
-    [
-      'IDActor',
-      'IDBankAccount',
-      'BankName',
-      'AccountType',
-      'AccountNumber',
-      'HolderName',
-      'Instructions',
-      'IsActive',
-    ],
-    ['IDSaved'],
+    [],
   ],
   [
     'listRefunds',
@@ -502,41 +440,6 @@ const cases: Case[] = [
     (e) => createSqlCheckoutRepository(e).depositWindow(1, null),
     'dbo.SP_Payments_GetMethodsAndWindow',
     ['IDUser', 'DeliveryDate'],
-  ],
-  [
-    'branches create',
-    (e) =>
-      createSqlBranchesRepository(e).create(1, {
-        name: 'Centro',
-        line1: 'Street 1',
-        municipality: 'Guatemala',
-        department: 'Guatemala',
-        phone: null,
-        openingHours: null,
-      }),
-    'dbo.SP_Branches_Create',
-    ['IDActor', 'Name', 'Line1', 'Municipality', 'Department', 'Phone', 'OpeningHours'],
-    ['IDBranch'],
-  ],
-  [
-    'branches update',
-    (e) =>
-      createSqlBranchesRepository(e).update(1, 2, {
-        name: 'Centro',
-        line1: 'Street 1',
-        municipality: 'Guatemala',
-        department: 'Guatemala',
-        phone: '2222',
-        openingHours: 'L-V',
-      }),
-    'dbo.SP_Branches_Update',
-    ['IDActor', 'IDBranch', 'Name', 'Line1', 'Municipality', 'Department', 'Phone', 'OpeningHours'],
-  ],
-  [
-    'branches deactivate',
-    (e) => createSqlBranchesRepository(e).deactivate(1, 2),
-    'dbo.SP_Branches_Deactivate',
-    ['IDActor', 'IDBranch'],
   ],
   [
     'checkout payment methods',

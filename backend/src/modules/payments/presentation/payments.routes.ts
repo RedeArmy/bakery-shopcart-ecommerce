@@ -39,15 +39,6 @@ const cashQuery = pageQuery.extend({
   search: z.string().trim().max(100).optional(),
 });
 
-const bankAccountBody = z.object({
-  bankName: z.string().trim().min(1).max(80),
-  accountType: z.enum(['Checking', 'Savings']),
-  accountNumber: z.string().trim().min(1).max(30),
-  holderName: z.string().trim().min(1).max(120),
-  instructions: z.string().trim().max(300).nullish(),
-  isActive: z.boolean().default(true),
-});
-
 const refundsQuery = z.object({
   status: z.enum(['Pending', 'Processed', 'Failed']).optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
@@ -92,7 +83,7 @@ export function createPaymentsRouter(
 
   // Las cuentas donde depositar son información para quien paga: se ven en la pantalla de pago, sin elegir ninguna
   router.get('/bank-accounts', ...customer, async (_req, res) => {
-    res.json(await repository.listBankAccounts(false));
+    res.json(await repository.listBankAccounts());
   });
 
   // Después de un rechazo el depósito es terminal: el cliente abre otro intento para el mismo pedido
@@ -236,35 +227,6 @@ export function createPaymentsRouter(
   );
 
   // Cuentas bancarias: ver es del administrador porque aquí aparecen también las desactivadas
-  router.get('/admin/bank-accounts', ...administrator, async (_req, res) => {
-    res.json(await repository.listBankAccounts(true));
-  });
-
-  router.post('/admin/bank-accounts', ...administrator, write, required, async (req, res) => {
-    const body = bankAccountBody.parse(req.body);
-    const id = await repository.saveBankAccount(requireUser(req).idUser, null, {
-      ...body,
-      instructions: body.instructions ?? null,
-    });
-    res.status(201).json({ idBankAccount: id });
-  });
-
-  router.put(
-    '/admin/bank-accounts/:id',
-    ...administrator,
-    write,
-    kit.idempotent({ required: false }),
-    async (req, res) => {
-      const { id } = idParam.parse(req.params);
-      const body = bankAccountBody.parse(req.body);
-      await repository.saveBankAccount(requireUser(req).idUser, id, {
-        ...body,
-        instructions: body.instructions ?? null,
-      });
-      res.json({ idBankAccount: id });
-    },
-  );
-
   // Reembolsos: los abre una cancelación, una devolución o un pago tardío; solo el administrador los cierra
   router.get('/admin/refunds', ...administrator, async (req, res) => {
     const query = refundsQuery.parse(req.query);

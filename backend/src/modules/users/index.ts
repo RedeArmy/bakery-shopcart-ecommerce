@@ -7,7 +7,7 @@ import { createUsersRouter } from './presentation/users.routes.js';
 export { createUsersRouter } from './presentation/users.routes.js';
 export type { UsersRepository } from './application/users-repository.js';
 
-/** Direcciones del cliente y administración de cuentas (tratamiento ligero). */
+/** Cambio de estado de las cuentas (tratamiento ligero); las direcciones ya son del backend .NET. */
 export function createUsersModule(kit: RouteKit): { router: Router } {
   return { router: createUsersRouter(kit, createSqlUsersRepository(kit.execute)) };
 }
