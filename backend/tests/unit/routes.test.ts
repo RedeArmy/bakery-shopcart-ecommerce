@@ -210,33 +210,22 @@ describe('catalogue routes', () => {
   });
 
   it('lets only an administrator write, with the actor taken from the token', async () => {
-    const { repository, calls } = fake({
-      createProduct: 9,
-      updateProduct: undefined,
-      changePrice: undefined,
-    });
+    const { repository, calls } = fake({ createVariant: 9, changePrice: undefined });
     const app = appWith(createCatalogueRouter(kit, repository));
-    const product = { categoryId: 1, name: 'Cakes' };
+    const variant = { productId: 1, sku: 'CAKE', price: '10.00' };
     expect(
-      (await request(app).post('/admin/products').set(as('2:Operator')).send(product)).status,
+      (await request(app).post('/admin/variants').set(as('2:Operator')).send(variant)).status,
     ).toBe(403);
-    expect((await request(app).post('/admin/products').send(product)).status).toBe(401);
+    expect((await request(app).post('/admin/variants').send(variant)).status).toBe(401);
     const created = await request(app)
-      .post('/admin/products')
+      .post('/admin/variants')
       .set(as('1:Administrator'))
       .set('Idempotency-Key', 'key-0001-abcd')
-      .send(product);
+      .send(variant);
     expect(created.status).toBe(201);
-    expect(created.body).toEqual({ idProduct: 9 });
+    expect(created.body).toEqual({ idVariant: 9 });
     expect(calls.at(-1)?.args[0]).toBe(1);
 
-    await request(app)
-      .put('/admin/products/5')
-      .set(as('1:Administrator'))
-      .send({ categoryId: 1, name: 'P', rowVersion: 'AAAAAAAAB9E=' });
-    const update = calls.at(-1);
-    expect(update?.method).toBe('updateProduct');
-    expect(Buffer.isBuffer(update?.args[3])).toBe(true);
     await request(app)
       .patch('/admin/variants/4/price')
       .set(as('1:Administrator'))

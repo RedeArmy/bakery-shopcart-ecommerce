@@ -145,6 +145,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       )[0],
       'IDCategory',
     );
+  const seedProduct = async (idCategory: number, name: string, leadTimeDays = 0): Promise<number> =>
+    num(
+      (
+        await rowsOf(
+          `INSERT INTO dbo.Products (IDCategory, Name, LeadTimeDays) VALUES (${idCategory}, N'${name}', ${leadTimeDays}); SELECT CAST(SCOPE_IDENTITY() AS INT) AS IDProduct;`,
+        )
+      )[0],
+      'IDProduct',
+    );
   let idVariant: number;
   let idProduct: number;
   let idBankAccount: number;
@@ -220,15 +229,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     administrator = (await createStaff(3, 'admin')).token;
     operator = (await createStaff(2, 'operator')).token;
 
-    // Catálogo mínimo: la categoría en la base y lo demás por la API de administración
+    // Catálogo mínimo: la categoría y el producto en la base, lo demás por la API de administración
     const idCategory = await seedCategory(`IT Cakes ${runId}`);
-    const product = await post(administrator, '/admin/products', {
-      categoryId: idCategory,
-      name: `IT Milk cake ${runId}`,
-      description: 'Integration product',
-      leadTimeDays: 0,
-    });
-    idProduct = num(product.body, 'idProduct');
+    idProduct = await seedProduct(idCategory, `IT Milk cake ${runId}`);
     const variant = await post(administrator, '/admin/variants', {
       productId: idProduct,
       sku: `IT${runId}`.toUpperCase(),
@@ -364,12 +367,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   it('sells a product in packs that share one stock: 54 units are 9 bags of 6 and 4 dozens, and 50 are 8 bags', async () => {
     const idPackCategory = await seedCategory(`IT Packs ${runId}`);
-    const created = await post(administrator, '/admin/products', {
-      categoryId: idPackCategory,
-      name: `IT Champurradas ${runId}`,
-      leadTimeDays: 0,
-    });
-    const idPackProduct = num(created.body, 'idProduct');
+    const idPackProduct = await seedProduct(idPackCategory, `IT Champurradas ${runId}`);
     const sku = (suffix: string): string => `ITP${runId}${suffix}`.toUpperCase();
     const unit = await post(administrator, '/admin/variants', {
       productId: idPackProduct,
@@ -1019,14 +1017,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   it('lets a guest check out with a deposit and recover the order, while coupons, made-to-order products and personalisation need an account', async () => {
     // Un producto por encargo (pide dos días) y uno del mismo día (el de los demás flujos)
     const idCustomCategory = await seedCategory(`IT Custom ${runId}`);
-    const madeToOrder = await post(administrator, '/admin/products', {
-      categoryId: idCustomCategory,
-      name: `IT Custom cake ${runId}`,
-      description: 'Made to order',
-      leadTimeDays: 2,
-    });
+    const idCustomProduct = await seedProduct(idCustomCategory, `IT Custom cake ${runId}`, 2);
     const customVariant = await post(administrator, '/admin/variants', {
-      productId: num(madeToOrder.body, 'idProduct'),
+      productId: idCustomProduct,
       sku: `ITC${runId}`.toUpperCase(),
       price: '300.00',
       attributes: [{ name: 'Size', value: 'L' }],

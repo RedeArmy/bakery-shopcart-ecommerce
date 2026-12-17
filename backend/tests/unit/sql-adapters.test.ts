@@ -83,30 +83,10 @@ const address = {
   reference: null,
   isActive: true,
 };
-const product = { categoryId: 1, name: 'a', description: null, leadTimeDays: 0 };
 const guest = { guestToken: 'x' };
 
 const cases: Case[] = [
   // Catálogo
-  [
-    'createProduct',
-    (e) => createSqlCatalogueRepository(e).createProduct(1, product),
-    'dbo.SP_Products_Create',
-    ['IDActor', 'IDCategory', 'Name', 'Description', 'LeadTimeDays'],
-    ['IDProduct'],
-  ],
-  [
-    'updateProduct',
-    (e) => createSqlCatalogueRepository(e).updateProduct(1, 2, product, null),
-    'dbo.SP_Products_Update',
-    ['IDActor', 'IDProduct', 'IDCategory', 'Name', 'Description', 'LeadTimeDays', 'RowVer'],
-  ],
-  [
-    'deactivateProduct',
-    (e) => createSqlCatalogueRepository(e).deactivateProduct(1, 2),
-    'dbo.SP_Products_Deactivate',
-    ['IDActor', 'IDProduct'],
-  ],
   [
     'createVariant',
     (e) =>

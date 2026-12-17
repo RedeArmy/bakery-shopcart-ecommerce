@@ -63,11 +63,9 @@ describe('docker/nginx/nginx.conf', () => {
   // El método decide el backend: si una de estas rutas fuera de .NET para todos los métodos, sus altas, ediciones y bajas dejarían de funcionar
   it.each([
     '= /api/v1/admin/branches',
-    '= /api/v1/admin/products',
     '= /api/v1/admin/users',
     '= /api/v1/admin/audit-log',
     '~ ^/api/v1/admin/dashboard/(?:summary|sales|sales-by-category|top-products|abandoned-carts)$',
-    '~ ^/api/v1/admin/products/[^/]+$',
   ])('sends only the reads of %s to .NET and keeps the writes in Express', (selector) => {
     const location = locations.find((candidate) => candidate.selector === selector);
     expect(location?.body).toMatch(/proxy_pass http:\/\/\$admin_reads_upstream;/);
@@ -81,6 +79,8 @@ describe('docker/nginx/nginx.conf', () => {
   it.each([
     '= /api/v1/admin/categories',
     '~ ^/api/v1/admin/categories/[^/]+$',
+    '= /api/v1/admin/products',
+    '~ ^/api/v1/admin/products/[^/]+$',
     '= /api/v1/admin/payment-methods',
     '~ ^/api/v1/admin/payment-methods/[^/]+$',
   ])('sends every method of %s to .NET', (selector) => {

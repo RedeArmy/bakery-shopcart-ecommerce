@@ -1,25 +1,10 @@
-export interface ProductInput {
-  categoryId: number;
-  name: string;
-  description: string | null;
-  leadTimeDays: number;
-}
-
 export interface VariantInput {
   sku: string;
   attributes: { name: string; value: string }[] | null;
 }
 
-/** Puerto de datos del catálogo; el adaptador SQL llama a las escrituras de SP_Products_* y SP_Variants_*; las lecturas son del backend .NET. */
+/** Puerto de datos del catálogo; el adaptador SQL llama a SP_Variants_*; el resto del catálogo es del backend .NET. */
 export interface CatalogueRepository {
-  createProduct(actor: number, input: ProductInput): Promise<number>;
-  updateProduct(
-    actor: number,
-    id: number,
-    input: ProductInput,
-    rowVersion: Buffer | null,
-  ): Promise<void>;
-  deactivateProduct(actor: number, id: number): Promise<void>;
   createVariant(
     actor: number,
     productId: number,

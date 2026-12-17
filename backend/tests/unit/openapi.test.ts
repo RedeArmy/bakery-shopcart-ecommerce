@@ -60,6 +60,7 @@ const env = loadEnv({
 const servedByDotnet = [
   'DELETE /api/v1/admin/categories/:id',
   'DELETE /api/v1/admin/payment-methods/:id',
+  'DELETE /api/v1/admin/products/:id',
   'GET /api/v1/admin/audit-log',
   'GET /api/v1/admin/branches',
   'GET /api/v1/admin/categories',
@@ -73,8 +74,10 @@ const servedByDotnet = [
   'GET /api/v1/products/:id',
   'POST /api/v1/admin/categories',
   'POST /api/v1/admin/payment-methods',
+  'POST /api/v1/admin/products',
   'PUT /api/v1/admin/categories/:id',
   'PUT /api/v1/admin/payment-methods/:id',
+  'PUT /api/v1/admin/products/:id',
 ];
 
 describe('OpenAPI contract', () => {
