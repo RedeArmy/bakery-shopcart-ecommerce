@@ -72,12 +72,15 @@ const servedByDotnet = [
   'GET /api/v1/categories',
   'GET /api/v1/products',
   'GET /api/v1/products/:id',
+  'PATCH /api/v1/admin/variants/:id/price',
   'POST /api/v1/admin/categories',
   'POST /api/v1/admin/payment-methods',
   'POST /api/v1/admin/products',
+  'POST /api/v1/admin/variants',
   'PUT /api/v1/admin/categories/:id',
   'PUT /api/v1/admin/payment-methods/:id',
   'PUT /api/v1/admin/products/:id',
+  'PUT /api/v1/admin/variants/:id',
 ];
 
 describe('OpenAPI contract', () => {

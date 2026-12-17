@@ -154,6 +154,28 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       )[0],
       'IDProduct',
     );
+  // Las variantes las escribe el backend .NET: aquí se siembran en la base
+  const seedVariant = async (variant: {
+    productId: number;
+    sku: string;
+    price: string;
+    attributes?: { name: string; value: string }[];
+    unitsPerPack?: number;
+    stockVariantId?: number;
+  }): Promise<number> =>
+    num(
+      (
+        await rowsOf(
+          `DECLARE @id INT;
+           INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant)
+           VALUES (${variant.productId}, N'${variant.sku}', ${variant.price}, ${variant.unitsPerPack ?? 1}, ${variant.stockVariantId ?? 'NULL'});
+           SET @id = SCOPE_IDENTITY();
+           EXEC dbo.SP_Variants_SetAttributes @IDVariant = @id, @Attributes = N'${JSON.stringify(variant.attributes ?? [])}';
+           SELECT @id AS IDVariant;`,
+        )
+      )[0],
+      'IDVariant',
+    );
   let idVariant: number;
   let idProduct: number;
   let idBankAccount: number;
@@ -229,17 +251,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     administrator = (await createStaff(3, 'admin')).token;
     operator = (await createStaff(2, 'operator')).token;
 
-    // Catálogo mínimo: la categoría y el producto en la base, lo demás por la API de administración
+    // El catálogo mínimo en la base; las existencias y lo demás, por la API de administración
     const idCategory = await seedCategory(`IT Cakes ${runId}`);
     idProduct = await seedProduct(idCategory, `IT Milk cake ${runId}`);
-    const variant = await post(administrator, '/admin/variants', {
+    idVariant = await seedVariant({
       productId: idProduct,
       sku: `IT${runId}`.toUpperCase(),
       price: '100.00',
       attributes: [{ name: 'Size', value: 'M' }],
     });
-    expect(variant.status).toBe(201);
-    idVariant = num(variant.body, 'idVariant');
     const entry = await post(administrator, '/admin/inventory/entries', {
       idVariant,
       quantity: 20,
@@ -369,13 +389,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const idPackCategory = await seedCategory(`IT Packs ${runId}`);
     const idPackProduct = await seedProduct(idPackCategory, `IT Champurradas ${runId}`);
     const sku = (suffix: string): string => `ITP${runId}${suffix}`.toUpperCase();
-    const unit = await post(administrator, '/admin/variants', {
-      productId: idPackProduct,
-      sku: sku('U'),
-      price: '3.00',
-    });
-    const idUnit = num(unit.body, 'idVariant');
-    const bag = await post(administrator, '/admin/variants', {
+    const idUnit = await seedVariant({ productId: idPackProduct, sku: sku('U'), price: '3.00' });
+    const idBag = await seedVariant({
       productId: idPackProduct,
       sku: sku('B'),
       price: '16.00',
@@ -383,34 +398,13 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       stockVariantId: idUnit,
       attributes: [{ name: 'Packaging', value: 'Bag of 6' }],
     });
-    expect(bag.status).toBe(201);
-    const idBag = num(bag.body, 'idVariant');
-    const dozen = await post(administrator, '/admin/variants', {
+    const idDozen = await seedVariant({
       productId: idPackProduct,
       sku: sku('D'),
       price: '30.00',
       unitsPerPack: 12,
       stockVariantId: idUnit,
     });
-    const idDozen = num(dozen.body, 'idVariant');
-
-    // Un empaque no puede tomar la existencia de otro empaque ni de una variante de otro producto
-    const chained = await post(administrator, '/admin/variants', {
-      productId: idPackProduct,
-      sku: sku('X'),
-      price: '5.00',
-      unitsPerPack: 2,
-      stockVariantId: idBag,
-    });
-    expect(chained.status).toBe(422);
-    const foreign = await post(administrator, '/admin/variants', {
-      productId: idPackProduct,
-      sku: sku('Y'),
-      price: '5.00',
-      unitsPerPack: 2,
-      stockVariantId: idVariant,
-    });
-    expect(foreign.status).toBe(422);
 
     // La entrada es de unidades, se indique el empaque que se indique
     const entry = await post(operator, '/admin/inventory/entries', {
@@ -835,7 +829,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
     expect(num(users[0], 'Total')).toBeGreaterThanOrEqual(4);
     const audit = await rowsOf(
-      `SELECT COUNT(*) AS Total FROM dbo.AuditLog WHERE Module = N'Products'`,
+      `SELECT COUNT(*) AS Total FROM dbo.AuditLog WHERE Module = N'Coupons'`,
     );
     expect(num(audit[0], 'Total')).toBeGreaterThan(0);
     const version = await get(administrator, '/admin/system/version');
@@ -1018,13 +1012,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     // Un producto por encargo (pide dos días) y uno del mismo día (el de los demás flujos)
     const idCustomCategory = await seedCategory(`IT Custom ${runId}`);
     const idCustomProduct = await seedProduct(idCustomCategory, `IT Custom cake ${runId}`, 2);
-    const customVariant = await post(administrator, '/admin/variants', {
+    const idCustomVariant = await seedVariant({
       productId: idCustomProduct,
       sku: `ITC${runId}`.toUpperCase(),
       price: '300.00',
       attributes: [{ name: 'Size', value: 'L' }],
     });
-    const idCustomVariant = num(customVariant.body, 'idVariant');
     await post(administrator, '/admin/inventory/entries', {
       idVariant: idCustomVariant,
       quantity: 5,

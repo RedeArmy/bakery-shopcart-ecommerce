@@ -60,6 +60,7 @@ internal sealed class VariantRowConfiguration : IEntityTypeConfiguration<Variant
         builder.Property(row => row.OnHandStock).HasColumnName("OnHandStock");
         builder.Property(row => row.ReservedStock).HasColumnName("ReservedStock");
         builder.Property(row => row.UnitsPerPack).HasColumnName("UnitsPerPack");
+        builder.Property(row => row.StockVariantId).HasColumnName("IDStockVariant");
         builder.Property(row => row.StockHolderId).HasColumnName("IDStockHolder").ValueGeneratedOnAddOrUpdate();
         builder.Property(row => row.IsActive).HasColumnName("IsActive");
     }

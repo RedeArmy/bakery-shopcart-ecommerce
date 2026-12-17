@@ -81,6 +81,8 @@ describe('docker/nginx/nginx.conf', () => {
     '~ ^/api/v1/admin/categories/[^/]+$',
     '= /api/v1/admin/products',
     '~ ^/api/v1/admin/products/[^/]+$',
+    '= /api/v1/admin/variants',
+    '~ ^/api/v1/admin/variants/[^/]+(?:/price)?$',
     '= /api/v1/admin/payment-methods',
     '~ ^/api/v1/admin/payment-methods/[^/]+$',
   ])('sends every method of %s to .NET', (selector) => {
