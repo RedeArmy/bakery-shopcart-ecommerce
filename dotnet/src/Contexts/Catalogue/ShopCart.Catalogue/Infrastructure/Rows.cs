@@ -50,9 +50,9 @@ internal sealed class VariantRow
 
     public int ProductId { get; init; }
 
-    public string Sku { get; init; } = string.Empty;
+    public string Sku { get; set; } = string.Empty;
 
-    public decimal Price { get; init; }
+    public decimal Price { get; set; }
 
     public int OnHandStock { get; init; }
 
@@ -60,10 +60,13 @@ internal sealed class VariantRow
 
     public int UnitsPerPack { get; init; }
 
+    /// <summary>La variante del mismo producto que guarda la existencia compartida; nulo si esta guarda la suya.</summary>
+    public int? StockVariantId { get; init; }
+
     /// <summary>La variante que guarda la existencia de esta: ella misma si guarda la suya (columna calculada y persistida, ADR-0031).</summary>
     public int StockHolderId { get; init; }
 
-    public bool IsActive { get; init; }
+    public bool IsActive { get; set; }
 }
 
 internal sealed class AttributeRow

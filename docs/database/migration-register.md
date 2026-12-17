@@ -71,6 +71,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0025 | `V0025__add_write_role_for_the_dotnet_backend.sql` | Write role for the .NET backend | Permissions | High | Draft |
 | V0026 | `V0026__grant_category_writes_to_the_dotnet_role.sql` | Category writes for the .NET role | Permissions | Medium | Draft |
 | V0027 | `V0027__grant_product_writes_to_the_dotnet_role.sql` | Product writes for the .NET role | Permissions | Medium | Draft |
+| V0028 | `V0028__grant_variant_writes_to_the_dotnet_role.sql` | Variant writes for the .NET role | Permissions | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -565,6 +566,22 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Compatibility | The variant writes stay in Express. The three `SP_Products_*` write procedures stay as the reference of the .NET parity tests; the demo catalogue of the runner still creates its products with `SP_Products_Create` |
 | Rollback | `REVOKE` the three permissions from the role; not scripted, because it would break the routes already served by .NET |
 | Tests | `ProductAdministrationTests` in `dotnet/tests/ShopCart.Host.Tests` run, as the application account, what is allowed and what is not |
+
+### V0028: Variant writes for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0028__grant_variant_writes_to_the_dotnet_role.sql` |
+| SHA-256 | `123937861c2518a1c9dc6e450c4441a2d089730bdcae1055c4f27b267d7a1812` |
+| Description | Creating a variant, editing it and changing its price move to the .NET backend. The role `shopcart_writer` may now insert `Variants` and update their `SKU` and `Price`, insert `Attributes`, and insert and delete `VariantAttributes`, because an edit replaces the attributes |
+| Objects created, altered or dropped | Permissions for `shopcart_writer`. No table or data is touched |
+| Key rules | The stock cannot be updated: it moves only through the inventory ledger. SQL Server has no column-level insert, so a new row is bound by the check constraints |
+| Depends on | V0021, V0027 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The `SP_Variants_*` procedures stay as the reference of the .NET parity tests; the demo catalogue of the runner still uses `SP_Variants_Create` |
+| Rollback | `REVOKE` the permissions from the role; not scripted, because it would break the routes already served by .NET |
+| Tests | `VariantAdministrationTests` in `dotnet/tests/ShopCart.Host.Tests` run, as the application account, what is allowed and what is not |
 | Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
@@ -661,3 +678,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 16 December 2026 | V0025 added: write role for the .NET backend | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0026 added: category writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0027 added: product writes for the .NET role | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0028 added: variant writes for the .NET role | Eder Yafeth Garcia Quiroa |

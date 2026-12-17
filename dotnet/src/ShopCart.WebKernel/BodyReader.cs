@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 
 namespace ShopCart.WebKernel;
@@ -7,17 +8,31 @@ namespace ShopCart.WebKernel;
 /// Lee el cuerpo JSON de una escritura con las reglas de Zod del backend Express: los campos que sobran se ignoran, cada campo que no
 /// cumple deja su error en la lista y un tipo equivocado nunca se convierte.
 /// </summary>
-public sealed class BodyReader
+public sealed partial class BodyReader
 {
     private readonly JsonElement _body;
-    private readonly List<ValidationIssue> _issues = [];
+    private readonly List<ValidationIssue> _issues;
+    private readonly string _prefix = string.Empty;
 
     private BodyReader(JsonElement body)
     {
         _body = body;
+        _issues = [];
         if (body.ValueKind != JsonValueKind.Object)
         {
             _issues.Add(new ValidationIssue(string.Empty, "Expected object"));
+        }
+    }
+
+    // El lector de un elemento de una lista: anota en la misma lista de errores, con la ruta por delante (attributes.0.name)
+    private BodyReader(JsonElement body, List<ValidationIssue> issues, string prefix)
+    {
+        _body = body;
+        _issues = issues;
+        _prefix = prefix;
+        if (body.ValueKind != JsonValueKind.Object)
+        {
+            _issues.Add(new ValidationIssue(prefix.TrimEnd('.'), "Expected object"));
         }
     }
 
@@ -42,7 +57,7 @@ public sealed class BodyReader
         }
     }
 
-    public void Fail(string path, string message) => _issues.Add(new ValidationIssue(path, message));
+    public void Fail(string path, string message) => _issues.Add(new ValidationIssue(_prefix + path, message));
 
     /// <summary>Un texto obligatorio, sin espacios sobrantes, de 1 a <paramref name="maxLength"/> caracteres.</summary>
     public string RequiredText(string name, int maxLength)
@@ -139,6 +154,44 @@ public sealed class BodyReader
 
         FailField(name, $"{name} must be an integer between {minimum} and {maximum}");
         return fallback;
+    }
+
+    [GeneratedRegex(@"^[0-9]{1,16}\.[0-9]{2}$")]
+    private static partial Regex MoneyFormat();
+
+    /// <summary>Un importe obligatorio, escrito como texto con dos decimales (ADR-0020). Devuelve el texto tal como llegó.</summary>
+    public string RequiredMoney(string name)
+    {
+        if (TryGet(name, out var value) && value.ValueKind == JsonValueKind.String && MoneyFormat().IsMatch(value.GetString()!))
+        {
+            return value.GetString()!;
+        }
+
+        FailField(name, "Amounts are decimal strings such as \"145.00\"");
+        return "0.00";
+    }
+
+    /// <summary>Una lista que puede faltar o ser nula, con un lector por elemento.</summary>
+    public IReadOnlyList<BodyReader>? OptionalList(string name, int maxItems)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            FailField(name, "Expected array");
+            return null;
+        }
+
+        if (value.GetArrayLength() > maxItems)
+        {
+            Fail(name, $"{name} must have at most {maxItems} items");
+            return null;
+        }
+
+        return [.. value.EnumerateArray().Select((item, index) => new BodyReader(item, _issues, $"{_prefix}{name}.{index}."))];
     }
 
     public bool RequiredFlag(string name)

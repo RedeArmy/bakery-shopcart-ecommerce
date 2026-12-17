@@ -235,7 +235,6 @@ public sealed class ProductAdministrationTests(ShopCartDatabaseFixture database)
     [Theory]
     [InlineData("UPDATE dbo.Products SET IsActive = IsActive", true)]
     [InlineData("UPDATE dbo.Variants SET IsActive = IsActive", true)]
-    [InlineData("UPDATE dbo.Variants SET Price = Price", false)]
     [InlineData("UPDATE dbo.Variants SET OnHandStock = OnHandStock", false)]
     [InlineData("DELETE FROM dbo.Products", false)]
     public async Task The_application_account_writes_only_what_these_changes_need(string statement, bool allowed)
