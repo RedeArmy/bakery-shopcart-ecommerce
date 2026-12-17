@@ -9,9 +9,10 @@ dotnet/
   src/
     ShopCart.Host/                       composition root: versioning, OpenAPI, Swagger UI, problem details, telemetry
     ShopCart.SharedKernel/               Money, Result, DomainError, IClock, handler interfaces (no dependencies)
+    ShopCart.PersistenceKernel/          what the contexts that write share: transaction, acting administrator and audit entry
     ShopCart.WebKernel/                  HTTP pieces the contexts share: the error body of the contract (no context, no EF)
     Contexts/Catalogue/
-      ShopCart.Catalogue/                public catalogue: categories, product detail and search (reads through EF Core)
+      ShopCart.Catalogue/                catalogue: public reads, and the categories the administrator writes
     Contexts/Payments/
       ShopCart.Payments/                 payment methods of the administrator: the first writes through EF Core
     Contexts/Branches/
@@ -51,7 +52,7 @@ The tests that start SQL Server need Docker running. Start the API with `dotnet 
 
 `dotnet/Dockerfile` builds from the repository root. The runtime image is a chiseled Ubuntu image (no shell, non-root user, with ICU), and the Compose service `dotnet-api` runs it with a read-only file system. The container has no curl, so its health check is the executable itself: `dotnet ShopCart.Host.dll --healthcheck` asks `/health/live` and exits 0 or 1.
 
-nginx sends the migrated routes to `dotnet-api` (today `/api/v1/platform/` and the exact routes `/api/v1/branches`, `/api/v1/categories`, `/api/v1/products` and `/api/v1/products/{id}`) and everything else to the Express backend. A route that is only partly migrated gets an exact `location`, not a prefix: the reads of `/api/v1/admin/branches`, `/admin/categories`, `/admin/products`, `/admin/products/{id}`, `/admin/users`, `/admin/audit-log` and the five dashboard reports (`/admin/dashboard/summary`, `sales`, `sales-by-category`, `top-products` and `abandoned-carts`) are .NET and their writes are still Express; the export of the dashboard (`/admin/dashboard/export`) stays in Express because it shares the cache of the reports, told apart by `map $request_method $admin_reads_upstream`; the identifier routes that only have writes (`/admin/categories/{id}`, `/admin/branches/{id}`) are not touched. The payment methods of the administrator (`/admin/payment-methods` and `/admin/payment-methods/{id}`) are .NET for every method. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
+nginx sends the migrated routes to `dotnet-api` (today `/api/v1/platform/` and the exact routes `/api/v1/branches`, `/api/v1/categories`, `/api/v1/products` and `/api/v1/products/{id}`) and everything else to the Express backend. A route that is only partly migrated gets an exact `location`, not a prefix: the reads of `/api/v1/admin/branches`, `/admin/categories`, `/admin/products`, `/admin/products/{id}`, `/admin/users`, `/admin/audit-log` and the five dashboard reports (`/admin/dashboard/summary`, `sales`, `sales-by-category`, `top-products` and `abandoned-carts`) are .NET and their writes are still Express; the export of the dashboard (`/admin/dashboard/export`) stays in Express because it shares the cache of the reports, told apart by `map $request_method $admin_reads_upstream`; the identifier routes that only have writes (`/admin/branches/{id}`) are not touched. The payment methods and the categories of the administrator (`/admin/payment-methods`, `/admin/categories` and their `/{id}` routes) are .NET for every method. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
 
 ## Database access
 
@@ -61,7 +62,7 @@ A schema-level `DENY` beats any `GRANT`, which is why the runner no longer denie
 
 ## Writes
 
-A context that writes gets its permissions on the role `shopcart_writer` (V0025), table by table; the audit log only accepts inserts. A write runs in one transaction through the execution strategy of EF Core, checks that the actor is still an active administrator and records the audit entry in the same transaction. Its body is read with `BodyReader` (unknown fields are ignored, a wrong type is never converted) and `RequireIdempotency` gives the route the `Idempotency-Key` behaviour of Express, on the same `IdempotentRequests` table (`SqlIdempotencyStore`). The order of the filters is authorisation, rate limit, idempotency.
+A context that writes gets its permissions on the role `shopcart_writer` (V0025), table by table; the audit log only accepts inserts. A write runs through `RunAsAdministratorAsync` (`ShopCart.PersistenceKernel`): one transaction through the execution strategy of EF Core, the check that the actor is still an active administrator and the audit entry in the same transaction. Its body is read with `BodyReader` (unknown fields are ignored, a wrong type is never converted) and `RequireIdempotency` gives the route the `Idempotency-Key` behaviour of Express, on the same `IdempotentRequests` table (`SqlIdempotencyStore`). The order of the filters is authorisation, rate limit, idempotency.
 
 Errors on a migrated route keep the body of the contract, `{ "error": { "code", "message", "requestId", "details" } }` (`ShopCart.WebKernel`), because the frontend reads `error.code`; Problem Details stay for what the contract does not document (an unexpected 500).
 

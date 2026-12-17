@@ -8,12 +8,6 @@ import type { CatalogueRepository } from '../application/catalogue-repository.js
 
 const idParam = z.object({ id: positiveInt });
 
-const categoryBody = z.object({
-  name: z.string().trim().min(1).max(80),
-  description: z.string().trim().max(300).nullish(),
-  parentId: positiveInt.nullish(),
-});
-
 const productBody = z.object({
   categoryId: positiveInt,
   name: z.string().trim().min(1).max(150),
@@ -57,33 +51,6 @@ export function createCatalogueRouter(kit: RouteKit, repository: CatalogueReposi
   const optional = kit.idempotent({ required: false });
 
   // Las lecturas (categorías, productos y su búsqueda) las sirve el backend .NET: aquí quedan las escrituras
-
-  router.post('/admin/categories', ...administrator, write, required, async (req, res) => {
-    const body = categoryBody.parse(req.body);
-    const id = await repository.createCategory(requireUser(req).idUser, {
-      name: body.name,
-      description: body.description ?? null,
-      parentId: body.parentId ?? null,
-    });
-    res.status(201).json({ idCategory: id });
-  });
-
-  router.put('/admin/categories/:id', ...administrator, write, optional, async (req, res) => {
-    const { id } = idParam.parse(req.params);
-    const body = categoryBody.parse(req.body);
-    await repository.updateCategory(requireUser(req).idUser, id, {
-      name: body.name,
-      description: body.description ?? null,
-      parentId: body.parentId ?? null,
-    });
-    res.json({ idCategory: id });
-  });
-
-  router.delete('/admin/categories/:id', ...administrator, write, optional, async (req, res) => {
-    const { id } = idParam.parse(req.params);
-    await repository.deactivateCategory(requireUser(req).idUser, id);
-    res.status(200).json({ idCategory: id, isActive: false });
-  });
 
   router.post('/admin/products', ...administrator, write, required, async (req, res) => {
     const body = productBody.parse(req.body);

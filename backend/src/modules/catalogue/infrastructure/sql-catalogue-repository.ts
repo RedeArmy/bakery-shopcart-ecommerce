@@ -2,48 +2,16 @@ import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
 import type {
   CatalogueRepository,
-  CategoryInput,
   ProductInput,
   VariantInput,
 } from '../application/catalogue-repository.js';
 
-/** Adaptador SQL del catálogo: solo llama a SP_Categories_*, SP_Products_* y SP_Variants_*, con parámetros tipados. */
+/** Adaptador SQL del catálogo: solo llama a SP_Products_* y SP_Variants_*, con parámetros tipados. */
 const attributesJson = (attributes: VariantInput['attributes']): string | null =>
   attributes === null ? null : JSON.stringify(attributes);
 
 export function createSqlCatalogueRepository(execute: ProcedureExecutor): CatalogueRepository {
   return {
-    async createCategory(actor: number, input: CategoryInput): Promise<number> {
-      const result = await execute(
-        'dbo.SP_Categories_Create',
-        [
-          { name: 'IDActor', type: sql.Int, value: actor },
-          { name: 'Name', type: sql.NVarChar(80), value: input.name },
-          { name: 'Description', type: sql.NVarChar(300), value: input.description },
-          { name: 'IDParentCategory', type: sql.Int, value: input.parentId },
-        ],
-        [{ name: 'IDCategory', type: sql.Int }],
-      );
-      return result.output['IDCategory'] as number;
-    },
-
-    async updateCategory(actor: number, id: number, input: CategoryInput): Promise<void> {
-      await execute('dbo.SP_Categories_Update', [
-        { name: 'IDActor', type: sql.Int, value: actor },
-        { name: 'IDCategory', type: sql.Int, value: id },
-        { name: 'Name', type: sql.NVarChar(80), value: input.name },
-        { name: 'Description', type: sql.NVarChar(300), value: input.description },
-        { name: 'IDParentCategory', type: sql.Int, value: input.parentId },
-      ]);
-    },
-
-    async deactivateCategory(actor: number, id: number): Promise<void> {
-      await execute('dbo.SP_Categories_Deactivate', [
-        { name: 'IDActor', type: sql.Int, value: actor },
-        { name: 'IDCategory', type: sql.Int, value: id },
-      ]);
-    },
-
     async createProduct(actor: number, input: ProductInput): Promise<number> {
       const result = await execute(
         'dbo.SP_Products_Create',

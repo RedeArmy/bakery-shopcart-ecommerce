@@ -107,7 +107,7 @@ test('the writes on the branches of the administrator are still served by Expres
   expect(response.headers()['api-supported-versions']).toBeUndefined();
 });
 
-test('the catalogue reads of the administrator ask for a token and their writes stay in Express', async ({
+test('the catalogue of the administrator asks for a token and the product writes stay in Express', async ({
   request,
 }) => {
   for (const path of [
@@ -122,10 +122,8 @@ test('the catalogue reads of the administrator ask for a token and their writes 
     expect(body.error.requestId, path).toBe(response.headers()['x-request-id']);
   }
 
-  // Las escrituras no se tocan: un 401 de Express no lleva la cabecera de versiones de .NET
+  // Las escrituras de productos siguen en Express; las de categorías ya son de .NET y las prueba catalogue-admin
   for (const [method, path] of [
-    ['POST', '/api/v1/admin/categories'],
-    ['PUT', '/api/v1/admin/categories/1'],
     ['POST', '/api/v1/admin/products'],
     ['PUT', '/api/v1/admin/products/1'],
   ] as const) {
