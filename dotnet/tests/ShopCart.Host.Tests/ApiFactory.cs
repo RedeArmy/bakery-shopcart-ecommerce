@@ -6,5 +6,7 @@ namespace ShopCart.Host.Tests;
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder) =>
-        builder.UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret);
+        builder
+            .UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret)
+            .UseSetting("JWT_REFRESH_PEPPER", TestTokens.Pepper);
 }

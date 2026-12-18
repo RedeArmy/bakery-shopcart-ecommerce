@@ -53,13 +53,7 @@ internal sealed class RegisterUserHandler(IdentityDbContext accounts, Registrati
 
 internal static partial class RegisterUserEndpoint
 {
-    // El tope de la puerta de entrada del alta (docs/api/conventions.md): por dirección, que aquí aún no hay cuenta
-    private static readonly RateLimitPolicy Limit = new("authentication", 5, TimeSpan.FromMinutes(1));
-
-    // Los mismos formatos que aplicaba Zod en Express
-    [GeneratedRegex(@"^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+\-\.]*[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}\z")]
-    private static partial Regex EmailFormat();
-
+    // El mismo formato del teléfono que aplicaba Zod en Express
     [GeneratedRegex(@"^[0-9+() -]{6,20}\z")]
     private static partial Regex PhoneFormat();
 
@@ -86,7 +80,7 @@ internal static partial class RegisterUserEndpoint
                     ? Results.Json(result.Value, statusCode: StatusCodes.Status201Created)
                     : ApiResults.Failure(context, StatusCodes.Status409Conflict, result.Error.Code, result.Error.Message);
             })
-            .RequireRateLimit(Limit)
+            .RequireRateLimit(AuthenticationLimits.Attempts)
             .WithName("register")
             .WithTags("Authentication")
             .WithSummary("Create a customer account")
@@ -97,11 +91,7 @@ internal static partial class RegisterUserEndpoint
 
     private static RegisterUserCommand Read(BodyReader body)
     {
-        var email = body.RequiredText("email", 256).ToLowerInvariant();
-        if (email.Length > 0 && !EmailFormat().IsMatch(email))
-        {
-            body.Fail("email", "Invalid email address");
-        }
+        var email = AccountFormats.ReadEmail(body);
 
         // Largo mínimo de NIST; el máximo evita que una contraseña enorme se use para agotar el servidor con argon2
         var password = body.RequiredSecret("password", 10, 128);

@@ -9,7 +9,7 @@ public sealed record ApiErrorDetail(
     string Code,
     string Message,
     string RequestId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ValidationIssue>? Details = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] object? Details = null);
 
 /// <summary>Un campo de la solicitud que no cumple su regla.</summary>
 public sealed record ValidationIssue(string Path, string Message);

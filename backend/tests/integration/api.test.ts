@@ -11,6 +11,9 @@ import { buildContainer } from '../../src/composition-root.js';
 import type { Container } from '../../src/composition-root.js';
 import { loadEnv } from '../../src/platform/config/env.js';
 import { argon2PasswordHasher } from '../../src/platform/security/passwords.js';
+import { createTokenService } from '../../src/platform/security/tokens.js';
+import type { RoleName, TokenService } from '../../src/platform/security/tokens.js';
+import { systemClock } from '../../src/platform/system-clock.js';
 import { createRecorder, loadContract } from '../support/contract.js';
 
 /**
@@ -47,7 +50,8 @@ const OTHER_PNG = png(9);
 describe.skipIf(!configured)('API against a real SQL Server', () => {
   const password = 'A long enough password 1!';
   let container: Container;
-  let limited: Container;
+  // El inicio de sesión lo sirve el backend .NET: aquí se emite el token de acceso de cada cuenta con el mismo secreto
+  let signer: TokenService;
   let storageDir: string;
   let admin: SA;
   let counter = 0;
@@ -96,13 +100,19 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     await admin.query(
       `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (${role}, N'${email}', N'${hash}', N'IT ${label}')`,
     );
-    return { email, token: await login(email) };
+    return { email, token: await accessTokenOf(email) };
   }
 
-  async function login(email: string): Promise<string> {
-    const response = await api().post('/api/v1/auth/login').send({ email, password });
-    expect(response.status).toBe(200);
-    return str(response.body, 'accessToken');
+  async function accessTokenOf(email: string): Promise<string> {
+    const account = (
+      await admin.query(
+        `SELECT u.IDUser AS id, r.Name AS role FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole WHERE u.Email = N'${email}'`,
+      )
+    ).recordset[0];
+    return signer.signAccess({
+      idUser: num(account, 'id'),
+      role: str(account, 'role') as RoleName,
+    });
   }
 
   // La cuenta del token, para sembrar en su nombre lo que ya se crea en el backend .NET
@@ -151,7 +161,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   async function newCustomer(label: string): Promise<{ token: string; idAddress: number }> {
     const email = `it-${label}-${runId}@shopcart.test`;
     await seedAccount(email, `IT ${label}`);
-    const token = await login(email);
+    const token = await accessTokenOf(email);
     return { token, idAddress: await seedAddress(token, `IT ${label}`) };
   }
 
@@ -270,7 +280,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
     container = buildContainer(env, { disableRateLimit: true });
     recorded.use(container.app);
-    limited = buildContainer(env);
+    signer = createTokenService(
+      {
+        accessSecret: env.JWT_ACCESS_SECRET,
+        refreshPepper: env.JWT_REFRESH_PEPPER,
+        accessMinutes: env.ACCESS_TOKEN_MINUTES,
+        refreshDays: env.REFRESH_TOKEN_DAYS,
+      },
+      systemClock,
+    );
 
     // Las cuentas del personal no se pueden crear por la API: se siembran con el login administrador de la base de pruebas
     const pool = await new sql.ConnectionPool({
@@ -319,7 +337,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   afterAll(async () => {
     await container.database.close();
-    await limited.database.close();
     await admin.close();
     await rm(storageDir, { recursive: true, force: true });
   });
@@ -343,59 +360,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(invalid.status).toBe(400);
     expect(str(invalid.body, 'error.code')).toBe('VALIDATION_ERROR');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
-  });
-
-  it('keeps the session in an HttpOnly cookie: renews from it, detects a reused token and clears it on logout', async () => {
-    const email = `it-cookie-${runId}@shopcart.test`;
-    await seedAccount(email, 'IT cookie');
-    const cookieOf = (response: { headers: Record<string, unknown> }): string =>
-      ((response.headers['set-cookie'] as string[] | undefined) ?? [])[0] ?? '';
-    const pair = (cookie: string): string => cookie.split(';')[0] ?? '';
-
-    const signedIn = await api().post('/api/v1/auth/login').send({ email, password });
-    expect(signedIn.status).toBe(200);
-    const firstCookie = cookieOf(signedIn);
-    expect(firstCookie).toMatch(/HttpOnly/);
-    expect(firstCookie).toMatch(/SameSite=Strict/);
-    expect(firstCookie).toContain('Path=/api/v1/auth');
-    expect(pair(firstCookie)).toBe(`refreshToken=${str(signedIn.body, 'refreshToken')}`);
-
-    // Solo con la cookie, como lo hace el navegador: sin cuerpo
-    const renewed = await api().post('/api/v1/auth/refresh').set('Cookie', pair(firstCookie));
-    expect(renewed.status).toBe(200);
-    const secondCookie = cookieOf(renewed);
-    expect(pair(secondCookie)).not.toBe(pair(firstCookie));
-    expect(str(renewed.body, 'accessToken').length).toBeGreaterThan(20);
-
-    // El token viejo ya se usó: la base de datos cierra toda la familia y la cookie se borra
-    const reused = await api().post('/api/v1/auth/refresh').set('Cookie', pair(firstCookie));
-    expect(reused.status).toBe(401);
-    expect(str(reused.body, 'error.code')).toBe('REFRESH_TOKEN_REUSED');
-    expect(cookieOf(reused)).toContain('Expires=Thu, 01 Jan 1970');
-    const afterReuse = await api().post('/api/v1/auth/refresh').set('Cookie', pair(secondCookie));
-    expect(afterReuse.status).toBe(401);
-
-    const again = await api().post('/api/v1/auth/login').send({ email, password });
-    const loggedOut = await api()
-      .post('/api/v1/auth/logout')
-      .set('Cookie', pair(cookieOf(again)));
-    expect(loggedOut.status).toBe(204);
-    expect(cookieOf(loggedOut)).toContain('Expires=Thu, 01 Jan 1970');
-    const afterLogout = await api()
-      .post('/api/v1/auth/refresh')
-      .set('Cookie', pair(cookieOf(again)));
-    expect(afterLogout.status).toBe(401);
-  });
-
-  it('rate limits the login after five attempts in a minute', async () => {
-    const attempts = await inOrder([1, 2, 3, 4, 5, 6], async () => {
-      const response = await request(limited.app)
-        .post('/api/v1/auth/login')
-        .send({ email: `nobody-${runId}@shopcart.test`, password: 'wrong password!' });
-      return response.status;
-    });
-    expect(attempts.slice(0, 5).every((status) => status === 401)).toBe(true);
-    expect(attempts[5]).toBe(429);
   });
 
   // --- Compra completa --------------------------------------------------------------------
@@ -1141,16 +1105,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     // Es del invitado y de nadie más
     expect((await get(customerA.token, `/orders/${idOrder}`)).status).toBe(404);
     expect((await get(customerB.token, `/orders/${idOrder}/payment`)).status).toBe(404);
-
-    // Un invitado nunca inicia sesión por correo y contraseña; quien se registra después con ese correo no queda bloqueado
-    const guestLogin = await api().post('/api/v1/auth/login').send({ email: guestEmail, password });
-    expect(guestLogin.status).toBe(401);
-    await seedAccount(guestEmail, 'Guest Buyer');
-    const accountLogin = await api()
-      .post('/api/v1/auth/login')
-      .send({ email: guestEmail, password });
-    expect(accountLogin.status).toBe(200);
-    expect(field(accountLogin.body, 'user.isGuest')).toBe(false);
   });
 
   it('lets a customer pick an order up in a branch, with the date set by the system', async () => {

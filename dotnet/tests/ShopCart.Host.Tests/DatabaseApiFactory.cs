@@ -9,5 +9,6 @@ public sealed class DatabaseApiFactory(string connectionString) : WebApplication
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting("ConnectionStrings:ShopCart", connectionString)
-            .UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret);
+            .UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret)
+            .UseSetting("JWT_REFRESH_PEPPER", TestTokens.Pepper);
 }

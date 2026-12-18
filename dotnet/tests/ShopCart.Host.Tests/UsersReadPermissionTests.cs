@@ -3,8 +3,9 @@ using Shouldly;
 namespace ShopCart.Host.Tests;
 
 /// <summary>
-/// Lo que la cuenta de la aplicación puede leer de las cuentas de usuario y de la bitácora (V0022). Lo importante es lo que no puede:
-/// el hash de la contraseña. Se prueba como la cuenta de la aplicación, no como el administrador de la base.
+/// Lo que la cuenta de la aplicación puede leer de las cuentas de usuario y de la bitácora (V0022, y V0035 para el hash y los intentos
+/// fallidos que necesita el inicio de sesión). Lo importante es lo que no puede: las columnas que nadie le concedió. Se prueba como la
+/// cuenta de la aplicación, no como el administrador de la base.
 /// </summary>
 [Trait("Category", "Database")]
 [Collection(SharedDatabase.Name)]
@@ -19,12 +20,9 @@ public sealed class UsersReadPermissionTests(ShopCartDatabaseFixture database)
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
     [Theory]
-    [InlineData("SELECT PasswordHash FROM dbo.Users")]
-    [InlineData("SELECT FailedAttempts FROM dbo.Users")]
     [InlineData("SELECT EmailKey FROM dbo.Users")]
     [InlineData("SELECT * FROM dbo.Users")]
-    [InlineData("SELECT Email FROM dbo.Users WHERE PasswordHash = N'x'")]
-    public async Task Cannot_read_the_password_hash_nor_the_columns_of_the_lock(string statement) =>
+    public async Task Cannot_read_the_columns_it_was_not_granted(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 
     [Theory]

@@ -32,12 +32,17 @@ public static partial class AccessTokenAuthentication
     public static IServiceCollection AddAccessTokenAuthentication(this IServiceCollection services)
     {
         services.AddOptions<AccessTokenSettings>()
-            .Configure<IConfiguration>((settings, configuration) => settings.Secret = AccessTokenSettings.Read(configuration) ?? string.Empty)
+            .Configure<IConfiguration>((settings, configuration) =>
+            {
+                settings.Secret = AccessTokenSettings.Read(configuration) ?? string.Empty;
+                settings.Minutes = AccessTokenSettings.ReadMinutes(configuration);
+            })
             .Validate(
                 settings => settings.Secret.Length >= AccessTokenSettings.MinimumSecretLength,
                 $"JWT_ACCESS_SECRET must be set and have at least {AccessTokenSettings.MinimumSecretLength} characters.")
             .ValidateOnStart();
 
+        services.AddSingleton<AccessTokenIssuer>();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureAccessToken>();
         services.AddAuthorization();
