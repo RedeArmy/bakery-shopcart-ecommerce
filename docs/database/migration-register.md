@@ -78,6 +78,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0032 | `V0032__retire_the_creation_procedures_of_the_demo_seed.sql` | Retire the creation procedures of the demo seed | Objects | Medium | Draft |
 | V0033 | `V0033__restrict_account_registration_to_customers.sql` | Registration only for customers | Permissions | High | Draft |
 | V0034 | `V0034__grant_account_status_changes_to_the_dotnet_role.sql` | Account status changes for the .NET role | Permissions | High | Draft |
+| V0035 | `V0035__grant_sign_in_to_the_dotnet_role.sql` | Sign-in for the .NET role | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -706,6 +707,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0035: Sign-in for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0035__grant_sign_in_to_the_dotnet_role.sql` |
+| SHA-256 | `455078d63827eed9fb918b3158a3f31df8026b5c7d966de3743fc8313197fb7a` |
+| Description | Sign-in, renewal, sign-out and the own profile move to the .NET backend. `shopcart_writer` can read the password hash and the failed attempts of `dbo.Users`, and read, insert and mark as replaced the rows of `dbo.RefreshTokens` |
+| Objects created, altered or dropped | Grants `SELECT (PasswordHash, FailedAttempts)` on `dbo.Users`, `SELECT` and `INSERT` on `dbo.RefreshTokens` and `UPDATE (IDReplacedBy)` on `dbo.RefreshTokens` |
+| Key rules | The application login can now read the password hashes: verifying in code requires it. It still cannot change a hash or a role (`UPDATE` stays limited by column) nor delete tokens |
+| Depends on | V0034 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The guest sessions stay in Express and share the table and the token format; the procedures `SP_Users_GetByEmail`, `SP_Users_RecordFailedAttempt`, `SP_Users_RecordSuccessfulLogin`, `SP_Tokens_Rotate` and `SP_Tokens_RevokeFamily` stay until a later change retires them |
+| Rollback | Revoke the grants |
+| Tests | .NET `SignInTests` and `SessionTokenTests` (parity with the procedures, lock schedule, reuse detection, and what the application account can and cannot do) |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -805,3 +825,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0032 added: the creation procedures of the demo seed are retired | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0033 added: the registration view that only accepts customers | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0034 added: account status changes for the .NET role | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0035 added: sign-in for the .NET role | Eder Yafeth Garcia Quiroa |

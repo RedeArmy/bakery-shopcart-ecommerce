@@ -25,8 +25,8 @@ All configuration comes from environment variables, validated with zod at start-
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
 | `PORT` | `3000` | API port inside the container |
 | `LOG_LEVEL` | `info` | pino level |
-| `JWT_ACCESS_SECRET` | generated | Signing secret of access tokens |
-| `JWT_REFRESH_PEPPER` | generated | Pepper for the SHA-256 hash of refresh tokens |
+| `JWT_ACCESS_SECRET` | generated | Signing secret of access tokens, shared by Express and the .NET backend |
+| `JWT_REFRESH_PEPPER` | generated | Pepper for the HMAC-SHA256 hash of refresh tokens, shared by Express and the .NET backend (the sign-in is served by .NET) |
 | `ACCESS_TOKEN_MINUTES` | `15` | Access token lifetime in minutes |
 | `REFRESH_TOKEN_DAYS` | `7` | Refresh token lifetime in days, also the `Max-Age` of its cookie |
 | `CORS_ORIGINS` | `http://localhost:8080` | Comma-separated allow-list |
