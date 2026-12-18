@@ -9,7 +9,7 @@ namespace ShopCart.Host.Tests;
 /// <summary>Respuesta de la API reducida a lo que comprueban las pruebas.</summary>
 internal sealed record ApiResponse(HttpStatusCode Status, JsonNode? Body, string? RequestId);
 
-internal sealed record ApiWriteResponse(HttpStatusCode Status, JsonNode? Body, bool Replayed, string? RetryAfter);
+internal sealed record ApiWriteResponse(HttpStatusCode Status, JsonNode? Body, bool Replayed, string? RetryAfter, IReadOnlyList<string>? SetCookies = null);
 
 internal static class ApiClient
 {
@@ -35,7 +35,7 @@ internal static class ApiClient
     }
 
     /// <summary>Una escritura con su cuerpo tal cual (para probar también el JSON roto) y, si se da, su llave de idempotencia.</summary>
-    public static async Task<ApiWriteResponse> SendAsync(ShopCartDatabaseFixture database, HttpMethod method, string path, string? token = null, string? json = null, string? key = null)
+    public static async Task<ApiWriteResponse> SendAsync(ShopCartDatabaseFixture database, HttpMethod method, string path, string? token = null, string? json = null, string? key = null, string? cookie = null)
     {
         await using var factory = new DatabaseApiFactory(database.ConnectionString);
         using var client = factory.CreateClient();
@@ -50,6 +50,11 @@ internal static class ApiClient
             request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
         }
 
+        if (cookie is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Cookie", cookie);
+        }
+
         if (json is not null)
         {
             request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
@@ -57,8 +62,9 @@ internal static class ApiClient
 
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var cookies = response.Headers.TryGetValues("Set-Cookie", out var setCookies) ? setCookies.ToList() : [];
         var replayed = response.Headers.Contains("Idempotent-Replayed");
         var retryAfter = response.Headers.TryGetValues("Retry-After", out var values) ? values.FirstOrDefault() : null;
-        return new ApiWriteResponse(response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text), replayed, retryAfter);
+        return new ApiWriteResponse(response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text), replayed, retryAfter, cookies);
     }
 }

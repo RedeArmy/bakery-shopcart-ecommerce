@@ -34,12 +34,12 @@ public static class ApiResults
     public static IResult InvalidJson(HttpContext context) =>
         Error(context, StatusCodes.Status400BadRequest, "INVALID_JSON", "Malformed JSON body");
 
-    /// <summary>Un fallo con un código estable propio de un caso de uso.</summary>
-    public static IResult Failure(HttpContext context, int status, string code, string message) =>
-        Error(context, status, code, message);
+    /// <summary>Un fallo con un código estable propio de un caso de uso, con datos extra si el cliente los necesita (<c>details</c>).</summary>
+    public static IResult Failure(HttpContext context, int status, string code, string message, object? details = null) =>
+        Error(context, status, code, message, details);
 
-    private static IResult Error(HttpContext context, int status, string code, string message) =>
-        Results.Json(new ApiErrorBody(new ApiErrorDetail(code, message, RequestId(context))), statusCode: status);
+    private static IResult Error(HttpContext context, int status, string code, string message, object? details = null) =>
+        Results.Json(new ApiErrorBody(new ApiErrorDetail(code, message, RequestId(context), details)), statusCode: status);
 
     private static string RequestId(HttpContext context) =>
         context.Response.Headers[RequestIdHeader].ToString() is { Length: > 0 } id ? id : context.TraceIdentifier;

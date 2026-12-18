@@ -10,6 +10,9 @@ internal static class TestTokens
     /// <summary>Secreto de pruebas: el que usan las fábricas del Host.</summary>
     public const string Secret = "tests-only-access-secret-0123456789abcdef-tests-only-access-secret-0123456789abcdef";
 
+    /// <summary>Pepper de pruebas con que se resumen los tokens de refresco.</summary>
+    public const string Pepper = "tests-only-refresh-pepper-0123456789abcdef";
+
     public static string Sign(
         string role = "Administrator",
         string subject = "7",
