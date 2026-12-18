@@ -140,10 +140,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     num(
       (
         await admin.query(
-          `DECLARE @id INT;
-           EXEC dbo.SP_Branches_Create @IDActor = ${userOf(administrator)}, @Name = N'${name}', @Line1 = N'6th Avenue 10-20',
-                @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @id OUTPUT;
-           SELECT @id AS IDBranch;`,
+          `INSERT INTO dbo.Branches (Name, Line1, Municipality, Department)
+           OUTPUT INSERTED.IDBranch
+           VALUES (N'${name}', N'6th Avenue 10-20', N'Guatemala', N'Guatemala');`,
         )
       ).recordset[0],
       'IDBranch',
@@ -202,7 +201,14 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
            INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant)
            VALUES (${variant.productId}, N'${variant.sku}', ${variant.price}, ${variant.unitsPerPack ?? 1}, ${variant.stockVariantId ?? 'NULL'});
            SET @id = SCOPE_IDENTITY();
-           EXEC dbo.SP_Variants_SetAttributes @IDVariant = @id, @Attributes = N'${JSON.stringify(variant.attributes ?? [])}';
+           DECLARE @parsed TABLE (Name NVARCHAR(40), Value NVARCHAR(60));
+           INSERT INTO @parsed (Name, Value)
+           SELECT Name, Value FROM OPENJSON(N'${JSON.stringify(variant.attributes ?? [])}')
+             WITH (Name NVARCHAR(40) '$.name', Value NVARCHAR(60) '$.value');
+           INSERT INTO dbo.Attributes (Name)
+           SELECT p.Name FROM @parsed AS p WHERE NOT EXISTS (SELECT 1 FROM dbo.Attributes AS a WHERE a.Name = p.Name);
+           INSERT INTO dbo.VariantAttributes (IDVariant, IDAttribute, Value)
+           SELECT @id, a.IDAttribute, p.Value FROM @parsed AS p JOIN dbo.Attributes AS a ON a.Name = p.Name;
            SELECT @id AS IDVariant;`,
         )
       )[0],
@@ -300,10 +306,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(entry.status).toBe(201);
     const [bank] = (
       await admin.query(
-        `DECLARE @id INT;
-         EXEC dbo.SP_BankAccounts_Save @IDActor = ${userOf(administrator)}, @BankName = N'IT Bank ${runId}', @AccountType = N'Checking',
-              @AccountNumber = N'ACC-${runId}', @HolderName = N'Pastelería', @IDSaved = @id OUTPUT;
-         SELECT @id AS IDBankAccount;`,
+        `INSERT INTO dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName)
+         OUTPUT INSERTED.IDBankAccount
+         VALUES (N'IT Bank ${runId}', N'Checking', N'ACC-${runId}', N'Pastelería');`,
       )
     ).recordset as Json[];
     idBankAccount = num(bank, 'IDBankAccount');

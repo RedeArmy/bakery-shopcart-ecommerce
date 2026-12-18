@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type sql from 'mssql';
 import { describe, expect, it } from 'vitest';
 import { isTestDatabase, loadRunnerConfig } from '../src/config.js';
-import { READER_ROLE, RESTRICTED_PROCEDURES } from '../src/database.js';
+import { READER_ROLE } from '../src/database.js';
 import { DEMO_ACCOUNTS, argon2idHasher, seedDemoAccounts } from '../src/seed-demo.js';
 
 const base = { MIGRATION_PASSWORD: 'Abcdefg12345' };
@@ -149,16 +149,7 @@ describe('argon2idHasher', () => {
   });
 });
 
-describe('restricted procedures', () => {
-  it('keeps the role-assigning procedure away from the application login', () => {
-    expect(RESTRICTED_PROCEDURES).toContain('dbo.SP_Users_Provision');
-  });
-
-  // Se incrustan en el DENY sin parámetros: solo pueden ser identificadores simples
-  it.each(RESTRICTED_PROCEDURES)('%s is a plain schema-qualified identifier', (name) => {
-    expect(name).toMatch(/^dbo\.\w+$/);
-  });
-
+describe('application roles', () => {
   it('the read role is a plain identifier, because it is embedded in the login statement', () => {
     expect(READER_ROLE).toMatch(/^[a-z_]+$/);
   });

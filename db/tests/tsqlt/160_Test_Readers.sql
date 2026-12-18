@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Readers (clase de pruebas tSQLt)
-   Version  : 1.0.0
+   Version  : 1.1.0
    Cambio   : Consultas del pedido y del pago, cola de depósitos, cuentas bancarias, auditoría y versiones de objetos
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023).
@@ -471,51 +471,6 @@ BEGIN
     DECLARE @ActiveRows INT = (SELECT COUNT(*) FROM #Active), @AllRows INT = (SELECT COUNT(*) FROM #All);
     EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @ActiveRows;
     EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @AllRows;
-END;
-GO
-
-CREATE PROCEDURE Test_Readers.[test an administrator creates and edits a bank account and the change is audited]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @IDSaved INT, @Again INT;
-    EXEC dbo.SP_BankAccounts_Save @IDActor = @Admin, @BankName = N'New Bank', @AccountType = N'Savings', @AccountNumber = N'555', @HolderName = N'Pastelería', @IDSaved = @IDSaved OUTPUT;
-    EXEC dbo.SP_BankAccounts_Save @IDActor = @Admin, @IDBankAccount = @IDSaved, @BankName = N'New Bank', @AccountType = N'Checking', @AccountNumber = N'555',
-         @HolderName = N'Pastelería', @IsActive = 0, @IDSaved = @Again OUTPUT;
-
-    DECLARE @Type NVARCHAR(12) = (SELECT AccountType FROM dbo.BankAccounts WHERE IDBankAccount = @IDSaved);
-    DECLARE @Active INT = (SELECT CAST(IsActive AS INT) FROM dbo.BankAccounts WHERE IDBankAccount = @IDSaved);
-    DECLARE @Audited INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE EntityName = N'BankAccount' AND EntityKey = CAST(@IDSaved AS NVARCHAR(40)));
-    EXEC tSQLt.AssertEquals @Expected = @IDSaved, @Actual = @Again;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Checking', @Actual = @Type;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Active;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Audited;
-END;
-GO
-
-CREATE PROCEDURE Test_Readers.[test an operator cannot save a bank account]
-AS
-BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @IDSaved INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%administrator can save%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_BankAccounts_Save @IDActor = @Operator, @BankName = N'X', @AccountType = N'Savings', @AccountNumber = N'1', @HolderName = N'H', @IDSaved = @IDSaved OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Readers.[test a repeated bank account is a conflict]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @IDSaved INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%already registered%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_BankAccounts_Save @IDActor = @Admin, @BankName = N'Test Bank', @AccountType = N'Checking', @AccountNumber = N'1112223334', @HolderName = N'H', @IDSaved = @IDSaved OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Readers.[test editing an unknown bank account answers not found]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @IDSaved INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Bank account not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_BankAccounts_Save @IDActor = @Admin, @IDBankAccount = -1, @BankName = N'X', @AccountType = N'Savings', @AccountNumber = N'1', @HolderName = N'H', @IDSaved = @IDSaved OUTPUT;
 END;
 GO
 

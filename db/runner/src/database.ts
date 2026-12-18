@@ -28,10 +28,6 @@ import type { ScriptFile } from './scripts.js';
 const CONNECT_ATTEMPTS = 60;
 const CONNECT_DELAY_MS = 2000;
 const LOCK_TIMEOUT_MS = 60_000;
-// Procedimientos que solo usa el runner: la aplicación no puede ejecutarlos aunque tenga EXECUTE sobre todo el esquema.
-// SP_Users_Provision asigna un rol, y un error del backend no debe poder crear un administrador.
-export const RESTRICTED_PROCEDURES: readonly string[] = ['dbo.SP_Users_Provision'];
-
 /**
  * Rol con SELECT sobre las tablas que ya lee el backend en .NET. Lo crea la migración V0020 y cada módulo migrado le suma su GRANT;
  * la cuenta de la aplicación se une a él en cada arranque. Un GRANT directo no serviría: el DENY de esquema vence a cualquier GRANT.
@@ -443,7 +439,6 @@ export async function provisionAppLogin(
     IF DATABASE_PRINCIPAL_ID(@user) IS NULL
       SET @statement += N'CREATE USER ' + @quotedUser + N' FOR LOGIN ' + @quotedUser + N';';
     SET @statement += N'GRANT EXECUTE ON SCHEMA::dbo TO ' + @quotedUser + N';';
-    ${RESTRICTED_PROCEDURES.map((name) => `IF OBJECT_ID(N'${name}', N'P') IS NOT NULL SET @statement += N'DENY EXECUTE ON OBJECT::${name} TO ' + @quotedUser + N';';`).join('\n    ')}
     IF DATABASE_PRINCIPAL_ID(N'${READER_ROLE}') IS NOT NULL
       SET @statement += N'ALTER ROLE ${READER_ROLE} ADD MEMBER ' + @quotedUser + N';';
     IF DATABASE_PRINCIPAL_ID(N'${WRITER_ROLE}') IS NOT NULL

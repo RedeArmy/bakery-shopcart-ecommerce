@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Branches y Test_PickupOrders (clases de pruebas tSQLt)
-   Version  : 1.1.0
+   Version  : 1.2.0
    Cambio   : Mantenimiento de sucursales, recogida en sucursal en el pedido y fecha de entrega definida por el sistema
    Autor    : Equipo ShopCart   Fecha: 2026-11-07
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
@@ -18,61 +18,22 @@ GO
 
 -- Mantenimiento ------------------------------------------------------------------------------
 
-CREATE PROCEDURE Test_Branches.[test an administrator creates a branch with trimmed data and leaves an audit entry]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @IDBranch INT;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'  Centro  ', @Line1 = N' 6a avenida 10-20 ', @Municipality = N'Guatemala',
-         @Department = N'Guatemala', @Phone = N'  ', @OpeningHours = N'Lunes a sábado', @IDBranch = @IDBranch OUTPUT;
-
-    DECLARE @Name NVARCHAR(80) = (SELECT Name FROM dbo.Branches WHERE IDBranch = @IDBranch);
-    DECLARE @Line1 NVARCHAR(200) = (SELECT Line1 FROM dbo.Branches WHERE IDBranch = @IDBranch);
-    DECLARE @PhoneIsNull INT = (SELECT COUNT(*) FROM dbo.Branches WHERE IDBranch = @IDBranch AND Phone IS NULL);
-    DECLARE @Audit INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Branches' AND Action = N'Create' AND EntityKey = CAST(@IDBranch AS NVARCHAR(40)));
-
-    EXEC tSQLt.AssertEqualsString @Expected = N'Centro', @Actual = @Name;
-    EXEC tSQLt.AssertEqualsString @Expected = N'6a avenida 10-20', @Actual = @Line1;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @PhoneIsNull;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Audit;
-END;
-GO
-
-CREATE PROCEDURE Test_Branches.[test creating a branch refuses a customer]
-AS
-BEGIN
-    DECLARE @Customer INT = Test_Shop.UserId(N'ana@shopcart.test'), @IDBranch INT;
-    EXEC tSQLt.ExpectException @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Branches_Create @IDActor = @Customer, @Name = N'Centro', @Line1 = N'Calle 1', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @IDBranch OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Branches.[test a branch needs a name and an address]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @IDBranch INT;
-    EXEC tSQLt.ExpectException @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'   ', @Line1 = N'Calle 1', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @IDBranch OUTPUT;
-END;
-GO
-
 CREATE PROCEDURE Test_Branches.[test two active branches cannot share a name]
 AS
 BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @First INT, @Second INT;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'Centro', @Line1 = N'Calle 1', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @First OUTPUT;
+    INSERT INTO dbo.Branches (Name, Line1, Municipality, Department) VALUES (N'Centro', N'Calle 1', N'Guatemala', N'Guatemala');
 
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'BRANCH_NAME_IN_USE%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'Centro', @Line1 = N'Calle 2', @Municipality = N'Mixco', @Department = N'Guatemala', @IDBranch = @Second OUTPUT;
+    EXEC tSQLt.ExpectException @ExpectedErrorNumber = 2601;
+    INSERT INTO dbo.Branches (Name, Line1, Municipality, Department) VALUES (N'Centro', N'Calle 2', N'Mixco', N'Guatemala');
 END;
 GO
 
 CREATE PROCEDURE Test_Branches.[test a deactivated branch frees its name for a new one]
 AS
 BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @First INT, @Second INT;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'Centro', @Line1 = N'Calle 1', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDBranch = @First OUTPUT;
-    UPDATE dbo.Branches SET IsActive = 0 WHERE IDBranch = @First;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'Centro', @Line1 = N'Calle 2', @Municipality = N'Mixco', @Department = N'Guatemala', @IDBranch = @Second OUTPUT;
+    INSERT INTO dbo.Branches (Name, Line1, Municipality, Department) VALUES (N'Centro', N'Calle 1', N'Guatemala', N'Guatemala');
+    UPDATE dbo.Branches SET IsActive = 0 WHERE Name = N'Centro';
+    INSERT INTO dbo.Branches (Name, Line1, Municipality, Department) VALUES (N'Centro', N'Calle 2', N'Mixco', N'Guatemala');
 
     DECLARE @Active INT = (SELECT COUNT(*) FROM dbo.Branches WHERE Name = N'Centro' AND IsActive = 1);
     EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Active;
@@ -112,12 +73,12 @@ GO
 CREATE PROCEDURE Test_PickupOrders.NewReservation @IDUser INT OUTPUT, @IDReservation INT OUTPUT, @IDBranch INT OUTPUT
 AS
 BEGIN
-    DECLARE @IDCart INT, @Cookie INT = Test_Shop.VariantId(N'B-COOKIE'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
+    DECLARE @IDCart INT, @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
     SET @IDUser = Test_Shop.UserId(N'ana@shopcart.test');
     EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @IDUser, @IDVariant = @Cookie, @Quantity = 2, @Now = '2030-06-01T12:00:00', @IDCart = @IDCart OUTPUT;
     EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Branches_Create @IDActor = @Admin, @Name = N'Centro', @Line1 = N'6a avenida 10-20', @Municipality = N'Guatemala',
-         @Department = N'Guatemala', @IDBranch = @IDBranch OUTPUT;
+    INSERT INTO dbo.Branches (Name, Line1, Municipality, Department) VALUES (N'Centro', N'6a avenida 10-20', N'Guatemala', N'Guatemala');
+    SET @IDBranch = SCOPE_IDENTITY();
 END;
 GO
 

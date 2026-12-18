@@ -75,6 +75,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0029 | `V0029__grant_bank_account_branch_and_address_writes_to_the_dotnet_role.sql` | Bank account, branch and address writes for the .NET role | Permissions | Medium | Draft |
 | V0030 | `V0030__grant_account_registration_to_the_dotnet_role.sql` | Customer registration for the .NET role | Permissions | High | Draft |
 | V0031 | `V0031__retire_the_write_procedures_served_by_dotnet.sql` | Retire the write procedures replaced by .NET | Objects | Medium | Draft |
+| V0032 | `V0032__retire_the_creation_procedures_of_the_demo_seed.sql` | Retire the creation procedures of the demo seed | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -646,6 +647,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0032: Retire the creation procedures of the demo seed
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0032__retire_the_creation_procedures_of_the_demo_seed.sql` |
+| SHA-256 | `ad005eda8b9de850c38ff2a2414f0ae6ab5da21c8dd6735284476c2bb73ed858` |
+| Description | Drops the seven creation procedures that nothing calls since the demo seed inserts its rows itself |
+| Objects created, altered or dropped | Drops `SP_Categories_Create`, `SP_Products_Create`, `SP_Variants_Create`, `SP_Variants_SetAttributes`, `SP_Branches_Create`, `SP_BankAccounts_Save` and `SP_Users_Provision`, and marks them as not current in `ObjectVersions` |
+| Key rules | No table or data is touched |
+| Depends on | V0031 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | A runner older than this change would fail to seed the demo data. All but `SP_Users_Provision` move to the .NET tests as the reference of the parity tests |
+| Rollback | Restore the files of `db/objects/procedures` from git history and apply them again |
+| Tests | The .NET administration tests and the runner tests cover the behaviour; `npm run sql:coverage` counts the procedures that remain |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -742,3 +762,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0029 added: bank account, branch and address writes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0030 added: customer registration for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0031 added: the write procedures replaced by .NET are retired | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0032 added: the creation procedures of the demo seed are retired | Eder Yafeth Garcia Quiroa |
