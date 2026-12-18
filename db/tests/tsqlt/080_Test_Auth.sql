@@ -520,7 +520,7 @@ GO
 CREATE PROCEDURE Test_Auth.[test the registration view stores a customer]
 AS
 BEGIN
-    INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (1, N'nueva@shopcart.test', N'hash', N'Nueva');
+    INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (1, N'nueva@shopcart.test', N'hash', N'New customer');
 
     DECLARE @Role INT = (SELECT IDRole FROM dbo.Users WHERE Email = N'nueva@shopcart.test');
     EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Role;
@@ -531,7 +531,7 @@ CREATE PROCEDURE Test_Auth.[test the registration view refuses an account that i
 AS
 BEGIN
     DECLARE @Refused INT = 0;
-    BEGIN TRY INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (3, N'intruso@shopcart.test', N'hash', N'Intruso'); END TRY
+    BEGIN TRY INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (3, N'intruso@shopcart.test', N'hash', N'Intruder'); END TRY
     BEGIN CATCH SET @Refused = ERROR_NUMBER(); END CATCH;
     DECLARE @Rows INT = (SELECT COUNT(*) FROM dbo.Users WHERE Email = N'intruso@shopcart.test');
 
