@@ -80,6 +80,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0034 | `V0034__grant_account_status_changes_to_the_dotnet_role.sql` | Account status changes for the .NET role | Permissions | High | Draft |
 | V0035 | `V0035__grant_sign_in_to_the_dotnet_role.sql` | Sign-in for the .NET role | Permissions | High | Draft |
 | V0036 | `V0036__restrict_guest_accounts_to_a_view.sql` | Guest accounts only through a view | Permissions | High | Draft |
+| V0037 | `V0037__retire_the_session_and_guest_procedures.sql` | Retire the session and guest procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -746,6 +747,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0037: Retire the session and guest procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0037__retire_the_session_and_guest_procedures.sql` |
+| SHA-256 | `c8497f041bf89ba48b313f5df8ea1415a43625cd057915fd99ef5abe51d35ecc` |
+| Description | Drops the ten procedures that nothing calls since the sign-in, the token renewal, the sign-out, the account status change and the guest accounts are served by the .NET backend |
+| Objects created, altered or dropped | Drops `SP_Users_GetByEmail`, `SP_Users_GetById`, `SP_Users_SetStatus`, `SP_Users_RecordFailedAttempt`, `SP_Users_RecordSuccessfulLogin`, `SP_Users_CreateGuest`, `SP_Users_SetGuestContact`, `SP_Tokens_Save`, `SP_Tokens_Rotate` and `SP_Tokens_RevokeFamily`, and marks them as not current in `ObjectVersions` |
+| Key rules | No table or data is touched. The authentication no longer has any logic in the database: the lock schedule, the rotation and the reuse detection are code with parity tests |
+| Depends on | V0036 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The Express backend no longer calls any of them. Six move to the .NET tests as the reference of the parity tests (`SP_Users_RecordFailedAttempt`, `SP_Users_SetStatus`, `SP_Users_CreateGuest`, `SP_Users_SetGuestContact`, `SP_Tokens_Rotate`, `SP_Tokens_RevokeFamily`) and four are deleted |
+| Rollback | Restore the files of `db/objects/procedures` from git history and apply them again |
+| Tests | The .NET sign-in, session, status and guest tests cover the behaviour; the tSQLt tests of the procedures are removed, the rest use the guest view; `npm run sql:coverage` counts the procedures that remain (64) |
+| Author, date | Eder Yafeth Garcia Quiroa, 18 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -847,3 +867,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0034 added: account status changes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0035 added: sign-in for the .NET role | Eder Yafeth Garcia Quiroa |
 | 18 December 2026 | V0036 added: the view that only accepts guest accounts | Eder Yafeth Garcia Quiroa |
+| 18 December 2026 | V0037 added: the session and guest procedures are retired | Eder Yafeth Garcia Quiroa |
