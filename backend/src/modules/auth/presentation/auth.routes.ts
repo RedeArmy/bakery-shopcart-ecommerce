@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import type { CookieOptions, Request, RequestHandler } from 'express';
+import type { CookieOptions, RequestHandler } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../../platform/http/authentication.js';
-import { readCookie } from '../../../platform/http/cookies.js';
 import { unwrap } from '../../../platform/http/unwrap.js';
 import type { AuthService } from '../application/auth-service.js';
 
@@ -20,8 +19,6 @@ const guestContactBody = z.object({
   fullName: z.string().trim().min(1).max(120),
   phone,
 });
-const loginBody = z.object({ email, password: z.string().min(1).max(128) });
-const refreshToken = z.string().min(20).max(200);
 
 /** La cookie solo viaja a las rutas de autenticación: el resto de la API nunca la recibe (ADR-0026) */
 export const REFRESH_COOKIE_NAME = 'refreshToken';
@@ -37,9 +34,8 @@ export interface RefreshCookieSettings {
 export interface AuthRouteDependencies {
   service: AuthService;
   authenticate: RequestHandler;
-  /** Límites de docs/api/conventions.md: 5 por minuto para el inicio de sesión, 20 para renovar */
+  /** Límite de docs/api/conventions.md: 5 por minuto, el mismo del inicio de sesión que sirve .NET */
   limitAuthentication: RequestHandler;
-  limitRefresh: RequestHandler;
   refreshCookie: RefreshCookieSettings;
 }
 
@@ -47,7 +43,6 @@ export function createAuthRouter({
   service,
   authenticate,
   limitAuthentication,
-  limitRefresh,
   refreshCookie,
 }: AuthRouteDependencies): Router {
   const router = Router();
@@ -58,25 +53,7 @@ export function createAuthRouter({
     path: REFRESH_COOKIE_PATH,
   };
 
-  /**
-   * Un token explícito en el cuerpo gana a la cookie: la cookie viaja sola (un cliente con jar de cookies, como Postman,
-   * reenvía la última) y quien manda un token en el cuerpo lo hace a propósito, por ejemplo para probar la reutilización.
-   * El navegador nunca manda cuerpo, así que él siempre usa la cookie.
-   */
-  const presentedToken = (req: Request): unknown =>
-    (typeof req.body === 'object' && req.body !== null
-      ? (req.body as { refreshToken?: unknown }).refreshToken
-      : undefined) ?? readCookie(req, REFRESH_COOKIE_NAME);
-
-  router.post('/auth/login', limitAuthentication, async (req, res) => {
-    const { email: address, password } = loginBody.parse(req.body);
-    const session = unwrap(await service.login(address, password));
-    res.cookie(REFRESH_COOKIE_NAME, session.refreshToken, {
-      ...cookieBase,
-      maxAge: refreshCookie.maxAgeMs,
-    });
-    res.json(session);
-  });
+  // El inicio de sesión, la renovación, el cierre de sesión y el perfil los sirve el backend .NET; aquí quedan las cuentas de invitado.
 
   // Quien compra sin registrarse recibe una sesión de invitado; el límite es el mismo que el del inicio de sesión
   router.post('/auth/guest', limitAuthentication, async (_req, res) => {
@@ -91,30 +68,6 @@ export function createAuthRouter({
   router.put('/auth/guest/contact', authenticate, async (req, res) => {
     const body = guestContactBody.parse(req.body);
     res.json(unwrap(await service.setGuestContact(requireUser(req).idUser, body)));
-  });
-
-  router.post('/auth/refresh', limitRefresh, async (req, res) => {
-    const result = await service.refresh(refreshToken.parse(presentedToken(req)));
-    // Un token inválido o reutilizado no debe seguir viajando: se borra la cookie junto con la respuesta 401
-    if (!result.ok) res.clearCookie(REFRESH_COOKIE_NAME, cookieBase);
-    const session = unwrap(result);
-    res.cookie(REFRESH_COOKIE_NAME, session.refreshToken, {
-      ...cookieBase,
-      maxAge: refreshCookie.maxAgeMs,
-    });
-    res.json(session);
-  });
-
-  router.post('/auth/logout', limitRefresh, async (req, res) => {
-    const presented = presentedToken(req);
-    // Cerrar sesión sin token no tiene nada que revocar: es idempotente y solo limpia la cookie
-    if (presented !== undefined) await service.logout(refreshToken.parse(presented));
-    res.clearCookie(REFRESH_COOKIE_NAME, cookieBase);
-    res.status(204).end();
-  });
-
-  router.get('/auth/me', authenticate, async (req, res) => {
-    res.json(unwrap(await service.profile(requireUser(req).idUser)));
   });
 
   return router;

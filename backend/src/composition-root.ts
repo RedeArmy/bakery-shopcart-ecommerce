@@ -35,7 +35,6 @@ import {
   createMemoryRateLimitStore,
   createRateLimiter,
 } from './platform/rate-limit/rate-limit.js';
-import { argon2PasswordHasher } from './platform/security/passwords.js';
 import { createTokenService } from './platform/security/tokens.js';
 import { createLocalDiskStorage } from './platform/storage/local-disk-storage.js';
 import { systemClock } from './platform/system-clock.js';
@@ -53,7 +52,7 @@ export interface Container {
 }
 
 export interface ContainerOptions {
-  /** Solo para las pruebas de integración, que repiten el alta y el inicio de sesión más de cinco veces por minuto */
+  /** Solo para las pruebas de integración, que repiten el alta de invitados más de cinco veces por minuto */
   disableRateLimit?: boolean;
 }
 
@@ -112,7 +111,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
 
   const auth = createAuthModule({
     execute,
-    hasher: argon2PasswordHasher,
     tokens,
     clock,
     accessMinutes: env.ACCESS_TOKEN_MINUTES,
@@ -120,7 +118,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     secureCookies: new URL(env.APP_PUBLIC_URL).protocol === 'https:',
     authenticate: kit.authenticate,
     limitAuthentication: rateLimit(POLICIES.authentication),
-    limitRefresh: rateLimit(POLICIES.refresh),
   });
 
   const jobs = createJobRunner({

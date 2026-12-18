@@ -133,6 +133,11 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       # El mismo secreto que firma los tokens en Express: mientras conviven, un token de uno lo acepta el otro
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      # El inicio de sesión lo sirve este servicio: mismo pepper, vidas y URL pública (para la cookie Secure) que Express
+      JWT_REFRESH_PEPPER: ${JWT_REFRESH_PEPPER}
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-15}
+      REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
       # Vacío: no se exporta telemetría. Con un colector (perfil observability) se apunta aquí
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     # La imagen no escribe en disco: el sistema de archivos es de solo lectura

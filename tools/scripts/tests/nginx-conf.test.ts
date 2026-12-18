@@ -50,6 +50,17 @@ describe('docker/nginx/nginx.conf', () => {
     expect(conf).not.toMatch(/zone=catalogue/);
   });
 
+  // La autenticación tiene su propia zona: el borde corta antes que cualquier otro tope, sea cual sea el backend que responda
+  it('gives the sign-in routes served by .NET the strict authentication zone', () => {
+    const signIn = locations.find(({ selector }) =>
+      selector.includes('auth/(?:login|refresh|logout|me)'),
+    );
+    expect(signIn?.body).toMatch(/limit_req zone=auth burst=5 nodelay;/);
+    expect(signIn?.body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
+    const guests = locations.find(({ selector }) => selector === '/api/v1/auth/');
+    expect(guests?.body).toMatch(/proxy_pass http:\/\/backend_upstream;/);
+  });
+
   // Una ubicación con otra ráfaga haría que la suite e2e (una sola IP, unas 250 llamadas en menos de 40 s) volviera a recibir 429 según la velocidad del ejecutor
   it('uses the same burst in every location of the general zone', () => {
     const general = locations.filter(({ body }) => /limit_req zone=general /.test(body));
