@@ -329,12 +329,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
     expect((await api().get('/api/v1/admin/orders')).status).toBe(401);
     expect((await get(customerA.token, '/admin/orders')).status).toBe(403);
-    for (const token of [customerA.token, operator]) {
-      const status = await as(token, api().patch('/api/v1/admin/users/1')).send({
-        isActive: false,
-      });
-      expect(status.status).toBe(403);
-    }
     // Mover el stock es del personal: un cliente no puede, aunque el cuerpo sea válido
     const forbiddenEntry = await post(customerA.token, '/admin/inventory/entries', {
       idVariant,

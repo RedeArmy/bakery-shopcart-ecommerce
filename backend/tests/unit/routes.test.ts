@@ -21,7 +21,6 @@ import {
   createPaymentsRouter,
   safeFileName,
 } from '../../src/modules/payments/index.js';
-import { createUsersRouter } from '../../src/modules/users/index.js';
 import { requireRole } from '../../src/platform/http/authentication.js';
 import { createErrorHandler } from '../../src/platform/http/error-handler.js';
 import type { RouteKit } from '../../src/platform/http/route-kit.js';
@@ -264,20 +263,6 @@ describe('cart routes', () => {
       (await request(app).post('/cart/merge').set(as('7:Customer')).send({ guestToken: 'x' }))
         .status,
     ).toBe(400);
-  });
-});
-
-describe('accounts', () => {
-  it('changes the status of an account only for an administrator', async () => {
-    const { repository, calls } = fake({});
-    const app = appWith(createUsersRouter(kit, repository));
-
-    await request(app).patch('/admin/users/3').set(as('1:Administrator')).send({ isActive: false });
-    expect(calls.at(-1)).toEqual({ method: 'setUserStatus', args: [1, 3, false] });
-    expect(
-      (await request(app).patch('/admin/users/3').set(as('2:Operator')).send({ isActive: true }))
-        .status,
-    ).toBe(403);
   });
 });
 

@@ -8,7 +8,6 @@ import { createDashboardModule } from './modules/dashboard/index.js';
 import { createInventoryModule } from './modules/inventory/index.js';
 import { createOrdersModule } from './modules/orders/index.js';
 import { createPaymentsModule } from './modules/payments/index.js';
-import { createUsersModule } from './modules/users/index.js';
 import type { Env } from './platform/config/env.js';
 import { createExecutor } from './platform/db/executor.js';
 import { createSqlIdempotencyStore } from './platform/db/idempotency-store.js';
@@ -137,7 +136,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
   const routers = [
     auth.router,
     createCartModule(kit).router,
-    createUsersModule(kit).router,
     // Fase 1: sin pasarela de tarjeta; la Fase 2 la activa con las credenciales de Recurrente
     createCheckoutModule(kit, { cardAvailable: false }).router,
     createOrdersModule(kit).router,

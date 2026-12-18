@@ -28,7 +28,7 @@ public sealed class UsersReadPermissionTests(ShopCartDatabaseFixture database)
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 
     [Theory]
-    [InlineData("UPDATE dbo.Users SET IsActive = 0")]
+    [InlineData("UPDATE dbo.Users SET IDRole = 3")]
     [InlineData("DELETE FROM dbo.AuditLog")]
     [InlineData("INSERT dbo.Roles (IDRole, Name) VALUES (9, N'Root')")]
     public async Task Cannot_write_any_of_them(string statement) =>

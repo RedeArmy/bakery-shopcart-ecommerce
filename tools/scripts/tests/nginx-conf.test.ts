@@ -62,7 +62,6 @@ describe('docker/nginx/nginx.conf', () => {
 
   // El método decide el backend: si una de estas rutas fuera de .NET para todos los métodos, sus altas, ediciones y bajas dejarían de funcionar
   it.each([
-    '= /api/v1/admin/users',
     '= /api/v1/admin/audit-log',
     '~ ^/api/v1/admin/dashboard/(?:summary|sales|sales-by-category|top-products|abandoned-carts)$',
   ])('sends only the reads of %s to .NET and keeps the writes in Express', (selector) => {

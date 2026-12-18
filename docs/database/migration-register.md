@@ -77,6 +77,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0031 | `V0031__retire_the_write_procedures_served_by_dotnet.sql` | Retire the write procedures replaced by .NET | Objects | Medium | Draft |
 | V0032 | `V0032__retire_the_creation_procedures_of_the_demo_seed.sql` | Retire the creation procedures of the demo seed | Objects | Medium | Draft |
 | V0033 | `V0033__restrict_account_registration_to_customers.sql` | Registration only for customers | Permissions | High | Draft |
+| V0034 | `V0034__grant_account_status_changes_to_the_dotnet_role.sql` | Account status changes for the .NET role | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -686,6 +687,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0034: Account status changes for the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0034__grant_account_status_changes_to_the_dotnet_role.sql` |
+| SHA-256 | `43f974f19dd68adbb58756fb8fdbce32c5b9903e5aa7ffdce102c8f1bd41b85d` |
+| Description | Activating or deactivating an account moves to the .NET backend. `shopcart_writer` can update only the status, the failed attempts and the lock of an account, and revoke its refresh tokens |
+| Objects created, altered or dropped | Grants `UPDATE (IsActive, FailedAttempts, LockedUntil)` on `dbo.Users`, and `SELECT (IDUser, RevokedAt)` and `UPDATE (RevokedAt)` on `dbo.RefreshTokens` |
+| Key rules | `UPDATE` is limited by column, so the role and the password hash of an account cannot be changed by the application login (unlike `INSERT`, see V0033) |
+| Depends on | V0033 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | `SP_Users_SetStatus` stays until a later change retires it; Express no longer calls it |
+| Rollback | Revoke the grants |
+| Tests | .NET `UserStatusTests` (parity with the procedure, and what the application account can and cannot update) |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -784,3 +804,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0031 added: the write procedures replaced by .NET are retired | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0032 added: the creation procedures of the demo seed are retired | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0033 added: the registration view that only accepts customers | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0034 added: account status changes for the .NET role | Eder Yafeth Garcia Quiroa |
