@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type sql from 'mssql';
 import { describe, expect, it } from 'vitest';
 import { isTestDatabase, loadRunnerConfig } from '../src/config.js';
 import { READER_ROLE, RESTRICTED_PROCEDURES } from '../src/database.js';
-import { DEMO_ACCOUNTS, argon2idHasher } from '../src/seed-demo.js';
+import { DEMO_ACCOUNTS, argon2idHasher, seedDemoAccounts } from '../src/seed-demo.js';
 
 const base = { MIGRATION_PASSWORD: 'Abcdefg12345' };
 const enabled = {
@@ -95,6 +96,46 @@ describe('demo accounts', () => {
       'utf8',
     );
     for (const account of DEMO_ACCOUNTS) expect(guide).toContain(account.email);
+  });
+});
+
+describe('seedDemoAccounts', () => {
+  const passwords = {
+    adminPassword: 'AdminPassword1',
+    operatorPassword: 'OperatorPassword1',
+    customerPassword: 'CustomerPassword1',
+  };
+
+  it('inserts each missing account with its role and only the hash, and leaves the existing ones alone', async () => {
+    const inserted: Record<string, unknown>[] = [];
+    const pool = {
+      request() {
+        const inputs: Record<string, unknown> = {};
+        const request = {
+          input(name: string, _type: unknown, value: unknown) {
+            inputs[name] = value;
+            return request;
+          },
+          query(text: string) {
+            if (text.startsWith('INSERT')) inserted.push(inputs);
+            const exists = text.startsWith('SELECT') && inputs['email'] === 'admin@shopcart.test';
+            return Promise.resolve({ recordset: exists ? [{ Found: 1 }] : [] });
+          },
+        };
+        return request;
+      },
+    } as unknown as sql.ConnectionPool;
+
+    const seeded = await seedDemoAccounts(pool, passwords, (plain) =>
+      Promise.resolve(`hash of ${plain.length}`),
+    );
+
+    expect(seeded.map((account) => account.created)).toEqual([false, true, true, true]);
+    expect(inserted.map((inputs) => inputs['idRole'])).toEqual([2, 1, 1]);
+    expect(inserted[0]).toMatchObject({
+      email: 'operator@shopcart.test',
+      passwordHash: 'hash of 17',
+    });
   });
 });
 

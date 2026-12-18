@@ -1,6 +1,6 @@
-// Paso de semilla del catálogo de demostración. Todo entra por los procedimientos reales (con su auditoría y su libro de
-// inventario), nunca con INSERT directos: así la conciliación de existencias da cero filas y la tienda se comporta igual
-// que con datos cargados por el administrador. Cada paso mira antes si el dato ya existe, así que repetirlo no cambia nada.
+// Paso de semilla del catálogo de demostración. El catálogo, las sucursales y las cuentas bancarias los escribe el backend en
+// .NET y no tienen procedimiento: aquí se insertan en las tablas. Las existencias y los cupones sí entran por sus procedimientos,
+// así la conciliación da cero filas. Cada paso mira antes si el dato ya existe, así que repetirlo no cambia nada.
 import sql from 'mssql';
 import {
   ATTRIBUTE_FLAVOUR,
@@ -27,11 +27,11 @@ export const DEMO_ADMIN_EMAIL = 'admin@shopcart.test';
 export interface DemoStore {
   adminId(): Promise<number>;
   findCategory(name: string): Promise<number | null>;
-  createCategory(actor: number, category: DemoCategory): Promise<number>;
+  createCategory(category: DemoCategory): Promise<number>;
   findProduct(idCategory: number, name: string): Promise<number | null>;
-  createProduct(actor: number, idCategory: number, product: DemoProduct): Promise<number>;
+  createProduct(idCategory: number, product: DemoProduct): Promise<number>;
   findVariant(sku: string): Promise<number | null>;
-  createVariant(actor: number, idProduct: number, variant: DemoVariant): Promise<number>;
+  createVariant(idProduct: number, variant: DemoVariant): Promise<number>;
   registerStock(actor: number, idVariant: number, quantity: number, reason: string): Promise<void>;
   findCoupon(code: string): Promise<number | null>;
   createCoupon(
@@ -41,9 +41,9 @@ export interface DemoStore {
     idCategory: number | null,
   ): Promise<number>;
   findBankAccount(bankName: string, accountNumber: string): Promise<number | null>;
-  createBankAccount(actor: number, account: DemoBankAccount): Promise<number>;
+  createBankAccount(account: DemoBankAccount): Promise<number>;
   findBranch(name: string): Promise<number | null>;
-  createBranch(actor: number, branch: DemoBranch): Promise<number>;
+  createBranch(branch: DemoBranch): Promise<number>;
 }
 
 export interface DemoSummary {
@@ -56,7 +56,7 @@ export interface DemoSummary {
   branches: number;
 }
 
-/** Atributos de una variante como el arreglo JSON que espera SP_Variants_SetAttributes. */
+/** Atributos de una variante como el arreglo JSON que la inserción de la variante reparte en sus tablas. */
 export function variantAttributes(variant: DemoVariant): string {
   const attributes = [{ name: ATTRIBUTE_SIZE, value: variant.size }];
   if (variant.flavour !== undefined) {
@@ -87,18 +87,18 @@ export async function seedDemoCatalogue(store: DemoStore, now: Date): Promise<De
 
   await inSequence(DEMO_CATEGORIES, async (category) => {
     const existingCategory = await store.findCategory(category.name);
-    const idCategory = existingCategory ?? (await store.createCategory(actor, category));
+    const idCategory = existingCategory ?? (await store.createCategory(category));
     if (existingCategory === null) summary.categories += 1;
     categoryIds.set(category.name, idCategory);
 
     await inSequence(category.products, async (product) => {
       const existingProduct = await store.findProduct(idCategory, product.name);
-      const idProduct = existingProduct ?? (await store.createProduct(actor, idCategory, product));
+      const idProduct = existingProduct ?? (await store.createProduct(idCategory, product));
       if (existingProduct === null) summary.products += 1;
 
       await inSequence(product.variants, async (variant) => {
         if ((await store.findVariant(variant.sku)) !== null) return;
-        const idVariant = await store.createVariant(actor, idProduct, variant);
+        const idVariant = await store.createVariant(idProduct, variant);
         summary.variants += 1;
         if (variant.stock > 0) {
           await store.registerStock(actor, idVariant, variant.stock, DEMO_STOCK_REASON);
@@ -123,13 +123,13 @@ export async function seedDemoCatalogue(store: DemoStore, now: Date): Promise<De
 
   await inSequence(DEMO_BANK_ACCOUNTS, async (account) => {
     if ((await store.findBankAccount(account.bankName, account.accountNumber)) !== null) return;
-    await store.createBankAccount(actor, account);
+    await store.createBankAccount(account);
     summary.bankAccounts += 1;
   });
 
   await inSequence(DEMO_BRANCHES, async (branch) => {
     if ((await store.findBranch(branch.name)) !== null) return;
-    await store.createBranch(actor, branch);
+    await store.createBranch(branch);
     summary.branches += 1;
   });
 
@@ -149,6 +149,16 @@ export function createSqlDemoStore(pool: sql.ConnectionPool): DemoStore {
     return result.recordset[0]?.Id ?? null;
   };
 
+  // Las sentencias de cada alta terminan en SELECT SCOPE_IDENTITY() AS Id
+  const insert = async (
+    text: string,
+    bind: (request: sql.Request) => sql.Request,
+  ): Promise<number> => {
+    const id = await lookup(text, bind);
+    if (id === null) throw new Error('The insert of a demo record returned no identifier.');
+    return id;
+  };
+
   return {
     async adminId() {
       const id = await lookup('SELECT IDUser AS Id FROM dbo.Users WHERE Email = @email;', (r) =>
@@ -165,58 +175,67 @@ export function createSqlDemoStore(pool: sql.ConnectionPool): DemoStore {
       lookup('SELECT IDCategory AS Id FROM dbo.Categories WHERE Name = @name;', (r) =>
         r.input('name', sql.NVarChar(80), name),
       ),
-    async createCategory(actor, category) {
-      const result = await pool
-        .request()
-        .input('IDActor', sql.Int, actor)
-        .input('Name', sql.NVarChar(80), category.name)
-        .input('Description', sql.NVarChar(300), category.description)
-        .output('IDCategory', sql.Int)
-        .execute('dbo.SP_Categories_Create');
-      return result.output['IDCategory'] as number;
-    },
+    createCategory: (category) =>
+      insert(
+        `INSERT INTO dbo.Categories (Name, Description) VALUES (@name, @description);
+         SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;`,
+        (r) =>
+          r
+            .input('name', sql.NVarChar(80), category.name)
+            .input('description', sql.NVarChar(300), category.description),
+      ),
     findProduct: (idCategory, name) =>
       lookup(
         'SELECT IDProduct AS Id FROM dbo.Products WHERE IDCategory = @category AND Name = @name;',
         (r) => r.input('category', sql.Int, idCategory).input('name', sql.NVarChar(150), name),
       ),
-    async createProduct(actor, idCategory, product) {
-      const result = await pool
-        .request()
-        .input('IDActor', sql.Int, actor)
-        .input('IDCategory', sql.Int, idCategory)
-        .input('Name', sql.NVarChar(150), product.name)
-        .input('Description', sql.NVarChar(1000), product.description)
-        .input('LeadTimeDays', sql.TinyInt, product.leadTimeDays)
-        .output('IDProduct', sql.Int)
-        .execute('dbo.SP_Products_Create');
-      return result.output['IDProduct'] as number;
-    },
+    createProduct: (idCategory, product) =>
+      insert(
+        `INSERT INTO dbo.Products (IDCategory, Name, Description, LeadTimeDays)
+         VALUES (@category, @name, @description, @leadTimeDays);
+         SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;`,
+        (r) =>
+          r
+            .input('category', sql.Int, idCategory)
+            .input('name', sql.NVarChar(150), product.name)
+            .input('description', sql.NVarChar(1000), product.description)
+            .input('leadTimeDays', sql.TinyInt, product.leadTimeDays),
+      ),
     findVariant: (sku) =>
       lookup('SELECT IDVariant AS Id FROM dbo.Variants WHERE SKU = @sku;', (r) =>
         r.input('sku', sql.NVarChar(40), sku),
       ),
-    async createVariant(actor, idProduct, variant) {
-      const result = await pool
-        .request()
-        .input('IDActor', sql.Int, actor)
-        .input('IDProduct', sql.Int, idProduct)
-        .input('SKU', sql.NVarChar(40), variant.sku)
-        .input('PriceText', sql.VarChar(20), variant.price)
-        .input('Attributes', sql.NVarChar(sql.MAX), variantAttributes(variant))
-        .input('UnitsPerPack', sql.Int, variant.unitsPerPack ?? 1)
-        .input('StockSku', sql.NVarChar(40), variant.sharesStockWith ?? null).query<{
-        Id: number;
-      }>(`
-          DECLARE @IDVariant INT, @Price DECIMAL(18,2) = CAST(@PriceText AS DECIMAL(18,2));
-          -- A packaging that shares the stock draws it from the variant that holds it, which already exists (it is created first)
-          DECLARE @IDStockVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = @StockSku);
-          EXEC dbo.SP_Variants_Create @IDActor = @IDActor, @IDProduct = @IDProduct, @SKU = @SKU, @Price = @Price,
-                                      @Attributes = @Attributes, @UnitsPerPack = @UnitsPerPack,
-                                      @IDStockVariant = @IDStockVariant, @IDVariant = @IDVariant OUTPUT;
-          SELECT @IDVariant AS Id;`);
-      return result.recordset[0]?.Id as number;
-    },
+    // La variante y sus atributos van en una transacción: una variante a medias no se volvería a completar, porque la
+    // siguiente corrida la encuentra por su SKU
+    createVariant: (idProduct, variant) =>
+      insert(
+        `SET XACT_ABORT ON;
+         BEGIN TRANSACTION;
+         -- A packaging that shares the stock draws it from the variant that holds it, which already exists (it is created first)
+         DECLARE @IDStockVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = @StockSku);
+         INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant)
+         VALUES (@IDProduct, @SKU, CAST(@PriceText AS DECIMAL(18,2)), @UnitsPerPack, @IDStockVariant);
+         DECLARE @IDVariant INT = SCOPE_IDENTITY();
+
+         DECLARE @Parsed TABLE (Name NVARCHAR(40), Value NVARCHAR(60));
+         INSERT INTO @Parsed (Name, Value)
+         SELECT Name, Value FROM OPENJSON(@Attributes) WITH (Name NVARCHAR(40) '$.name', Value NVARCHAR(60) '$.value');
+         INSERT INTO dbo.Attributes (Name)
+         SELECT p.Name FROM @Parsed AS p WHERE NOT EXISTS (SELECT 1 FROM dbo.Attributes AS a WHERE a.Name = p.Name);
+         INSERT INTO dbo.VariantAttributes (IDVariant, IDAttribute, Value)
+         SELECT @IDVariant, a.IDAttribute, p.Value FROM @Parsed AS p JOIN dbo.Attributes AS a ON a.Name = p.Name;
+
+         COMMIT TRANSACTION;
+         SELECT @IDVariant AS Id;`,
+        (r) =>
+          r
+            .input('IDProduct', sql.Int, idProduct)
+            .input('SKU', sql.NVarChar(40), variant.sku)
+            .input('PriceText', sql.VarChar(20), variant.price)
+            .input('Attributes', sql.NVarChar(sql.MAX), variantAttributes(variant))
+            .input('UnitsPerPack', sql.Int, variant.unitsPerPack ?? 1)
+            .input('StockSku', sql.NVarChar(40), variant.sharesStockWith ?? null),
+      ),
     async registerStock(actor, idVariant, quantity, reason) {
       await pool
         .request()
@@ -265,32 +284,32 @@ export function createSqlDemoStore(pool: sql.ConnectionPool): DemoStore {
       lookup('SELECT IDBranch AS Id FROM dbo.Branches WHERE Name = @name AND IsActive = 1;', (r) =>
         r.input('name', sql.NVarChar(80), name),
       ),
-    async createBranch(actor, branch) {
-      const result = await pool
-        .request()
-        .input('IDActor', sql.Int, actor)
-        .input('Name', sql.NVarChar(80), branch.name)
-        .input('Line1', sql.NVarChar(200), branch.line1)
-        .input('Municipality', sql.NVarChar(80), branch.municipality)
-        .input('Department', sql.NVarChar(80), branch.department)
-        .input('Phone', sql.NVarChar(20), branch.phone)
-        .input('OpeningHours', sql.NVarChar(200), branch.openingHours)
-        .output('IDBranch', sql.Int)
-        .execute('dbo.SP_Branches_Create');
-      return result.output['IDBranch'] as number;
-    },
-    async createBankAccount(actor, account) {
-      const result = await pool
-        .request()
-        .input('IDActor', sql.Int, actor)
-        .input('BankName', sql.NVarChar(80), account.bankName)
-        .input('AccountType', sql.NVarChar(12), account.accountType)
-        .input('AccountNumber', sql.NVarChar(30), account.accountNumber)
-        .input('HolderName', sql.NVarChar(120), account.holderName)
-        .input('Instructions', sql.NVarChar(300), account.instructions)
-        .output('IDSaved', sql.Int)
-        .execute('dbo.SP_BankAccounts_Save');
-      return result.output['IDSaved'] as number;
-    },
+    createBranch: (branch) =>
+      insert(
+        `INSERT INTO dbo.Branches (Name, Line1, Municipality, Department, Phone, OpeningHours)
+         VALUES (@name, @line1, @municipality, @department, @phone, @openingHours);
+         SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;`,
+        (r) =>
+          r
+            .input('name', sql.NVarChar(80), branch.name)
+            .input('line1', sql.NVarChar(200), branch.line1)
+            .input('municipality', sql.NVarChar(80), branch.municipality)
+            .input('department', sql.NVarChar(80), branch.department)
+            .input('phone', sql.NVarChar(20), branch.phone)
+            .input('openingHours', sql.NVarChar(200), branch.openingHours),
+      ),
+    createBankAccount: (account) =>
+      insert(
+        `INSERT INTO dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName, Instructions)
+         VALUES (@bank, @type, @number, @holder, @instructions);
+         SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;`,
+        (r) =>
+          r
+            .input('bank', sql.NVarChar(80), account.bankName)
+            .input('type', sql.NVarChar(12), account.accountType)
+            .input('number', sql.NVarChar(30), account.accountNumber)
+            .input('holder', sql.NVarChar(120), account.holderName)
+            .input('instructions', sql.NVarChar(300), account.instructions),
+      ),
   };
 }
