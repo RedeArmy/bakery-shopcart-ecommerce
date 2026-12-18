@@ -25,12 +25,12 @@ All configuration comes from environment variables, validated with zod at start-
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
 | `PORT` | `3000` | API port inside the container |
 | `LOG_LEVEL` | `info` | pino level |
-| `JWT_ACCESS_SECRET` | generated | Signing secret of access tokens, shared by Express and the .NET backend |
-| `JWT_REFRESH_PEPPER` | generated | Pepper for the HMAC-SHA256 hash of refresh tokens, shared by Express and the .NET backend (the sign-in is served by .NET) |
-| `ACCESS_TOKEN_MINUTES` | `15` | Access token lifetime in minutes |
-| `REFRESH_TOKEN_DAYS` | `7` | Refresh token lifetime in days, also the `Max-Age` of its cookie |
+| `JWT_ACCESS_SECRET` | generated | Secret of the access tokens: the .NET backend signs them and both backends verify them |
+| `JWT_REFRESH_PEPPER` | generated | Pepper for the HMAC-SHA256 hash of refresh tokens. Only the .NET backend reads it (it serves the sign-in, the renewal and the guest sessions); it must have at least 24 characters or the service does not start |
+| `ACCESS_TOKEN_MINUTES` | `15` | Access token lifetime in minutes (.NET backend) |
+| `REFRESH_TOKEN_DAYS` | `7` | Refresh token lifetime in days, also the `Max-Age` of its cookie (.NET backend) |
 | `CORS_ORIGINS` | `http://localhost:8080` | Comma-separated allow-list |
-| `APP_PUBLIC_URL` | `http://localhost:8080` | Public shop URL (gateway `success_url` and `cancel_url`) |
+| `APP_PUBLIC_URL` | `http://localhost:8080` | Public shop URL. The .NET backend marks the session cookie `Secure` when it is `https` |
 | `JOBS_ENABLED` | `true` | `false` stops this instance from running the background jobs (the other replicas keep running them) |
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry (10 to 3600) |
 | `JOB_PURGE_HOURS` | `24` | Hours between purges of expired idempotency keys (1 to 168) |

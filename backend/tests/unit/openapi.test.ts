@@ -51,9 +51,7 @@ const env = loadEnv({
   NODE_ENV: 'test',
   DB_APP_USER: 'shopcart_app',
   DB_APP_PASSWORD: 'secret',
-  APP_PUBLIC_URL: 'http://localhost:8080',
   JWT_ACCESS_SECRET: 'a-test-secret-of-sufficient-length',
-  JWT_REFRESH_PEPPER: 'a-test-pepper-of-sufficient-length',
 });
 
 /** Operaciones que ya sirve el backend .NET (nginx les da la ruta): el contrato las sigue describiendo, Express ya no las atiende. */
