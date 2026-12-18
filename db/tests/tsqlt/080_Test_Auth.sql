@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Auth (clase de pruebas tSQLt)
-   Version  : 1.0.0
+   Version  : 1.1.0
    Cambio   : Cuentas, bloqueo progresivo y tokens de refresco con detección de reutilización
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
@@ -19,43 +19,6 @@ BEGIN
     INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
     VALUES (3, N'admin@shopcart.test', N'not-a-real-hash', N'Test Admin'),
            (1, N'customer@shopcart.test', N'not-a-real-hash', N'Test Customer');
-END;
-GO
-
--- Registro ----------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Auth.[test registering creates a customer with the trimmed email]
-AS
-BEGIN
-    DECLARE @IDUser INT;
-    EXEC dbo.SP_Users_Register @Email = N'  new.customer@shopcart.test ', @PasswordHash = N'hash', @FullName = N' New Customer ',
-         @Phone = N'55550000', @IDUser = @IDUser OUTPUT;
-
-    DECLARE @Role INT = (SELECT IDRole FROM dbo.Users WHERE IDUser = @IDUser);
-    DECLARE @Email NVARCHAR(256) = (SELECT Email FROM dbo.Users WHERE IDUser = @IDUser);
-    DECLARE @Active INT = (SELECT CAST(IsActive AS INT) FROM dbo.Users WHERE IDUser = @IDUser);
-
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Role;
-    EXEC tSQLt.AssertEqualsString @Expected = N'new.customer@shopcart.test', @Actual = @Email;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Active;
-END;
-GO
-
-CREATE PROCEDURE Test_Auth.[test an email already registered answers a conflict whatever its case]
-AS
-BEGIN
-    DECLARE @IDUser INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%already registered%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Users_Register @Email = N'CUSTOMER@shopcart.test', @PasswordHash = N'hash', @FullName = N'Someone', @IDUser = @IDUser OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Auth.[test an email without an at sign is rejected as an invalid parameter]
-AS
-BEGIN
-    DECLARE @IDUser INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%required%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Users_Register @Email = N'not-an-email', @PasswordHash = N'hash', @FullName = N'Someone', @IDUser = @IDUser OUTPUT;
 END;
 GO
 

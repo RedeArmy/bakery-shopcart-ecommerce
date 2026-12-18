@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Guests y Test_GuestOrders (clases de pruebas tSQLt)
-   Version  : 1.0.0
+   Version  : 1.1.0
    Cambio   : Cuentas de invitado: alta, contacto, recuperación, reglas del carrito, cupones por correo y pedido
    Autor    : Equipo ShopCart   Fecha: 2026-11-06
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
@@ -124,18 +124,6 @@ END;
 GO
 
 -- Cuentas reales y correos de invitado --------------------------------------------------------
-
-CREATE PROCEDURE Test_Guests.[test someone can register with the email they used as a guest]
-AS
-BEGIN
-    DECLARE @Guest INT, @Registered INT;
-    EXEC dbo.SP_Users_CreateGuest @IDUser = @Guest OUTPUT;
-    EXEC dbo.SP_Users_SetGuestContact @IDUser = @Guest, @Email = N'later@example.test', @FullName = N'Later';
-    EXEC dbo.SP_Users_Register @Email = N'later@example.test', @PasswordHash = N'hash', @FullName = N'Later', @IDUser = @Registered OUTPUT;
-    DECLARE @Accounts INT = (SELECT COUNT(*) FROM dbo.Users WHERE Email = N'later@example.test');
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Accounts;
-END;
-GO
 
 CREATE PROCEDURE Test_Guests.[test two real accounts still cannot share an email]
 AS

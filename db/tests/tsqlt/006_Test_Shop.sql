@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Shop (clase de ayuda de tSQLt, sin pruebas propias)
-   Version  : 1.0.0
+   Version  : 1.1.0
    Cambio   : Tienda de ejemplo y consultas cortas que comparten las pruebas del carrito y de los cupones
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
@@ -72,5 +72,28 @@ BEGIN
                  (N'Wedding tier', N'W-WEDDING', 500.00),
                  (N'Equal share', N'EQ-1', 100.00), (N'Equal share', N'EQ-2', 100.00), (N'Equal share', N'EQ-3', 100.00)) AS v (Product, SKU, Price)
     JOIN dbo.Products AS pr ON pr.Name = v.Product;
+END;
+GO
+
+-- Datos que las pruebas necesitan y que la aplicación crea desde el backend .NET
+CREATE PROCEDURE Test_Shop.NewAddress @IDUser INT, @IDAddress INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
+    VALUES (@IDUser, N'Home', N'Ana', N'55550000', N'5th Avenue 10-20', N'Guatemala', N'Guatemala');
+    SET @IDAddress = SCOPE_IDENTITY();
+END;
+GO
+
+-- El efectivo solo vale para recoger, como lo exige la restricción de la tabla
+CREATE PROCEDURE Test_Shop.NewPaymentMethod @Kind NVARCHAR(10), @Title NVARCHAR(80), @IDPaymentMethod TINYINT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET @IDPaymentMethod = (SELECT ISNULL(MAX(IDPaymentMethod), 0) + 1 FROM dbo.PaymentMethods);
+    INSERT INTO dbo.PaymentMethods (IDPaymentMethod, Code, Name, Kind, Title, AppliesToDelivery, AppliesToPickup)
+    VALUES (@IDPaymentMethod, CONCAT(UPPER(@Kind), N'_', @IDPaymentMethod), @Title, @Kind, @Title,
+            CASE WHEN @Kind = N'Cash' THEN 0 ELSE 1 END, 1);
 END;
 GO

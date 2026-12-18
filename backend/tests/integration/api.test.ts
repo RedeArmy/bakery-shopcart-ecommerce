@@ -119,21 +119,20 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     num(
       (
         await admin.query(
-          `DECLARE @id INT;
-           EXEC dbo.SP_Addresses_Save @IDUser = ${userOf(token)}, @Label = N'Home', @Recipient = N'${recipient}', @Phone = N'55550000',
-                @Line1 = N'5th Avenue 10-20', @Municipality = N'Guatemala', @Department = N'Guatemala', @IDSavedAddress = @id OUTPUT;
-           SELECT @id AS IDAddress;`,
+          `INSERT INTO dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
+           OUTPUT INSERTED.IDAddress
+           VALUES (${userOf(token)}, N'Home', N'${recipient}', N'55550000', N'5th Avenue 10-20', N'Guatemala', N'Guatemala');`,
         )
       ).recordset[0],
       'IDAddress',
     );
 
-  // Las cuentas las crea el backend .NET: aquí se siembran con el procedimiento y el mismo hash que verifica el inicio de sesión
+  // Las cuentas las crea el backend .NET: aquí se siembran con el mismo hash que verifica el inicio de sesión
   const seedAccount = async (email: string, fullName: string): Promise<void> => {
     const hash = await argon2PasswordHasher.hash(password);
     await admin.query(
-      `DECLARE @id INT;
-       EXEC dbo.SP_Users_Register @Email = N'${email}', @PasswordHash = N'${hash}', @FullName = N'${fullName}', @IDUser = @id OUTPUT;`,
+      `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
+       VALUES (1, N'${email}', N'${hash}', N'${fullName}');`,
     );
   };
 

@@ -16,8 +16,8 @@ internal static partial class DatabaseScripts
     }
 
     /// <summary>
-    /// Los procedimientos que ya no existen en la base del producto pero que siguen siendo el oráculo de las pruebas de paridad: las
-    /// lecturas que ahora responde .NET se comparan con lo que devolvían. Viven junto a las pruebas y se aplican después de los objetos.
+    /// Los procedimientos que ya no existen en la base del producto pero que siguen siendo el oráculo de las pruebas de paridad: lo
+    /// que ahora responde o escribe .NET se compara con lo que ellos hacían. Viven junto a las pruebas y se aplican después de los objetos.
     /// </summary>
     public static IEnumerable<string> ReferenceProcedures() =>
         Directory.GetFiles(Path.Combine(Root, "dotnet", "tests", "ShopCart.Host.Tests", "ReferenceProcedures"), "R*.sql").OrderBy(Number);
