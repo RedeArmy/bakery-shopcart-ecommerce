@@ -1,6 +1,5 @@
 import type { Express } from 'express';
 import { createAuditModule } from './modules/audit/index.js';
-import { createAuthModule } from './modules/auth/index.js';
 import { createCartModule } from './modules/cart/index.js';
 import { createCheckoutModule } from './modules/checkout/index.js';
 import { createCouponsModule } from './modules/coupons/index.js';
@@ -109,17 +108,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     proofMaxBytes: env.PAYMENT_PROOF_MAX_BYTES,
   };
 
-  const auth = createAuthModule({
-    execute,
-    tokens,
-    clock,
-    accessMinutes: env.ACCESS_TOKEN_MINUTES,
-    refreshTokenDays: env.REFRESH_TOKEN_DAYS,
-    secureCookies: new URL(env.APP_PUBLIC_URL).protocol === 'https:',
-    authenticate: kit.authenticate,
-    limitAuthentication: rateLimit(POLICIES.authentication),
-  });
-
   const jobs = createJobRunner({
     jobs: buildJobs(createSqlJobs(execute), {
       expireEverySeconds: env.JOB_EXPIRE_SECONDS,
@@ -131,7 +119,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
   });
 
   const routers = [
-    auth.router,
     createCartModule(kit).router,
     // Fase 1: sin pasarela de tarjeta; la Fase 2 la activa con las credenciales de Recurrente
     createCheckoutModule(kit, { cardAvailable: false }).router,

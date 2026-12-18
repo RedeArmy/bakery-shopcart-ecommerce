@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { createSqlAuthRepository } from '../../src/modules/auth/infrastructure/sql-auth-repository.js';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
 import { createSqlCartRepository } from '../../src/modules/cart/infrastructure/sql-cart-repository.js';
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
@@ -110,26 +109,6 @@ const cases: Case[] = [
     'dbo.SP_Cart_MergeGuest',
     ['IDUser', 'GuestToken'],
     ['IDCart'],
-  ],
-  // Cuentas de invitado
-  [
-    'createGuest',
-    (e) => createSqlAuthRepository(e).createGuest(),
-    'dbo.SP_Users_CreateGuest',
-    [],
-    ['IDUser'],
-  ],
-  [
-    'setGuestContact',
-    (e) =>
-      createSqlAuthRepository(e).setGuestContact({
-        idUser: 1,
-        email: 'a@b.test',
-        fullName: 'a',
-        phone: null,
-      }),
-    'dbo.SP_Users_SetGuestContact',
-    ['IDUser', 'Email', 'FullName', 'Phone'],
   ],
   // Cupones
   [
