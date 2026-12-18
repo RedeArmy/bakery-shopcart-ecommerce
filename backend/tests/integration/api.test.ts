@@ -1023,7 +1023,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       const [created] = await rowsOf(
         `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName, IsGuest)
          OUTPUT INSERTED.IDUser
-         VALUES (1, N'guest-${runId}@guest.invalid', N'!', N'Invitado', 1);`,
+         VALUES (1, N'guest-${runId}@guest.invalid', N'!', N'Guest', 1);`,
       );
       const idUser = num(created, 'IDUser');
       return { token: await signer.signAccess({ idUser, role: 'Customer' }), idUser };
