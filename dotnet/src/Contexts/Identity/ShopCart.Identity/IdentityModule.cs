@@ -9,6 +9,7 @@ using ShopCart.Identity.Features.CreateAddress;
 using ShopCart.Identity.Features.ListAddresses;
 using ShopCart.Identity.Features.ListUsers;
 using ShopCart.Identity.Features.RegisterUser;
+using ShopCart.Identity.Features.SetUserStatus;
 using ShopCart.Identity.Features.UpdateAddress;
 using ShopCart.Identity.Infrastructure;
 using ShopCart.SharedKernel;
@@ -27,6 +28,9 @@ public static class IdentityModule
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         services.AddDbContext<RegistrationDbContext>((provider, options) => options
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
+        services.AddDbContext<AccountAdministrationDbContext>((provider, options) => options
+            .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
+        services.AddScoped<ICommandHandler<SetUserStatusCommand, UserStatusResponse>, SetUserStatusHandler>();
         services.AddScoped<ICommandHandler<RegisterUserCommand, RegisteredUserResponse>, RegisterUserHandler>();
         services.AddScoped<IQueryHandler<ListAddressesQuery, IReadOnlyList<AddressResponse>>, ListAddressesHandler>();
         services.AddScoped<ICommandHandler<CreateAddressCommand, AddressIdResponse>, CreateAddressHandler>();
@@ -42,6 +46,7 @@ public static class IdentityModule
             .HasApiVersion(new ApiVersion(1, 0));
 
         ListUsersEndpoint.Map(administration);
+        SetUserStatusEndpoint.Map(administration, WriteRequests.Policy);
 
         var authentication = routes
             .NewVersionedApi("Authentication")
