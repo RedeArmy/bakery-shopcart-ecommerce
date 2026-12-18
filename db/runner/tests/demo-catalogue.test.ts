@@ -35,8 +35,7 @@ class MemoryStore implements DemoStore {
   findCategory(name: string) {
     return Promise.resolve(this.categories.get(name) ?? null);
   }
-  createCategory(actor: number, category: { name: string }) {
-    this.actors.add(actor);
+  createCategory(category: { name: string }) {
     const id = this.next();
     this.categories.set(category.name, id);
     return Promise.resolve(id);
@@ -44,8 +43,7 @@ class MemoryStore implements DemoStore {
   findProduct(idCategory: number, name: string) {
     return Promise.resolve(this.products.get(`${idCategory}|${name}`) ?? null);
   }
-  createProduct(actor: number, idCategory: number, product: { name: string }) {
-    this.actors.add(actor);
+  createProduct(idCategory: number, product: { name: string }) {
     const id = this.next();
     this.products.set(`${idCategory}|${product.name}`, id);
     return Promise.resolve(id);
@@ -53,8 +51,7 @@ class MemoryStore implements DemoStore {
   findVariant(sku: string) {
     return Promise.resolve(this.variants.get(sku) ?? null);
   }
-  createVariant(actor: number, _idProduct: number, variant: DemoVariant) {
-    this.actors.add(actor);
+  createVariant(_idProduct: number, variant: DemoVariant) {
     const id = this.next();
     this.variants.set(variant.sku, id);
     return Promise.resolve(id);
@@ -83,13 +80,11 @@ class MemoryStore implements DemoStore {
   findBranch(name: string) {
     return Promise.resolve(this.branches.has(name) ? 1 : null);
   }
-  createBranch(actor: number, branch: { name: string }) {
-    this.actors.add(actor);
+  createBranch(branch: { name: string }) {
     this.branches.add(branch.name);
     return Promise.resolve(this.next());
   }
-  createBankAccount(actor: number, account: { bankName: string; accountNumber: string }) {
-    this.actors.add(actor);
+  createBankAccount(account: { bankName: string; accountNumber: string }) {
     this.bankAccounts.add(`${account.bankName}|${account.accountNumber}`);
     return Promise.resolve(this.next());
   }

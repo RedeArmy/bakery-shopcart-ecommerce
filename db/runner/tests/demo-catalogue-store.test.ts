@@ -126,32 +126,31 @@ describe('createSqlDemoStore: lookups', () => {
   );
 });
 
-describe('createSqlDemoStore: creation through the real procedures', () => {
-  it('creates a category with SP_Categories_Create and returns its output identifier', async () => {
-    const { pool, calls } = fakePool(() => ({ output: { IDCategory: 5 } }));
-    const id = await createSqlDemoStore(pool).createCategory(1, {
+describe('createSqlDemoStore: creation', () => {
+  it('inserts a category and returns its identifier', async () => {
+    const { pool, calls } = fakePool(() => ({ recordset: [{ Id: 5 }] }));
+    const id = await createSqlDemoStore(pool).createCategory({
       name: 'Pasteles',
       description: 'For parties',
       products: [],
     });
     expect(id).toBe(5);
-    expect(calls[0]).toMatchObject({
-      kind: 'execute',
-      text: 'dbo.SP_Categories_Create',
-      outputs: ['IDCategory'],
-    });
-    expect(calls[0]?.inputs).toMatchObject({
-      IDActor: 1,
-      Name: 'Pasteles',
-      Description: 'For parties',
-    });
+    expect(calls[0]?.text).toContain('INSERT INTO dbo.Categories');
+    expect(calls[0]?.inputs).toEqual({ name: 'Pasteles', description: 'For parties' });
   });
 
-  it('creates a product with SP_Products_Create and its lead time', async () => {
-    const { pool, calls } = fakePool(() => ({ output: { IDProduct: 9 } }));
-    expect(await createSqlDemoStore(pool).createProduct(1, 5, product)).toBe(9);
-    expect(calls[0]).toMatchObject({ kind: 'execute', text: 'dbo.SP_Products_Create' });
-    expect(calls[0]?.inputs).toMatchObject({ IDCategory: 5, Name: 'Pastel', LeadTimeDays: 1 });
+  it('inserts a product with its category and lead time', async () => {
+    const { pool, calls } = fakePool(() => ({ recordset: [{ Id: 9 }] }));
+    expect(await createSqlDemoStore(pool).createProduct(5, product)).toBe(9);
+    expect(calls[0]?.text).toContain('INSERT INTO dbo.Products');
+    expect(calls[0]?.inputs).toMatchObject({ category: 5, name: 'Pastel', leadTimeDays: 1 });
+  });
+
+  it('stops when an insert returns no identifier', async () => {
+    const { pool } = fakePool();
+    await expect(createSqlDemoStore(pool).createProduct(5, product)).rejects.toThrow(
+      /no identifier/,
+    );
   });
 
   it('creates a packaging that draws its units from the variant that holds the stock', async () => {
@@ -164,24 +163,24 @@ describe('createSqlDemoStore: creation through the real procedures', () => {
       unitsPerPack: 6,
       sharesStockWith: 'PAN-CHA-12',
     };
-    expect(await createSqlDemoStore(pool).createVariant(1, 9, bag)).toBe(12);
+    expect(await createSqlDemoStore(pool).createVariant(9, bag)).toBe(12);
     const call = calls[0];
-    expect(call?.text).toContain('@UnitsPerPack = @UnitsPerPack');
-    expect(call?.text).toContain('@IDStockVariant = @IDStockVariant');
+    expect(call?.text).toContain('@UnitsPerPack, @IDStockVariant');
     expect(call?.inputs).toMatchObject({ UnitsPerPack: 6, StockSku: 'PAN-CHA-12' });
   });
 
   it('creates a variant with one unit per pack and no shared stock by default', async () => {
     const { pool, calls } = fakePool(() => ({ recordset: [{ Id: 11 }] }));
-    await createSqlDemoStore(pool).createVariant(1, 9, variant);
+    await createSqlDemoStore(pool).createVariant(9, variant);
     expect(calls[0]?.inputs).toMatchObject({ UnitsPerPack: 1, StockSku: null });
   });
 
   it('creates a variant sending the price as text that SQL converts to DECIMAL(18,2), never as a number', async () => {
     const { pool, calls } = fakePool(() => ({ recordset: [{ Id: 11 }] }));
-    expect(await createSqlDemoStore(pool).createVariant(1, 9, variant)).toBe(11);
+    expect(await createSqlDemoStore(pool).createVariant(9, variant)).toBe(11);
     const call = calls[0];
-    expect(call?.text).toContain('dbo.SP_Variants_Create');
+    expect(call?.text).toContain('INSERT INTO dbo.VariantAttributes');
+    expect(call?.text).toContain('BEGIN TRANSACTION');
     expect(call?.text).toContain('CAST(@PriceText AS DECIMAL(18,2))');
     expect(call?.inputs['PriceText']).toBe('145.00');
     expect(typeof call?.inputs['PriceText']).toBe('string');
@@ -220,9 +219,9 @@ describe('createSqlDemoStore: creation through the real procedures', () => {
     });
   });
 
-  it('creates a branch with SP_Branches_Create and returns its output identifier', async () => {
-    const { pool, calls } = fakePool(() => ({ output: { IDBranch: 4 } }));
-    const id = await createSqlDemoStore(pool).createBranch(1, {
+  it('inserts a branch and returns its identifier', async () => {
+    const { pool, calls } = fakePool(() => ({ recordset: [{ Id: 4 }] }));
+    const id = await createSqlDemoStore(pool).createBranch({
       name: 'Central Branch',
       line1: '6th Avenue',
       municipality: 'Guatemala',
@@ -231,17 +230,13 @@ describe('createSqlDemoStore: creation through the real procedures', () => {
       openingHours: 'Monday to Saturday',
     });
     expect(id).toBe(4);
-    expect(calls[0]).toMatchObject({
-      kind: 'execute',
-      text: 'dbo.SP_Branches_Create',
-      outputs: ['IDBranch'],
-    });
-    expect(calls[0]?.inputs).toMatchObject({ Name: 'Central Branch', Phone: '2222-1111' });
+    expect(calls[0]?.text).toContain('INSERT INTO dbo.Branches');
+    expect(calls[0]?.inputs).toMatchObject({ name: 'Central Branch', phone: '2222-1111' });
   });
 
-  it('saves a bank account with SP_BankAccounts_Save and returns the saved identifier', async () => {
-    const { pool, calls } = fakePool(() => ({ output: { IDSaved: 2 } }));
-    const id = await createSqlDemoStore(pool).createBankAccount(1, {
+  it('inserts a bank account and returns its identifier', async () => {
+    const { pool, calls } = fakePool(() => ({ recordset: [{ Id: 2 }] }));
+    const id = await createSqlDemoStore(pool).createBankAccount({
       bankName: 'Example Bank',
       accountType: 'Checking',
       accountNumber: '0000-000001-1',
@@ -249,11 +244,7 @@ describe('createSqlDemoStore: creation through the real procedures', () => {
       instructions: 'A fictitious account',
     });
     expect(id).toBe(2);
-    expect(calls[0]).toMatchObject({
-      kind: 'execute',
-      text: 'dbo.SP_BankAccounts_Save',
-      outputs: ['IDSaved'],
-    });
-    expect(calls[0]?.inputs).toMatchObject({ AccountType: 'Checking', HolderName: 'Pastelería' });
+    expect(calls[0]?.text).toContain('INSERT INTO dbo.BankAccounts');
+    expect(calls[0]?.inputs).toMatchObject({ type: 'Checking', holder: 'Pastelería' });
   });
 });

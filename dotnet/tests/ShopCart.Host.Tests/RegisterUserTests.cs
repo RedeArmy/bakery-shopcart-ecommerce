@@ -65,6 +65,33 @@ public sealed class RegisterUserTests(ShopCartDatabaseFixture database)
         ((string)row["PasswordHash"]!).ShouldStartWith("$argon2id$v=19$m=19456,t=2,p=1$");
     }
 
+    // V0033: el INSERT sobre la tabla se retiró y la vista solo admite clientes, así que la base rechaza lo que el código nunca envía
+    [Theory]
+    [InlineData("INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (3, N'{0}', N'x', N'Intruso')")]
+    [InlineData("INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (1, N'{0}', N'x', N'Intruso')")]
+    [InlineData("INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (3, N'{0}', N'x', N'Intruso')")]
+    [InlineData("INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (2, N'{0}', N'x', N'Intruso')")]
+    public async Task The_application_account_cannot_create_anything_but_a_customer_through_the_registration_view(string statement)
+    {
+        var email = NewEmail();
+
+        (await database.AsApplicationAsync(string.Format(System.Globalization.CultureInfo.InvariantCulture, statement, email))).ShouldNotBeNull();
+
+        (await RowsAsync(email)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_application_account_can_create_a_customer_through_the_registration_view_and_read_its_identifier()
+    {
+        var email = NewEmail();
+
+        (await database.AsApplicationAsync(
+            $"INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) OUTPUT INSERTED.IDUser VALUES (1, N'{email}', N'x', N'Cliente')"))
+            .ShouldBeNull();
+
+        (await RowsAsync(email)).ShouldHaveSingleItem()["IDRole"].ShouldBe((byte)1);
+    }
+
     [Fact]
     public async Task Refuses_the_email_of_an_account_whatever_its_case()
     {

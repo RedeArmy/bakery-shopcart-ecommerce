@@ -75,16 +75,18 @@ export async function seedDemoAccounts(
       return;
     }
 
-    const result = await pool
+    // Las cuentas con rol solo nacen aquí: el registro público del backend crea únicamente clientes
+    await pool
       .request()
-      .input('Email', sql.NVarChar(256), account.email)
-      .input('PasswordHash', sql.NVarChar(255), await hasher(passwords[account.password]))
-      .input('FullName', sql.NVarChar(120), account.fullName)
-      .input('IDRole', sql.TinyInt, account.idRole)
-      .output('IDUser', sql.Int)
-      .output('Created', sql.Bit)
-      .execute('dbo.SP_Users_Provision');
-    seeded.push({ email: account.email, created: result.output['Created'] === true });
+      .input('email', sql.NVarChar(256), account.email)
+      .input('passwordHash', sql.NVarChar(255), await hasher(passwords[account.password]))
+      .input('fullName', sql.NVarChar(120), account.fullName)
+      .input('idRole', sql.TinyInt, account.idRole)
+      .query(
+        `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
+         VALUES (@idRole, @email, @passwordHash, @fullName);`,
+      );
+    seeded.push({ email: account.email, created: true });
   });
   return seeded;
 }

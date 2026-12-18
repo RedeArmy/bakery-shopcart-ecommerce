@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Packaging (clase de pruebas tSQLt)
-   Version  : 1.0.0
+   Version  : 1.1.0
    Cambio   : Empaques que comparten una existencia en unidades: paquetes disponibles y sobrantes, reserva, venta, cancelación y devolución
    Autor    : Equipo ShopCart   Fecha: 2026-11-09
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). Todas las variantes anteriores a V0019 traen una unidad
@@ -21,13 +21,14 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE IDRole = 2) INSERT INTO dbo.Roles (IDRole, Name) VALUES (2, N'Operator');
 
     DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Category INT = Test_Shop.CategoryId(N'Cookies');
-    DECLARE @IDProduct INT, @Unit INT, @Bag INT, @Dozen INT, @Movement BIGINT;
-    EXEC dbo.SP_Products_Create @IDActor = @Admin, @IDCategory = @Category, @Name = N'Champurradas', @IDProduct = @IDProduct OUTPUT;
-    EXEC dbo.SP_Variants_Create @IDActor = @Admin, @IDProduct = @IDProduct, @SKU = N'CHAMP-UNIT', @Price = 3.00, @IDVariant = @Unit OUTPUT;
-    EXEC dbo.SP_Variants_Create @IDActor = @Admin, @IDProduct = @IDProduct, @SKU = N'CHAMP-BAG6', @Price = 16.00,
-         @UnitsPerPack = 6, @IDStockVariant = @Unit, @IDVariant = @Bag OUTPUT;
-    EXEC dbo.SP_Variants_Create @IDActor = @Admin, @IDProduct = @IDProduct, @SKU = N'CHAMP-DOZEN', @Price = 30.00,
-         @UnitsPerPack = 12, @IDStockVariant = @Unit, @IDVariant = @Dozen OUTPUT;
+    DECLARE @IDProduct INT, @Unit INT, @Bag INT, @Movement BIGINT;
+    INSERT INTO dbo.Products (IDCategory, Name) VALUES (@Category, N'Champurradas');
+    SET @IDProduct = SCOPE_IDENTITY();
+    INSERT INTO dbo.Variants (IDProduct, SKU, Price) VALUES (@IDProduct, N'CHAMP-UNIT', 3.00);
+    SET @Unit = SCOPE_IDENTITY();
+    INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant) VALUES (@IDProduct, N'CHAMP-BAG6', 16.00, 6, @Unit);
+    SET @Bag = SCOPE_IDENTITY();
+    INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant) VALUES (@IDProduct, N'CHAMP-DOZEN', 30.00, 12, @Unit);
     EXEC dbo.SP_Inventory_RegisterEntry @IDActor = @Admin, @IDVariant = @Bag, @Quantity = 54, @Reason = N'Opening count', @IDMovement = @Movement OUTPUT;
 END;
 GO
@@ -86,39 +87,6 @@ BEGIN
     EXEC tSQLt.AssertEquals @Expected = 12, @Actual = @DozenUnits;
     EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @UnitUnits;
     EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @BagOwn;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test a packaging cannot draw from a variant of another product]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Other INT = Test_Shop.VariantId(N'B-COOKIE');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Champurradas'), @IDVariant INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%same product that holds its own stock%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Variants_Create @IDActor = @Admin, @IDProduct = @IDProduct, @SKU = N'CHAMP-BAD', @Price = 5.00,
-         @UnitsPerPack = 6, @IDStockVariant = @Other, @IDVariant = @IDVariant OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test a packaging cannot draw from a variant that itself draws from another]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Bag INT = Test_Shop.VariantId(N'CHAMP-BAG6');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Champurradas'), @IDVariant INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%same product that holds its own stock%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Variants_Create @IDActor = @Admin, @IDProduct = @IDProduct, @SKU = N'CHAMP-BAD', @Price = 5.00,
-         @UnitsPerPack = 3, @IDStockVariant = @Bag, @IDVariant = @IDVariant OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test the units of a packaging are between 1 and 1000]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Champurradas'), @IDVariant INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%UnitsPerPack must be between 1 and 1000%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Variants_Create @IDActor = @Admin, @IDProduct = @IDProduct, @SKU = N'CHAMP-BAD', @Price = 5.00,
-         @UnitsPerPack = 0, @IDVariant = @IDVariant OUTPUT;
 END;
 GO
 

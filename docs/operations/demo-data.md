@@ -12,7 +12,7 @@
 | Coupons | `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED` (see below) |
 | Bank accounts | Two fictitious accounts, one checking and one savings, of "Banco de Ejemplo", marked in their instructions as not real | <!-- spelling-ignore -->
 
-All names and descriptions are Spanish data. Everything goes in through the real stored procedures (`SP_Categories_Create`, `SP_Products_Create`, `SP_Variants_Create`, `SP_Inventory_RegisterEntry`, `SP_Coupons_Create`, `SP_BankAccounts_Save`), signed by the administrator, so the audit log has the entries and both reconciliation views return zero rows.
+All names and descriptions are Spanish data. The stock and the coupons go in through their stored procedures (`SP_Inventory_RegisterEntry`, `SP_Coupons_Create`), signed by the administrator, so both reconciliation views return zero rows. The categories, products, variants, branches and bank accounts are written by the .NET backend and have no procedure: the runner inserts them into their tables, so they leave no entry in the audit log.
 
 ## The coupons and the message each one shows
 

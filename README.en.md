@@ -39,7 +39,7 @@ The nine modules of the brief are built end to end: the database, the backend an
 | RF-08 Dashboard and reports | Complete, with its charts in the frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Audit log | Complete | [Data model](docs/database/er-diagram.md) |
 
-The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 625 for the database (tSQLt), 16 concurrency scenarios with real connections, 25 HTTP flows against SQL Server and more than 550 unit tests.
+The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 592 for the database (tSQLt), 16 concurrency scenarios with real connections, 25 HTTP flows against SQL Server and more than 550 unit tests.
 
 ## 3. Architecture
 
@@ -117,7 +117,7 @@ The brief leaves some decisions open on purpose. These are the positions taken; 
 
 ## 6. Data model and lifecycle
 
-The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 41 tables, 81 stored procedures, 22 table functions, 6 views and 11 triggers. Summary of the main relationships:
+The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 41 tables, 74 stored procedures, 22 table functions, 6 views and 11 triggers. Summary of the main relationships:
 
 ```mermaid
 erDiagram
@@ -198,7 +198,7 @@ It creates `.env` with generated local secrets if it does not exist, builds the 
 | `operator@shopcart.test` | The staff panel at `/admin`: orders, cash collections, deposits and inventory |
 | `admin@shopcart.test` | All of the above plus users, catalogues, coupons, refunds, branches, payment methods and the audit log |
 
-**7. Check that the seed left the test data.** `npm run up` loads, through the same procedures the application uses, four accounts, the demo catalogue and the data needed to try the whole flow. Check it with the summary that the `db-migrate` step writes:
+**7. Check that the seed left the test data.** `npm run up` loads four accounts, the demo catalogue and the data needed to try the whole flow. Check it with the summary that the `db-migrate` step writes:
 
 ```bash
 docker compose logs db-migrate --tail 6
@@ -270,10 +270,10 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 | What is tested | Command |
 |---|---|
 | Unit tests of the backend, the runner and the scripts | `npm test` |
-| 625 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
+| 592 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
 | 16 concurrency scenarios with real connections | `npm run sql:concurrency` |
 | HTTP flows against SQL Server (25) | `npm run test:integration -w backend`, with the test server migrated ([commands](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
-| Procedure coverage by tests (81 of 81) | `npm run sql:coverage` |
+| Procedure coverage by tests (74 of 74) | `npm run sql:coverage` |
 | Timings of lists and reports with 50,000 orders | `npm run sql:bench` |
 
 ## 9. Commands
@@ -334,9 +334,9 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Delivery status
 
-**Phase 1, database and backend: complete.** 31 migrations, 81 procedures, the 91-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
+**Phase 1, database and backend: complete.** 33 migrations, 74 procedures, the 91-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
 
-**Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. They are created through the real procedures and running the step again duplicates nothing ([details and how to see each coupon message](docs/operations/demo-data.md)). The Postman collection still creates its own data.
+**Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. The runner creates them, the stock and the coupons through their procedures, and repeating the step duplicates nothing ([details and how to see each coupon message](docs/operations/demo-data.md)). The Postman collection still creates its own data.
 
 **Phase 2, frontend: complete.** The shop: catalogue with server-side search and filters, product with its variants and packagings, cart with coupon, checkout with stock reservation, deposit payment with proof and my orders. The administration, by role: the **operator** reviews deposits and cash payments, handles orders and returns and moves the inventory by category; the **administrator** also sees the dashboard with its charts, maintains the catalogue, the coupons, the branches, the payment methods and the users, marks the refunds and reads the audit log. Protected routes and menus by role, forms with validation in Spanish, tables with server-side paging and filters (kept in the address), loading, empty and error states in every view, transparent token renewal and a responsive interface. The tests are unit tests (Vitest) and end-to-end tests (Playwright, `npm run test:e2e` with `E2E_ADMIN_PASSWORD`). The design is in [the frontend design](docs/architecture/06-frontend-lld.md).
 

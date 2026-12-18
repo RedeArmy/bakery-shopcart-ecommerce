@@ -39,7 +39,7 @@ Los nueve módulos del enunciado están construidos de punta a punta: la base de
 | RF-08 Tablero y reportes | Completo, con sus gráficas en el frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Bitácora | Completo | [Modelo de datos](docs/database/er-diagram.md) |
 
-Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 625 de base de datos (tSQLt), 16 escenarios de concurrencia con conexiones reales, 25 flujos HTTP contra SQL Server y más de 550 pruebas unitarias.
+Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 592 de base de datos (tSQLt), 16 escenarios de concurrencia con conexiones reales, 25 flujos HTTP contra SQL Server y más de 550 pruebas unitarias.
 
 ## 3. Arquitectura
 
@@ -117,7 +117,7 @@ El enunciado deja algunas decisiones a propósito. Estas son las posturas tomada
 
 ## 6. Modelo de datos y ciclo de vida
 
-El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 41 tablas, 81 procedimientos almacenados, 22 funciones de tabla, 6 vistas y 11 triggers. Resumen de las relaciones principales:
+El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 41 tablas, 74 procedimientos almacenados, 22 funciones de tabla, 6 vistas y 11 triggers. Resumen de las relaciones principales:
 
 ```mermaid
 erDiagram
@@ -198,7 +198,7 @@ Crea `.env` con secretos locales generados si no existe, construye las imágenes
 | `operator@shopcart.test` | El panel del personal en `/admin`: pedidos, cobros en efectivo, depósitos e inventario |
 | `admin@shopcart.test` | Todo lo anterior más usuarios, catálogos, cupones, reembolsos, sucursales, métodos de pago y bitácora |
 
-**7. Comprobar que la semilla dejó los datos de prueba.** `npm run up` carga, por los mismos procedimientos que usa la aplicación, cuatro cuentas, el catálogo de demostración y los datos para probar el flujo completo. Compruébelo con el resumen que escribe el paso `db-migrate`:
+**7. Comprobar que la semilla dejó los datos de prueba.** `npm run up` carga cuatro cuentas, el catálogo de demostración y los datos para probar el flujo completo. Compruébelo con el resumen que escribe el paso `db-migrate`:
 
 ```bash
 docker compose logs db-migrate --tail 6
@@ -270,10 +270,10 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 | Qué se prueba | Comando |
 |---|---|
 | Unitarias del backend, del runner y de los scripts | `npm test` |
-| 625 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
+| 592 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
 | 16 escenarios de concurrencia con conexiones reales | `npm run sql:concurrency` |
 | Flujos HTTP contra SQL Server (25) | `npm run test:integration -w backend`, con el servidor de pruebas migrado ([comandos](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
-| Cobertura de procedimientos por pruebas (81 de 81) | `npm run sql:coverage` |
+| Cobertura de procedimientos por pruebas (74 de 74) | `npm run sql:coverage` |
 | Tiempos de listados y reportes con 50 000 pedidos | `npm run sql:bench` |
 
 ## 9. Comandos
@@ -334,9 +334,9 @@ La regla de cuándo se ofrece el depósito según la fecha de entrega está en [
 
 ## 14. Estado de la entrega
 
-**Fase 1, base de datos y backend: completa.** 31 migraciones, 81 procedimientos, la API de 91 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
+**Fase 1, base de datos y backend: completa.** 33 migraciones, 74 procedimientos, la API de 91 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
 
-**Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. Se crean por los procedimientos reales y repetir el paso no duplica nada ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)). La colección de Postman sigue creando sus propios datos.
+**Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. Los crea el runner, las existencias y los cupones por sus procedimientos, y repetir el paso no duplica nada ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)). La colección de Postman sigue creando sus propios datos.
 
 **Fase 2, frontend: completa.** La tienda: catálogo con búsqueda y filtros del lado del servidor, producto con sus variantes y empaques, carrito con cupón, checkout con reserva de existencias, pago por depósito con comprobante y mis pedidos. La administración, por rol: el **operador** revisa depósitos y cobros en efectivo, atiende pedidos y devoluciones y mueve el inventario por categoría; el **administrador**, además, ve el tablero con sus gráficas, mantiene el catálogo, los cupones, las sucursales, los métodos de pago y los usuarios, marca los reembolsos y consulta la bitácora. Rutas protegidas y menús por rol, formularios con validación en español, tablas con paginación y filtros del lado del servidor (guardados en la dirección), estados de carga, vacío y error en cada vista, renovación transparente del token e interfaz responsive. Las pruebas son unitarias (Vitest) y de extremo a extremo (Playwright, `npm run test:e2e` con `E2E_ADMIN_PASSWORD`). El diseño está en [el diseño del frontend](docs/architecture/06-frontend-lld.md).
 

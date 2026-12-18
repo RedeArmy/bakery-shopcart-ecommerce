@@ -20,7 +20,7 @@ internal sealed class RegistrationRow
 
 /// <summary>
 /// El alta de una cuenta, aparte de <see cref="IdentityDbContext"/> para que el modelo que lee las cuentas siga sin conocer el
-/// hash de la contraseña. La cuenta de la aplicación puede insertarlo (V0030), pero no leerlo.
+/// hash de la contraseña. La cuenta de la aplicación inserta por una vista que solo admite clientes (V0033), así que la base rechaza un rol distinto.
 /// </summary>
 internal sealed class RegistrationDbContext(DbContextOptions<RegistrationDbContext> options) : DbContext(options)
 {
@@ -29,7 +29,8 @@ internal sealed class RegistrationDbContext(DbContextOptions<RegistrationDbConte
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<RegistrationRow>(account =>
         {
-            account.ToTable("Users", "dbo", table => table.ExcludeFromMigrations());
+            // EF solo persiste entidades mapeadas a una tabla: se le da el nombre de la vista, que acepta el INSERT como una tabla
+            account.ToTable("VW_Customer_Registrations", "dbo", table => table.ExcludeFromMigrations());
             account.HasKey(row => row.Id);
             account.Property(row => row.Id).HasColumnName("IDUser");
             account.Property(row => row.RoleId).HasColumnName("IDRole");
