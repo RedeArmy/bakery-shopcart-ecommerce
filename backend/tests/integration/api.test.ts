@@ -10,10 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildContainer } from '../../src/composition-root.js';
 import type { Container } from '../../src/composition-root.js';
 import { loadEnv } from '../../src/platform/config/env.js';
-import { argon2PasswordHasher } from '../../src/platform/security/passwords.js';
-import { createTokenService } from '../../src/platform/security/tokens.js';
-import type { RoleName, TokenService } from '../../src/platform/security/tokens.js';
-import { systemClock } from '../../src/platform/system-clock.js';
+import type { RoleName } from '../../src/platform/security/tokens.js';
+import { signAccessToken } from '../support/access-token.js';
 import { createRecorder, loadContract } from '../support/contract.js';
 
 /**
@@ -48,10 +46,10 @@ const PNG = png(7);
 const OTHER_PNG = png(9);
 
 describe.skipIf(!configured)('API against a real SQL Server', () => {
-  const password = 'A long enough password 1!';
+  // El secreto con el que se firman los tokens de las cuentas que se siembran: es el mismo que verifica la aplicación
+  let accessSecret = '';
   let container: Container;
   // El inicio de sesión lo sirve el backend .NET: aquí se emite el token de acceso de cada cuenta con el mismo secreto
-  let signer: TokenService;
   let storageDir: string;
   let admin: SA;
   let counter = 0;
@@ -96,9 +94,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     label: string,
   ): Promise<{ email: string; token: string }> {
     const email = `it-${label}-${runId}@shopcart.test`;
-    const hash = await argon2PasswordHasher.hash(password);
     await admin.query(
-      `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (${role}, N'${email}', N'${hash}', N'IT ${label}')`,
+      `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (${role}, N'${email}', N'not-a-real-hash', N'IT ${label}')`,
     );
     return { email, token: await accessTokenOf(email) };
   }
@@ -109,7 +106,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
         `SELECT u.IDUser AS id, r.Name AS role FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole WHERE u.Email = N'${email}'`,
       )
     ).recordset[0];
-    return signer.signAccess({
+    return signAccessToken(accessSecret, {
       idUser: num(account, 'id'),
       role: str(account, 'role') as RoleName,
     });
@@ -139,10 +136,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   // Las cuentas las crea el backend .NET: aquí se siembran con el mismo hash que verifica el inicio de sesión
   const seedAccount = async (email: string, fullName: string): Promise<void> => {
-    const hash = await argon2PasswordHasher.hash(password);
     await admin.query(
       `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
-       VALUES (1, N'${email}', N'${hash}', N'${fullName}');`,
+       VALUES (1, N'${email}', N'not-a-real-hash', N'${fullName}');`,
     );
   };
 
@@ -278,17 +274,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       LOG_LEVEL: 'silent',
       PAYMENT_PROOFS_DIR: storageDir,
     });
+    accessSecret = env.JWT_ACCESS_SECRET;
     container = buildContainer(env, { disableRateLimit: true });
     recorded.use(container.app);
-    signer = createTokenService(
-      {
-        accessSecret: env.JWT_ACCESS_SECRET,
-        refreshPepper: env.JWT_REFRESH_PEPPER,
-        accessMinutes: env.ACCESS_TOKEN_MINUTES,
-        refreshDays: env.REFRESH_TOKEN_DAYS,
-      },
-      systemClock,
-    );
 
     // Las cuentas del personal no se pueden crear por la API: se siembran con el login administrador de la base de pruebas
     const pool = await new sql.ConnectionPool({
@@ -1026,7 +1014,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
          VALUES (1, N'guest-${runId}@guest.invalid', N'!', N'Guest', 1);`,
       );
       const idUser = num(created, 'IDUser');
-      return { token: await signer.signAccess({ idUser, role: 'Customer' }), idUser };
+      return {
+        token: await signAccessToken(accessSecret, { idUser, role: 'Customer' }),
+        idUser,
+      };
     };
     const guest = await startGuest();
 

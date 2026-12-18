@@ -15,8 +15,9 @@ import {
   createMemoryRateLimitStore,
   createRateLimiter,
 } from '../../src/platform/rate-limit/rate-limit.js';
-import { argon2PasswordHasher } from '../../src/platform/security/passwords.js';
+import type { AccessClaims } from '../../src/platform/security/tokens.js';
 import { createTokenService } from '../../src/platform/security/tokens.js';
+import { signAccessToken } from '../support/access-token.js';
 
 const errorCode = (response: { body: unknown }): string =>
   (response.body as { error: { code: string } }).error.code;
@@ -24,24 +25,19 @@ const errorCode = (response: { body: unknown }): string =>
 const logger = createLogger({ LOG_LEVEL: 'silent', NODE_ENV: 'test' });
 let nowMs = Date.parse('2030-06-01T12:00:00Z');
 const clock = { now: () => new Date(nowMs) };
-const tokens = createTokenService(
-  {
-    accessSecret: 'a-test-secret-of-sufficient-length',
-    refreshPepper: 'a-test-pepper-of-sufficient-length',
-    accessMinutes: 15,
-    refreshDays: 7,
-  },
-  clock,
-);
+const SECRET = 'a-test-secret-of-sufficient-length';
+const tokens = createTokenService({ accessSecret: SECRET }, clock);
+const signAccess = (claims: AccessClaims, secret = SECRET): Promise<string> =>
+  signAccessToken(secret, claims, { now: clock.now() });
 
 describe('token service', () => {
   it('signs an access token that verifies and carries the user and the role', async () => {
-    const token = await tokens.signAccess({ idUser: 7, role: 'Operator' });
+    const token = await signAccess({ idUser: 7, role: 'Operator' });
     expect(await tokens.verifyAccess(token)).toEqual({ idUser: 7, role: 'Operator' });
   });
 
   it('rejects an expired token, a tampered token and garbage', async () => {
-    const token = await tokens.signAccess({ idUser: 7, role: 'Customer' });
+    const token = await signAccess({ idUser: 7, role: 'Customer' });
     const original = nowMs;
     nowMs += 16 * 60 * 1000;
     expect(await tokens.verifyAccess(token)).toBeNull();
@@ -51,40 +47,18 @@ describe('token service', () => {
   });
 
   it('rejects a token signed with another secret', async () => {
-    const other = createTokenService(
-      {
-        accessSecret: 'another-secret-of-sufficient-length',
-        refreshPepper: 'p'.repeat(30),
-        accessMinutes: 15,
-        refreshDays: 7,
-      },
-      clock,
+    const forged = await signAccess(
+      { idUser: 1, role: 'Administrator' },
+      'another-secret-of-sufficient-length',
     );
-    expect(
-      await tokens.verifyAccess(await other.signAccess({ idUser: 1, role: 'Administrator' })),
-    ).toBeNull();
+    expect(await tokens.verifyAccess(forged)).toBeNull();
   });
 
-  it('issues opaque refresh tokens whose stored hash is deterministic and peppered', () => {
-    const first = tokens.newRefreshToken();
-    const second = tokens.newRefreshToken();
-    expect(first.token).not.toBe(second.token);
-    expect(first.hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(tokens.hashRefresh(first.token)).toBe(first.hash);
-    expect(first.expiresAt.getTime()).toBe(nowMs + 7 * 24 * 3600 * 1000);
-  });
-});
-
-describe('password hasher', () => {
-  it('hashes with argon2id, verifies the right password and refuses the wrong one', async () => {
-    const stored = await argon2PasswordHasher.hash('correct horse battery');
-    expect(stored.startsWith('$argon2id$')).toBe(true);
-    expect(await argon2PasswordHasher.verify(stored, 'correct horse battery')).toBe(true);
-    expect(await argon2PasswordHasher.verify(stored, 'wrong')).toBe(false);
-  });
-
-  it('treats a malformed stored hash as a wrong password', async () => {
-    expect(await argon2PasswordHasher.verify('not-a-hash', 'anything')).toBe(false);
+  it('rejects a token that is not signed with HS256, whatever it claims', async () => {
+    const unsigned = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(
+      '{"sub":"1","role":"Administrator","iss":"shopcart"}',
+    ).toString('base64url')}.`;
+    expect(await tokens.verifyAccess(unsigned)).toBeNull();
   });
 });
 
@@ -121,7 +95,7 @@ describe('authentication middleware', () => {
   });
 
   it('lets a valid token through and answers 403 when the role is not enough', async () => {
-    const customer = await tokens.signAccess({ idUser: 1, role: 'Customer' });
+    const customer = await signAccess({ idUser: 1, role: 'Customer' });
     expect(
       (await request(protectedApp).get('/me').set('Authorization', `Bearer ${customer}`)).status,
     ).toBe(200);
@@ -129,7 +103,7 @@ describe('authentication middleware', () => {
       .get('/admin')
       .set('Authorization', `Bearer ${customer}`);
     expect(forbidden.status).toBe(403);
-    const admin = await tokens.signAccess({ idUser: 2, role: 'Administrator' });
+    const admin = await signAccess({ idUser: 2, role: 'Administrator' });
     expect(
       (await request(protectedApp).get('/admin').set('Authorization', `Bearer ${admin}`)).status,
     ).toBe(200);
@@ -183,7 +157,7 @@ describe('idempotency middleware', () => {
   const ok: express.RequestHandler = (_req, res) => {
     res.status(201).json({ done: true });
   };
-  const auth = async () => `Bearer ${await tokens.signAccess({ idUser: 5, role: 'Customer' })}`;
+  const auth = async () => `Bearer ${await signAccess({ idUser: 5, role: 'Customer' })}`;
 
   it('refuses a mutating request without the key', async () => {
     const response = await request(build(new FakeStore(), ok))
@@ -347,15 +321,14 @@ describe('rate limiting', () => {
         },
       );
     });
-    const one = `Bearer ${await tokens.signAccess({ idUser: 1, role: 'Customer' })}`;
-    const two = `Bearer ${await tokens.signAccess({ idUser: 2, role: 'Customer' })}`;
+    const one = `Bearer ${await signAccess({ idUser: 1, role: 'Customer' })}`;
+    const two = `Bearer ${await signAccess({ idUser: 2, role: 'Customer' })}`;
     expect((await request(app).get('/x').set('Authorization', one)).status).toBe(200);
     expect((await request(app).get('/x').set('Authorization', two)).status).toBe(200);
     expect((await request(app).get('/x').set('Authorization', one)).status).toBe(429);
   });
 
   it('defines the documented policies', () => {
-    expect(POLICIES.authentication.limit).toBe(5);
     expect(POLICIES.checkoutConfirm.limit).toBe(5);
     expect(POLICIES.global.limit).toBe(300);
   });

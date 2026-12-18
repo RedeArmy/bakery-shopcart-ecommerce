@@ -56,8 +56,6 @@ export const byIp = (req: Request): string => `ip:${req.ip ?? 'unknown'}`;
 /** Políticas de docs/api/conventions.md; cada ruta usa la suya. */
 export const POLICIES = {
   global: { name: 'global', limit: 300, windowMs: 60_000, key: byIp },
-  authentication: { name: 'authentication', limit: 5, windowMs: 60_000, key: byIp },
-  refresh: { name: 'refresh', limit: 20, windowMs: 60_000, key: byIp },
   publicCatalogue: { name: 'catalogue', limit: 120, windowMs: 60_000, key: byIp },
   authenticatedWrite: { name: 'write', limit: 60, windowMs: 60_000 },
   checkoutConfirm: { name: 'checkout-confirm', limit: 5, windowMs: 60_000 },

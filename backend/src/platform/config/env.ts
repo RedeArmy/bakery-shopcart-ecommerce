@@ -24,13 +24,9 @@ const envSchema = z.object({
     .min(1)
     .default('http://localhost:8080')
     .transform((value) => value.split(',').map((origin) => origin.trim())),
-  APP_PUBLIC_URL: z.url(),
 
-  // Los secretos los genera npm run up en el .env local; aquí solo se exige que no estén vacíos ni sean triviales
+  // El secreto lo genera npm run up en el .env local; aquí solo se exige que no esté vacío ni sea trivial. Solo se verifica: los tokens los firma .NET
   JWT_ACCESS_SECRET: z.string().min(24),
-  JWT_REFRESH_PEPPER: z.string().min(24),
-  ACCESS_TOKEN_MINUTES: z.coerce.number().int().positive().default(15),
-  REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(7),
 
   // Trabajos de fondo (vencimiento, purga, conciliación). Un valor vacío del .env significa "el predeterminado"
   JOBS_ENABLED: z.preprocess(blankToUndefined, z.stringbool().default(true)),

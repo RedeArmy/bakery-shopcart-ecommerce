@@ -245,12 +245,10 @@ jobs:
         run: |
           app_password="Ci-$(openssl rand -hex 16)"
           access_secret="$(openssl rand -hex 32)"
-          refresh_pepper="$(openssl rand -hex 32)"
-          for value in "$app_password" "$access_secret" "$refresh_pepper"; do echo "::add-mask::$value"; done
+          for value in "$app_password" "$access_secret"; do echo "::add-mask::$value"; done
           {
             echo "DB_APP_PASSWORD=$app_password"
             echo "JWT_ACCESS_SECRET=$access_secret"
-            echo "JWT_REFRESH_PEPPER=$refresh_pepper"
           } >> "$GITHUB_ENV"
       # Con DB_APP_PASSWORD el runner crea el login de la aplicación, que la suite usa para llamar a los procedimientos
       - run: npm run db:migrate
@@ -267,7 +265,6 @@ jobs:
           SQL_TEST_PASSWORD: ${{ secrets.CI_SA_PASSWORD }}
           DB_NAME: ShopCart_CI
           DB_APP_USER: shopcart_app
-          APP_PUBLIC_URL: http://localhost:8080
 
   # Recorre la aplicación completa como lo hace quien la revisa: el stack de docker compose y un navegador real. No es una
   # comprobación obligatoria (tarda y depende de un navegador), pero deja a la vista si el flujo de compra funciona de punta a punta
