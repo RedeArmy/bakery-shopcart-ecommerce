@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -51,12 +50,8 @@ internal sealed class RegisterUserHandler(IdentityDbContext accounts, Registrati
     }
 }
 
-internal static partial class RegisterUserEndpoint
+internal static class RegisterUserEndpoint
 {
-    // El mismo formato del teléfono que aplicaba Zod en Express
-    [GeneratedRegex(@"^[0-9+() -]{6,20}\z")]
-    private static partial Regex PhoneFormat();
-
     public static void Map(RouteGroupBuilder group) =>
         group.MapPost("/register", async (
                 HttpContext context,
@@ -96,12 +91,7 @@ internal static partial class RegisterUserEndpoint
         // Largo mínimo de NIST; el máximo evita que una contraseña enorme se use para agotar el servidor con argon2
         var password = body.RequiredSecret("password", 10, 128);
         var fullName = body.RequiredText("fullName", 120);
-        var phone = body.OptionalTrimmed("phone");
-        if (phone is not null && !PhoneFormat().IsMatch(phone))
-        {
-            body.Fail("phone", "phone must have 6 to 20 digits, spaces or + ( ) -");
-        }
-
+        var phone = AccountFormats.ReadPhone(body);
         return new RegisterUserCommand(email, password, fullName, phone);
     }
 }

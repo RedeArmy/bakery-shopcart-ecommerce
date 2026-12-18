@@ -123,6 +123,7 @@ internal static class SessionHttp
             "INVALID_CREDENTIALS" or "REFRESH_TOKEN_INVALID" or "REFRESH_TOKEN_REUSED" => StatusCodes.Status401Unauthorized,
             "ACCOUNT_DISABLED" => StatusCodes.Status403Forbidden,
             "NOT_FOUND" => StatusCodes.Status404NotFound,
+            "EMAIL_BELONGS_TO_ACCOUNT" => StatusCodes.Status409Conflict,
             "ACCOUNT_LOCKED" => StatusCodes.Status423Locked,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
