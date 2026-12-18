@@ -1018,17 +1018,15 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
     expect(coupon.status).toBe(201);
 
-    const startGuest = async (): Promise<{ token: string; idUser: number; cookie: string }> => {
-      const started = await api().post('/api/v1/auth/guest');
-      expect(started.status).toBe(201);
-      expect(field(started.body, 'user.isGuest')).toBe(true);
-      const cookie = ((started.headers['set-cookie'] as string[] | undefined) ?? [])[0] ?? '';
-      expect(cookie).toMatch(/HttpOnly/);
-      return {
-        token: str(started.body, 'accessToken'),
-        idUser: num(started.body, 'user.idUser'),
-        cookie,
-      };
+    // La cuenta de invitado y su sesión las abre el backend .NET (su propia suite las prueba): aquí se siembra la cuenta y se firma su token
+    const startGuest = async (): Promise<{ token: string; idUser: number }> => {
+      const [created] = await rowsOf(
+        `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName, IsGuest)
+         OUTPUT INSERTED.IDUser
+         VALUES (1, N'guest-${runId}@guest.invalid', N'!', N'Guest', 1);`,
+      );
+      const idUser = num(created, 'IDUser');
+      return { token: await signer.signAccess({ idUser, role: 'Customer' }), idUser };
     };
     const guest = await startGuest();
 
@@ -1079,21 +1077,11 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(withoutContact.status).toBe(422);
     expect(str(withoutContact.body, 'error.code')).toBe('GUEST_CONTACT_REQUIRED');
 
-    // El correo de una cuenta registrada no sirve de contacto: esa persona debe iniciar sesión
+    // Los datos de contacto los guarda el backend .NET (su suite prueba también el correo de una cuenta registrada): aquí se siembran
     const guestEmail = `it-guest-${runId}@shopcart.test`;
-    const taken = await as(guest.token, api().put('/api/v1/auth/guest/contact')).send({
-      email: `it-ana-${runId}@shopcart.test`,
-      fullName: 'Impostor',
-    });
-    expect(taken.status).toBe(409);
-    expect(str(taken.body, 'error.code')).toBe('EMAIL_BELONGS_TO_ACCOUNT');
-    const contact = await as(guest.token, api().put('/api/v1/auth/guest/contact')).send({
-      email: guestEmail,
-      fullName: 'Guest Buyer',
-      phone: '55551234',
-    });
-    expect(contact.status).toBe(200);
-    expect(str(contact.body, 'email')).toBe(guestEmail);
+    await admin.query(
+      `UPDATE dbo.Users SET Email = N'${guestEmail}', FullName = N'Guest Buyer', Phone = N'55551234' WHERE IDUser = ${guest.idUser}`,
+    );
 
     const confirmed = await post(guest.token, '/checkout/confirm', confirmBody);
     expect(confirmed.status).toBe(201);

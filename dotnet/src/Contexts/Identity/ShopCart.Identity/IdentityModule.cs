@@ -12,9 +12,11 @@ using ShopCart.Identity.Features.ListAddresses;
 using ShopCart.Identity.Features.ListUsers;
 using ShopCart.Identity.Features.RefreshSession;
 using ShopCart.Identity.Features.RegisterUser;
+using ShopCart.Identity.Features.SetGuestContact;
 using ShopCart.Identity.Features.SetUserStatus;
 using ShopCart.Identity.Features.SignIn;
 using ShopCart.Identity.Features.SignOut;
+using ShopCart.Identity.Features.StartGuest;
 using ShopCart.Identity.Features.UpdateAddress;
 using ShopCart.Identity.Infrastructure;
 using ShopCart.SharedKernel;
@@ -35,6 +37,8 @@ public static class IdentityModule
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
         services.AddDbContext<AccountAdministrationDbContext>((provider, options) => options
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
+        services.AddDbContext<GuestDbContext>((provider, options) => options
+            .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
         services.AddDbContext<SessionDbContext>((provider, options) => options
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
         // La misma configuración de sesiones que Express: un valor ausente o corto en el pepper impide el arranque, como allí
@@ -44,11 +48,14 @@ public static class IdentityModule
                 $"JWT_REFRESH_PEPPER must be set and have at least {SessionSettings.MinimumPepperLength} characters.")
             .ValidateOnStart();
         services.AddScoped<SessionStore>();
+        services.AddScoped<GuestStore>();
         services.AddScoped<RefreshTokens>();
         services.AddScoped<SessionIssuer>();
         services.AddScoped<ICommandHandler<SignInCommand, SessionResponse>, SignInHandler>();
         services.AddScoped<ICommandHandler<RefreshSessionCommand, SessionResponse>, RefreshSessionHandler>();
         services.AddScoped<ICommandHandler<SignOutCommand, bool>, SignOutHandler>();
+        services.AddScoped<ICommandHandler<StartGuestCommand, SessionResponse>, StartGuestHandler>();
+        services.AddScoped<ICommandHandler<SetGuestContactCommand, UserProfileResponse>, SetGuestContactHandler>();
         services.AddScoped<IQueryHandler<CurrentUserQuery, UserProfileResponse?>, CurrentUserHandler>();
         services.AddScoped<ICommandHandler<SetUserStatusCommand, UserStatusResponse>, SetUserStatusHandler>();
         services.AddScoped<ICommandHandler<RegisterUserCommand, RegisteredUserResponse>, RegisterUserHandler>();
@@ -78,6 +85,8 @@ public static class IdentityModule
         RefreshSessionEndpoint.Map(authentication);
         SignOutEndpoint.Map(authentication);
         CurrentUserEndpoint.Map(authentication);
+        StartGuestEndpoint.Map(authentication);
+        SetGuestContactEndpoint.Map(authentication);
 
         var addresses = routes
             .NewVersionedApi("Addresses")
