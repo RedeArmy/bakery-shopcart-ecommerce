@@ -79,6 +79,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0033 | `V0033__restrict_account_registration_to_customers.sql` | Registration only for customers | Permissions | High | Draft |
 | V0034 | `V0034__grant_account_status_changes_to_the_dotnet_role.sql` | Account status changes for the .NET role | Permissions | High | Draft |
 | V0035 | `V0035__grant_sign_in_to_the_dotnet_role.sql` | Sign-in for the .NET role | Permissions | High | Draft |
+| V0036 | `V0036__restrict_guest_accounts_to_a_view.sql` | Guest accounts only through a view | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -726,6 +727,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0036: Guest accounts only through a view
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0036__restrict_guest_accounts_to_a_view.sql` |
+| SHA-256 | `2c2bd68aa1d5d67430692162cc40c862dacb410347c2f1e2a9741ef76829e489` |
+| Description | The guest accounts move to the .NET backend: creating the account of a shopper who buys without registering and saving the contact data. The application login reaches them only through a view, because SQL Server cannot restrict an `INSERT` or an `UPDATE` by value on a table |
+| Objects created, altered or dropped | Creates `VW_Guest_Accounts` (`WITH CHECK OPTION`: role 1, `IsGuest = 1` and the password hash `!`, which no hash produces). Grants `INSERT`, `SELECT (IDUser)` and `UPDATE (Email, FullName, Phone)` on the view to `shopcart_writer` |
+| Key rules | Through the view the application login can only create guests and only change the contact of guests: it cannot change the email of a customer or an administrator, nor make a guest able to sign in. The refusal of the email of a registered account is a single `UPDATE ... WHERE NOT EXISTS`, so there is no window between the check and the change |
+| Depends on | V0035 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | `SP_Users_CreateGuest` and `SP_Users_SetGuestContact` stay as the parity oracle of the tests until a later change retires them |
+| Rollback | Drop the view |
+| Tests | .NET `GuestAccountTests` (parity with the procedures, the refusal of registered emails, and what the application account can and cannot do through the view) |
+| Author, date | Eder Yafeth Garcia Quiroa, 18 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -826,3 +846,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0033 added: the registration view that only accepts customers | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0034 added: account status changes for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0035 added: sign-in for the .NET role | Eder Yafeth Garcia Quiroa |
+| 18 December 2026 | V0036 added: the view that only accepts guest accounts | Eder Yafeth Garcia Quiroa |
