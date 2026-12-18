@@ -69,8 +69,8 @@ CREATE PROCEDURE Test_EmailKey.[test an invented guest email has its own key]
 AS
 BEGIN
     DECLARE @First INT, @Second INT;
-    EXEC dbo.SP_Users_CreateGuest @IDUser = @First OUTPUT;
-    EXEC dbo.SP_Users_CreateGuest @IDUser = @Second OUTPUT;
+    EXEC Test_Shop.NewGuest @IDUser = @First OUTPUT;
+    EXEC Test_Shop.NewGuest @IDUser = @Second OUTPUT;
     DECLARE @Distinct INT = (SELECT COUNT(DISTINCT EmailKey) FROM dbo.Users WHERE IDUser IN (@First, @Second));
     EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Distinct;
 END;

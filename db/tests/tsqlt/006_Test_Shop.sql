@@ -75,6 +75,16 @@ BEGIN
 END;
 GO
 
+-- Una cuenta de invitado, por la vista que usa el backend (V0036). Sin correo recibe uno inventado de un dominio reservado, como hace el backend.
+CREATE PROCEDURE Test_Shop.NewGuest @IDUser INT OUTPUT, @Email NVARCHAR(256) = NULL, @FullName NVARCHAR(120) = N'Guest', @Phone NVARCHAR(20) = NULL
+AS
+BEGIN
+    SET @Email = COALESCE(@Email, CONCAT(N'guest-', LOWER(REPLACE(CONVERT(CHAR(36), NEWID()), N'-', N'')), N'@guest.invalid'));
+    INSERT INTO dbo.VW_Guest_Accounts (IDRole, Email, PasswordHash, FullName, Phone, IsGuest) VALUES (1, @Email, N'!', @FullName, @Phone, 1);
+    SET @IDUser = SCOPE_IDENTITY();
+END;
+GO
+
 -- Datos que las pruebas necesitan y que la aplicación crea desde el backend .NET
 CREATE PROCEDURE Test_Shop.NewAddress @IDUser INT, @IDAddress INT OUTPUT
 AS
