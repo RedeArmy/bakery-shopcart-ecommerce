@@ -75,6 +75,7 @@ const servedByDotnet = [
   'GET /api/v1/categories',
   'GET /api/v1/products',
   'GET /api/v1/products/:id',
+  'PATCH /api/v1/admin/users/:id',
   'PATCH /api/v1/admin/variants/:id/price',
   'POST /api/v1/addresses',
   'POST /api/v1/admin/bank-accounts',

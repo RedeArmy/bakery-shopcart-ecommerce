@@ -8,7 +8,6 @@ import { createSqlCouponsRepository } from '../../src/modules/coupons/infrastruc
 import { createSqlInventoryRepository } from '../../src/modules/inventory/infrastructure/sql-inventory-repository.js';
 import { createSqlOrdersRepository } from '../../src/modules/orders/infrastructure/sql-orders-repository.js';
 import { createSqlPaymentsRepository } from '../../src/modules/payments/infrastructure/sql-payments-repository.js';
-import { createSqlUsersRepository } from '../../src/modules/users/infrastructure/sql-users-repository.js';
 import { createSqlIdempotencyStore } from '../../src/platform/db/idempotency-store.js';
 import type { ProcedureExecutor } from '../../src/platform/db/execute-procedure.js';
 
@@ -111,12 +110,6 @@ const cases: Case[] = [
     'dbo.SP_Cart_MergeGuest',
     ['IDUser', 'GuestToken'],
     ['IDCart'],
-  ],
-  [
-    'setUserStatus',
-    (e) => createSqlUsersRepository(e).setUserStatus(1, 2, true),
-    'dbo.SP_Users_SetStatus',
-    ['IDActor', 'IDUser', 'IsActive'],
   ],
   // Cuentas de invitado
   [

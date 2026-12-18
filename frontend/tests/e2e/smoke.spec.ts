@@ -122,9 +122,7 @@ test('the catalogue of the administrator asks for a token', async ({ request }) 
   }
 });
 
-test('the accounts and the audit log of the administrator ask for a token and the status change stays in Express', async ({
-  request,
-}) => {
+test('the accounts and the audit log of the administrator ask for a token', async ({ request }) => {
   for (const path of ['/api/v1/admin/users', '/api/v1/admin/audit-log']) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(401);
@@ -133,10 +131,12 @@ test('the accounts and the audit log of the administrator ask for a token and th
     expect(body.error.requestId, path).toBe(response.headers()['x-request-id']);
   }
 
-  // Cambiar el estado de una cuenta no se toca: un 401 de Express no lleva la cabecera de versiones de .NET
-  const response = await request.patch('/api/v1/admin/users/1', { data: { isActive: false } });
-  expect(response.status()).toBe(401);
-  expect(response.headers()['api-supported-versions']).toBeUndefined();
+  // El cambio de estado de una cuenta también pide token
+  const change = await request.patch('/api/v1/admin/users/1', { data: { isActive: false } });
+  expect(change.status()).toBe(401);
+  const changeBody = (await change.json()) as { error: { code: string; requestId: string } };
+  expect(changeBody.error.code).toBe('UNAUTHENTICATED');
+  expect(changeBody.error.requestId).toBe(change.headers()['x-request-id']);
 });
 
 test('the reports of the dashboard ask for a token and the export stays in Express', async ({
