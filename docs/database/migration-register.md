@@ -76,6 +76,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0030 | `V0030__grant_account_registration_to_the_dotnet_role.sql` | Customer registration for the .NET role | Permissions | High | Draft |
 | V0031 | `V0031__retire_the_write_procedures_served_by_dotnet.sql` | Retire the write procedures replaced by .NET | Objects | Medium | Draft |
 | V0032 | `V0032__retire_the_creation_procedures_of_the_demo_seed.sql` | Retire the creation procedures of the demo seed | Objects | Medium | Draft |
+| V0033 | `V0033__restrict_account_registration_to_customers.sql` | Registration only for customers | Permissions | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -666,6 +667,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0033: Registration only for customers
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0033__restrict_account_registration_to_customers.sql` |
+| SHA-256 | `217d77f77bccef8cb06ad5acd6c737b4311f867d901e04a91873f952aff7505f` |
+| Description | The registration of the .NET backend inserts through a view that only accepts customers, so the database refuses an account with another role |
+| Objects created, altered or dropped | Creates `VW_Customer_Registrations` (`WITH CHECK OPTION`, role 1, not a guest). Revokes `INSERT` on `dbo.Users` from `shopcart_writer` and grants `INSERT` and `SELECT (IDUser)` on the view |
+| Key rules | Since V0030 the application login could insert an account with any role, because SQL Server does not limit an `INSERT` by value |
+| Depends on | V0030 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The .NET registration maps to the view. The runner, the tests and the demo seed use the migration login and are not affected |
+| Rollback | `GRANT INSERT ON dbo.Users TO shopcart_writer;` and drop the view |
+| Tests | tSQLt `Test_Auth` (the view stores a customer and refuses another role) and .NET `RegisterUserTests` (the application account cannot create an administrator, by the table or by the view) |
+| Author, date | Eder Yafeth Garcia Quiroa, 17 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -763,3 +783,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0030 added: customer registration for the .NET role | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0031 added: the write procedures replaced by .NET are retired | Eder Yafeth Garcia Quiroa |
 | 17 December 2026 | V0032 added: the creation procedures of the demo seed are retired | Eder Yafeth Garcia Quiroa |
+| 17 December 2026 | V0033 added: the registration view that only accepts customers | Eder Yafeth Garcia Quiroa |

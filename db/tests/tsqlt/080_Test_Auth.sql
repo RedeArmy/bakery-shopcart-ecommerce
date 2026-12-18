@@ -1,7 +1,7 @@
 /* =====================================================================
    Objeto   : Test_Auth (clase de pruebas tSQLt)
-   Version  : 1.2.0
-   Cambio   : Cuentas, bloqueo progresivo y tokens de refresco con detección de reutilización
+   Version  : 1.3.0
+   Cambio   : Cuentas, alta de clientes, bloqueo progresivo y tokens de refresco con detección de reutilización
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
    ===================================================================== */
@@ -515,6 +515,27 @@ BEGIN
 END;
 GO
 
--- Alta con rol (cuentas de demostración) ---------------------------------------------------------
+-- Alta de clientes (V0033) -----------------------------------------------------------------
 
--- Repetir el paso de semilla no cambia nada: ni la contraseña, ni el nombre, ni el rol de una cuenta que ya existe
+CREATE PROCEDURE Test_Auth.[test the registration view stores a customer]
+AS
+BEGIN
+    INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (1, N'nueva@shopcart.test', N'hash', N'Nueva');
+
+    DECLARE @Role INT = (SELECT IDRole FROM dbo.Users WHERE Email = N'nueva@shopcart.test');
+    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Role;
+END;
+GO
+
+CREATE PROCEDURE Test_Auth.[test the registration view refuses an account that is not a customer]
+AS
+BEGIN
+    DECLARE @Refused INT = 0;
+    BEGIN TRY INSERT INTO dbo.VW_Customer_Registrations (IDRole, Email, PasswordHash, FullName) VALUES (3, N'intruso@shopcart.test', N'hash', N'Intruso'); END TRY
+    BEGIN CATCH SET @Refused = ERROR_NUMBER(); END CATCH;
+    DECLARE @Rows INT = (SELECT COUNT(*) FROM dbo.Users WHERE Email = N'intruso@shopcart.test');
+
+    EXEC tSQLt.AssertEquals @Expected = 550, @Actual = @Refused;
+    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Rows;
+END;
+GO

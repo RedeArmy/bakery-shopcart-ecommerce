@@ -39,7 +39,7 @@ Los nueve módulos del enunciado están construidos de punta a punta: la base de
 | RF-08 Tablero y reportes | Completo, con sus gráficas en el frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Bitácora | Completo | [Modelo de datos](docs/database/er-diagram.md) |
 
-Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 590 de base de datos (tSQLt), 16 escenarios de concurrencia con conexiones reales, 25 flujos HTTP contra SQL Server y más de 550 pruebas unitarias.
+Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 592 de base de datos (tSQLt), 16 escenarios de concurrencia con conexiones reales, 25 flujos HTTP contra SQL Server y más de 550 pruebas unitarias.
 
 ## 3. Arquitectura
 
@@ -270,7 +270,7 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 | Qué se prueba | Comando |
 |---|---|
 | Unitarias del backend, del runner y de los scripts | `npm test` |
-| 590 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
+| 592 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
 | 16 escenarios de concurrencia con conexiones reales | `npm run sql:concurrency` |
 | Flujos HTTP contra SQL Server (25) | `npm run test:integration -w backend`, con el servidor de pruebas migrado ([comandos](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
 | Cobertura de procedimientos por pruebas (74 de 74) | `npm run sql:coverage` |
@@ -334,7 +334,7 @@ La regla de cuándo se ofrece el depósito según la fecha de entrega está en [
 
 ## 14. Estado de la entrega
 
-**Fase 1, base de datos y backend: completa.** 32 migraciones, 74 procedimientos, la API de 91 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
+**Fase 1, base de datos y backend: completa.** 33 migraciones, 74 procedimientos, la API de 91 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. Los crea el runner, las existencias y los cupones por sus procedimientos, y repetir el paso no duplica nada ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)). La colección de Postman sigue creando sus propios datos.
 
