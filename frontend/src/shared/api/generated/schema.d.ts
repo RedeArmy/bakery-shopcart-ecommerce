@@ -81,6 +81,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/second-factor/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a sign-in with the second factor
+         * @description The second step for a staff account that has the second factor. The code is one of the authenticator app (six digits, valid once) or a recovery code (valid once). A wrong code counts as a failed sign-in attempt of the account, so the account locks like it does with a wrong password.
+         */
+        post: operations["verifySecondFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-factor/enrolment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a secret to set up the second factor
+         * @description The first step of the setup, for a staff account that has no second factor. Returns a new secret to type into an authenticator app, and the address the QR code contains. A factor that is already confirmed is never replaced (409 `SECOND_FACTOR_ALREADY_ENROLLED`).
+         */
+        post: operations["startSecondFactorEnrolment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-factor/enrolment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the second factor and sign in
+         * @description The second step of the setup. A right code from the authenticator app confirms the factor, returns ten recovery codes (shown only now) and opens the session.
+         */
+        post: operations["confirmSecondFactorEnrolment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/guest": {
         parameters: {
             query?: never;
@@ -1486,6 +1546,42 @@ export interface components {
             /** @description A guest account (no password, created to buy without registering) */
             isGuest: boolean;
         };
+        /** @description What a staff account gets after a right password when a second step is missing */
+        SecondFactorChallenge: {
+            /**
+             * @description `verify` when the account has the second factor and must send a code; `enrol` when it has none and must set it up
+             * @enum {string}
+             */
+            step: "verify" | "enrol";
+            /** @description Proves that the password was right. Valid for a few minutes and only for the second-factor routes */
+            challengeToken: string;
+            /** @description Seconds of life of the challenge token */
+            expiresIn: number;
+        };
+        SecondFactorVerifyRequest: {
+            challengeToken: string;
+            /** @description Six digits from the authenticator app, or a recovery code (case and hyphen do not matter) */
+            code: string;
+        };
+        SecondFactorEnrolmentRequest: {
+            challengeToken: string;
+        };
+        SecondFactorSetup: {
+            /** @description The secret in base 32, to type into an authenticator app */
+            secret: string;
+            /** @description The `otpauth` address that the QR code contains */
+            provisioningUri: string;
+        };
+        SecondFactorConfirmRequest: {
+            challengeToken: string;
+            /** @description The six digits that the authenticator app shows for the secret */
+            code: string;
+        };
+        SecondFactorEnrolment: {
+            /** @description Ten codes, each valid once, shown only in this answer */
+            recoveryCodes: string[];
+            session: components["schemas"]["Session"];
+        };
         Session: {
             accessToken: string;
             refreshToken: string;
@@ -2476,9 +2572,110 @@ export interface operations {
                     "application/json": components["schemas"]["Session"];
                 };
             };
+            /** @description The password is right but a second step is missing. A staff account that has the second factor must send a code to `/auth/second-factor/verify`; one that does not has to set it up first. No session and no cookie are given yet. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondFactorChallenge"];
+                };
+            };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorised"];
             403: components["responses"]["Forbidden"];
+            423: components["responses"]["Locked"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    verifySecondFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondFactorVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorised"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            423: components["responses"]["Locked"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    startSecondFactorEnrolment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondFactorEnrolmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondFactorSetup"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorised"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            423: components["responses"]["Locked"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    confirmSecondFactorEnrolment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondFactorConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondFactorEnrolment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorised"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             423: components["responses"]["Locked"];
             429: components["responses"]["TooManyRequests"];
         };

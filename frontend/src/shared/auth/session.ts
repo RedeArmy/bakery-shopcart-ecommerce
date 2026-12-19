@@ -5,6 +5,21 @@ import { createLocalStorageHint, createSessionStore } from './session-store';
 import type { SessionHint, SessionStore, SessionUser } from './session-store';
 
 type Session = components['schemas']['Session'];
+type SecondFactorChallenge = components['schemas']['SecondFactorChallenge'];
+type SecondFactorSetup = components['schemas']['SecondFactorSetup'];
+
+/**
+ * Lo que sale de enviar la contraseña: la sesión abierta o, para el personal, el segundo paso que falta (escribir un código si ya
+ * tiene el segundo factor, o activarlo si aún no). El desafío no abre sesión: solo sirve para las rutas del segundo factor.
+ */
+export type SignInResult =
+  { kind: 'session'; user: SessionUser } | { kind: 'challenge'; challenge: SecondFactorChallenge };
+
+/** La activación ya confirmada: los códigos de recuperación y la sesión, que se abre cuando la persona dice que los guardó. */
+export interface SecondFactorEnrolled {
+  recoveryCodes: string[];
+  open: () => SessionUser;
+}
 
 export interface AuthOptions {
   /** Origen del API; con rutas absolutas del contrato (/api/v1/...) basta el origen de la página */
@@ -27,6 +42,10 @@ const AUTH_PATHS = new Set([
   '/api/v1/auth/register',
   '/api/v1/auth/refresh',
   '/api/v1/auth/logout',
+  // Los tres pasos del segundo factor ocurren antes de tener sesión: no llevan token ni disparan una renovación
+  '/api/v1/auth/second-factor/verify',
+  '/api/v1/auth/second-factor/enrolment',
+  '/api/v1/auth/second-factor/enrolment/confirm',
   // Abrir la sesión de un invitado no tiene sesión previa: no lleva token ni dispara una renovación
   '/api/v1/auth/guest',
 ]);
@@ -109,6 +128,14 @@ export function createAuth(options: AuthOptions = {}) {
 
   const api = createApiClient(baseUrl, authFetch);
 
+  /** Envía la contraseña: abre la sesión, o devuelve el segundo paso si la cuenta es del personal. */
+  async function login(email: string, password: string): Promise<SignInResult> {
+    const data = unwrap(await plain.POST('/api/v1/auth/login', { body: { email, password } }));
+    return 'challengeToken' in data
+      ? { kind: 'challenge', challenge: data }
+      : { kind: 'session', user: signIn(data) };
+  }
+
   return {
     api,
     getState: () => store.get(),
@@ -124,8 +151,35 @@ export function createAuth(options: AuthOptions = {}) {
       }
     },
 
-    async login(email: string, password: string): Promise<SessionUser> {
-      return signIn(unwrap(await plain.POST('/api/v1/auth/login', { body: { email, password } })));
+    login,
+
+    /** El segundo paso de quien ya tiene el segundo factor: un código de la aplicación o uno de recuperación abre la sesión. */
+    async verifySecondFactor(challengeToken: string, code: string): Promise<SessionUser> {
+      return signIn(
+        unwrap(
+          await plain.POST('/api/v1/auth/second-factor/verify', { body: { challengeToken, code } }),
+        ),
+      );
+    },
+
+    /** Pide el secreto para activar el segundo factor; empezar otra vez reemplaza el que no se llegó a confirmar. */
+    async startSecondFactorSetup(challengeToken: string): Promise<SecondFactorSetup> {
+      return unwrap(
+        await plain.POST('/api/v1/auth/second-factor/enrolment', { body: { challengeToken } }),
+      );
+    },
+
+    /** Confirma el factor con el primer código. La sesión no se abre hasta `open()`, para que se vean los códigos de recuperación. */
+    async confirmSecondFactorSetup(
+      challengeToken: string,
+      code: string,
+    ): Promise<SecondFactorEnrolled> {
+      const enrolled = unwrap(
+        await plain.POST('/api/v1/auth/second-factor/enrolment/confirm', {
+          body: { challengeToken, code },
+        }),
+      );
+      return { recoveryCodes: enrolled.recoveryCodes, open: () => signIn(enrolled.session) };
     },
 
     /** Crea la cuenta e inicia sesión: el registro solo devuelve el identificador. */
@@ -135,13 +189,10 @@ export function createAuth(options: AuthOptions = {}) {
           body: { ...input, phone: input.phone ?? null },
         }),
       );
-      return signIn(
-        unwrap(
-          await plain.POST('/api/v1/auth/login', {
-            body: { email: input.email, password: input.password },
-          }),
-        ),
-      );
+      const opened = await login(input.email, input.password);
+      // Una cuenta recién creada es de un cliente, que nunca recibe el segundo paso
+      if (opened.kind !== 'session') throw new Error('Unexpected second step after registering');
+      return opened.user;
     },
 
     /** Abre la sesión de un invitado: una cuenta sin contraseña para usar un cupón y pagar sin registrarse (ADR-0027). */

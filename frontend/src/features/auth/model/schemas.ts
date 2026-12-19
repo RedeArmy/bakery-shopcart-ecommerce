@@ -42,3 +42,15 @@ export const guestContactSchema = z.object({ fullName, email, phone });
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
 export type GuestContactValues = z.infer<typeof guestContactSchema>;
+
+/** El código del segundo factor: seis cifras de la aplicación o un código de recuperación (diez caracteres con un guion). */
+export const secondFactorCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(1, { error: 'auth.validation.codeRequired' })
+    .min(6, { error: 'auth.validation.codeShort' })
+    .max(20, { error: 'auth.validation.codeShort' }),
+});
+
+export type SecondFactorCodeValues = z.infer<typeof secondFactorCodeSchema>;

@@ -74,8 +74,8 @@ describe('sign in, register and sign out', () => {
   it('signs in, keeps the token in memory and remembers the browser had a session', async () => {
     const { calls } = installFakeApi({ 'POST /api/v1/auth/login': json(session('Ana')) });
     const { auth, store, hint } = build();
-    const user = await auth.login('ana@shopcart.test', 'a long password');
-    expect(user.fullName).toBe('Ana');
+    const result = await auth.login('ana@shopcart.test', 'a long password');
+    expect(result.kind === 'session' && result.user.fullName).toBe('Ana');
     expect(store.get()).toMatchObject({ status: 'authenticated', accessToken: 'token-1' });
     expect(hint.value).toBe(true);
     expect(calls[0]?.body).toEqual({ email: 'ana@shopcart.test', password: 'a long password' });

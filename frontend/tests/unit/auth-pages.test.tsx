@@ -125,6 +125,165 @@ describe('sign in page', () => {
   });
 });
 
+const challenge = (step: 'verify' | 'enrol') =>
+  json({ step, challengeToken: 'c'.repeat(40), expiresIn: 300 }, { status: 202 });
+
+const signInStaff = async (): Promise<void> => {
+  await userEvent.type(await screen.findByLabelText('Correo electrónico'), 'marta@shopcart.test');
+  await userEvent.type(screen.getByLabelText('Contraseña'), 'a long password');
+  await userEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+};
+
+describe('second factor of the staff', () => {
+  it('asks for the code after the password, then opens the session', async () => {
+    const { calls } = installFakeApi({
+      'POST /api/v1/auth/login': challenge('verify'),
+      'POST /api/v1/auth/second-factor/verify': json(session('Marta')),
+      ...catalogueRoutes,
+    });
+    const { router } = renderApp('/login');
+    await signInStaff();
+
+    expect(await screen.findByText('Verificación en dos pasos')).toBeDefined();
+    // Con la contraseña sola todavía no hay sesión
+    expect(router.state.location.pathname).toBe('/login');
+    await userEvent.type(screen.getByLabelText('Código'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).not.toBe('/login');
+    });
+    expect(calls.find((call) => call.path === '/api/v1/auth/second-factor/verify')?.body).toEqual({
+      challengeToken: 'c'.repeat(40),
+      code: '123456',
+    });
+  });
+
+  it('does not let a wrong code in and keeps the step so the person can try again', async () => {
+    installFakeApi({
+      'POST /api/v1/auth/login': challenge('verify'),
+      'POST /api/v1/auth/second-factor/verify': apiError(401, 'SECOND_FACTOR_INVALID'),
+    });
+    const { router } = renderApp('/login');
+    await signInStaff();
+    await userEvent.type(await screen.findByLabelText('Código'), '000000');
+    await userEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'El código no es correcto o ya se usó.',
+    );
+    expect(router.state.location.pathname).toBe('/login');
+    expect(screen.getByLabelText('Código')).toBeDefined();
+  });
+
+  it('asks for a code of at least six characters before calling the server', async () => {
+    const { calls } = installFakeApi({ 'POST /api/v1/auth/login': challenge('verify') });
+    renderApp('/login');
+    await signInStaff();
+    await userEvent.type(await screen.findByLabelText('Código'), '123');
+    await userEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+
+    expect(await screen.findByText('El código tiene al menos 6 caracteres.')).toBeDefined();
+    expect(calls.filter((call) => call.path.includes('second-factor'))).toEqual([]);
+  });
+
+  it('goes back to the password when the step expired', async () => {
+    installFakeApi({
+      'POST /api/v1/auth/login': challenge('verify'),
+      'POST /api/v1/auth/second-factor/verify': apiError(401, 'CHALLENGE_INVALID'),
+    });
+    renderApp('/login');
+    await signInStaff();
+    await userEvent.type(await screen.findByLabelText('Código'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Verificar' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'El paso venció. Inicie sesión de nuevo.',
+    );
+    expect(screen.getByLabelText('Contraseña')).toBeDefined();
+  });
+
+  it('lets the person go back from the code to the password', async () => {
+    installFakeApi({ 'POST /api/v1/auth/login': challenge('verify') });
+    renderApp('/login');
+    await signInStaff();
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver' }));
+
+    expect(await screen.findByLabelText('Contraseña')).toBeDefined();
+  });
+
+  it('sets the factor up, shows the recovery codes first and only then opens the session', async () => {
+    const codes = ['ABCDE-23456', 'FGHJK-78923'];
+    const { calls } = installFakeApi({
+      'POST /api/v1/auth/login': challenge('enrol'),
+      'POST /api/v1/auth/second-factor/enrolment': json({
+        secret: 'ABCDEFGHIJKLMNOP',
+        provisioningUri:
+          'otpauth://totp/Luca%27s%20Bakery:marta%40shopcart.test?secret=ABCDEFGHIJKLMNOP',
+      }),
+      'POST /api/v1/auth/second-factor/enrolment/confirm': json({
+        recoveryCodes: codes,
+        session: session('Marta'),
+      }),
+      ...catalogueRoutes,
+    });
+    const { router } = renderApp('/login');
+    await signInStaff();
+
+    expect(await screen.findByText('Proteja su cuenta')).toBeDefined();
+    expect((await screen.findByTestId('second-factor-secret')).textContent).toBe(
+      'ABCD EFGH IJKL MNOP',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Abrir en mi aplicación' }).getAttribute('href'),
+    ).toContain('otpauth://totp/');
+    await userEvent.type(screen.getByLabelText('Código'), '654321');
+    await userEvent.click(screen.getByRole('button', { name: 'Activar y entrar' }));
+
+    expect(await screen.findByText('Guarde sus códigos de recuperación')).toBeDefined();
+    for (const code of codes) expect(screen.getByText(code)).toBeDefined();
+    // Los códigos se ven antes de abrir la sesión: todavía se está en la pantalla de inicio de sesión
+    expect(router.state.location.pathname).toBe('/login');
+    expect(calls.find((call) => call.path.endsWith('/enrolment/confirm'))?.body).toEqual({
+      challengeToken: 'c'.repeat(40),
+      code: '654321',
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ya los guardé, continuar' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).not.toBe('/login');
+    });
+  });
+
+  it('asks for the secret only once', async () => {
+    const { calls } = installFakeApi({
+      'POST /api/v1/auth/login': challenge('enrol'),
+      'POST /api/v1/auth/second-factor/enrolment': json({
+        secret: 'ABCDEFGHIJKLMNOP',
+        provisioningUri: 'otpauth://totp/x?secret=ABCDEFGHIJKLMNOP',
+      }),
+    });
+    renderApp('/login');
+    await signInStaff();
+    await screen.findByTestId('second-factor-secret');
+
+    expect(calls.filter((call) => call.path.endsWith('/second-factor/enrolment'))).toHaveLength(1);
+  });
+
+  it('shows the reason when the setup is refused', async () => {
+    installFakeApi({
+      'POST /api/v1/auth/login': challenge('enrol'),
+      'POST /api/v1/auth/second-factor/enrolment': apiError(409, 'SECOND_FACTOR_ALREADY_ENROLLED'),
+    });
+    renderApp('/login');
+    await signInStaff();
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Esta cuenta ya tiene el segundo factor activado.',
+    );
+  });
+});
+
 describe('register page', () => {
   it('validates every field in Spanish before sending anything', async () => {
     const { calls } = installFakeApi({});
