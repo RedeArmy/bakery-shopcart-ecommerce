@@ -1,5 +1,7 @@
 # 05 · Security
 
+This page describes the controls as they were built in the Express backend. For what covers the system today, what is still open and the status against OWASP ASVS level 2, see the [threat model](../security/threat-model.md) and the [ASVS checklist](../security/asvs-l2-checklist.md).
+
 ## Authentication and sessions
 
 - Passwords are hashed with **argon2id** (`@node-rs/argon2`; fallback `bcryptjs`).

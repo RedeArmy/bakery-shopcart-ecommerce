@@ -21,6 +21,8 @@ All documents are British English. The only Spanish files are the root `README.m
 | [04-state-machines](architecture/04-state-machines.md) | Order and payment states and transitions |
 | [05-security](architecture/05-security.md) | Authentication, authorisation, uploads, webhooks, secrets |
 | [06-frontend-lld](architecture/06-frontend-lld.md) | Frontend structure, state, screens |
+| [security/threat-model](security/threat-model.md) | What can go wrong in each critical flow, what stops it and the open gaps |
+| [security/asvs-l2-checklist](security/asvs-l2-checklist.md) | Status against OWASP ASVS level 2, by chapter |
 | [c4/](architecture/c4/context.md) | C4 context, containers and components (Mermaid) |
 
 ## Database
