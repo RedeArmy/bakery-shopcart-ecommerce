@@ -252,6 +252,10 @@
     "tooling",
     "monorepo",
     "multipart",
-    "magic-byte"
+    "magic-byte",
+    "ASVS",
+    "Subresource",
+    "storefront",
+    "TOTP"
   ]
 }
