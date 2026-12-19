@@ -8,5 +8,6 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder) =>
         builder
             .UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret)
-            .UseSetting("JWT_REFRESH_PEPPER", TestTokens.Pepper);
+            .UseSetting("JWT_REFRESH_PEPPER", TestTokens.Pepper)
+            .UseSetting("MFA_ENCRYPTION_KEY", TestTokens.MfaKey);
 }

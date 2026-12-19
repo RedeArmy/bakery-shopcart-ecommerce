@@ -4,11 +4,13 @@ using Microsoft.AspNetCore.Mvc.Testing;
 namespace ShopCart.Host.Tests;
 
 /// <summary>El Host real apuntando a la base de pruebas con el esquema completo.</summary>
-public sealed class DatabaseApiFactory(string connectionString) : WebApplicationFactory<Program>
+public sealed class DatabaseApiFactory(string connectionString, string? staffSecondFactor = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting("ConnectionStrings:ShopCart", connectionString)
             .UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret)
-            .UseSetting("JWT_REFRESH_PEPPER", TestTokens.Pepper);
+            .UseSetting("JWT_REFRESH_PEPPER", TestTokens.Pepper)
+            .UseSetting("MFA_ENCRYPTION_KEY", TestTokens.MfaKey)
+            .UseSetting("STAFF_SECOND_FACTOR", staffSecondFactor ?? "required");
 }

@@ -26,8 +26,8 @@ public sealed class SignInTests(ShopCartDatabaseFixture database)
     private static string Body(string email, string password = Password) =>
         new JsonObject { ["email"] = email, ["password"] = password }.ToJsonString();
 
-    private Task<ApiWriteResponse> SignInAsync(string email, string password = Password) =>
-        ApiClient.SendAsync(database, HttpMethod.Post, Path, json: Body(email, password));
+    private Task<ApiWriteResponse> SignInAsync(string email, string password = Password, string? staffSecondFactor = null) =>
+        ApiClient.SendAsync(database, HttpMethod.Post, Path, json: Body(email, password), staffSecondFactor: staffSecondFactor);
 
     /// <summary>Una cuenta con contraseña conocida, del rol dado; el hash lo calcula el mismo código que lo verifica.</summary>
     private async Task<(int Id, string Email)> NewAccountAsync(byte role = 1, bool active = true, string password = Password)
@@ -71,7 +71,8 @@ public sealed class SignInTests(ShopCartDatabaseFixture database)
     {
         var (id, email) = await NewAccountAsync(role: 2);
 
-        var reply = await SignInAsync($"  {email.ToUpperInvariant()}  ");
+        // Con el segundo factor del personal apagado el operador entra con la contraseña sola (con él encendido lo prueba SecondFactorTests)
+        var reply = await SignInAsync($"  {email.ToUpperInvariant()}  ", staffSecondFactor: "off");
 
         reply.Status.ShouldBe(HttpStatusCode.OK);
         OpenApiContract.Load().Check("POST", Path, 200, reply.Body).ShouldBeEmpty();

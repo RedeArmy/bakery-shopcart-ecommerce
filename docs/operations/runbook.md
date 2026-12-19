@@ -117,6 +117,22 @@ WHERE ips.page_count >= 1000 AND ips.avg_fragmentation_in_percent > 30
 ORDER BY fragmentation DESC;
 ```
 
+### Reset the second factor of an account
+
+When someone loses the phone and the recovery codes, the application cannot reset the factor: the application login has no `DELETE` on the second-factor tables (V0039). The person who runs the database does it with a login that owns them, then the account sets the factor up again at its next sign-in. Replace the e-mail and keep a record of who asked and how they were identified.
+
+```sql
+DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'person@example.com' AND IsGuest = 0);
+BEGIN TRANSACTION;
+DELETE FROM dbo.RecoveryCodes WHERE IDUser = @IDUser;
+DELETE FROM dbo.UserSecondFactors WHERE IDUser = @IDUser;
+-- Cierra las sesiones abiertas de la cuenta y deja constancia en la bitácora
+UPDATE dbo.RefreshTokens SET RevokedAt = SYSUTCDATETIME() WHERE IDUser = @IDUser AND RevokedAt IS NULL;
+INSERT INTO dbo.AuditLog (Module, EntityName, EntityKey, Action, NewValue)
+VALUES (N'Users', N'UserSecondFactor', CAST(@IDUser AS NVARCHAR(40)), N'Deactivate', N'{"Confirmed":false}');
+COMMIT;
+```
+
 ### Data retention
 
 The job `purgeExpired` (daily) deletes in batches, so it never holds a lock for long. The periods are rows of `Configuration` ([reference](configuration-reference.md)); a value that is missing, not a number or below 1 falls back to the default.

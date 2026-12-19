@@ -20,7 +20,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V3 Web frontend security | 1 | 1 | 2 | 0 |
 | V4 API and web service | 4 | 0 | 0 | 0 |
 | V5 File handling | 4 | 0 | 0 | 0 |
-| V6 Authentication | 3 | 2 | 1 | 0 |
+| V6 Authentication | 4 | 2 | 0 | 0 |
 | V7 Session management | 3 | 1 | 0 | 0 |
 | V8 Authorisation | 4 | 0 | 0 | 0 |
 | V9 Self-contained tokens | 2 | 1 | 1 | 0 |
@@ -32,7 +32,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V15 Secure coding and architecture | 3 | 1 | 0 | 0 |
 | V16 Logging and error handling | 0 | 3 | 2 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 1 |
-| **Total** | **40** | **11** | **9** | **2** |
+| **Total** | **41** | **11** | **8** | **2** |
 
 ## V1 · Encoding and sanitisation
 
@@ -87,7 +87,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | Credential recovery and registration do not reveal accounts | Partial | Sign-in answers the same for an unknown email; registration answers 409 for an existing one (G-08) |
 | Password policy and breached-password check | Partial | Registration asks for 10 to 128 characters; there is no check against a list of breached passwords (G-17) |
 | No default or shared accounts in production | Met | Demo accounts come only from the demo seed, whose passwords are generated and never stored in the repository |
-| Multi-factor authentication for privileged accounts | Open | Staff and administrators use a password only (G-03) |
+| Multi-factor authentication for privileged accounts | Met | Operators and administrators need a one-time code after the password, set up at the first sign-in (ADR-0035); `SecondFactorTests` prove the required mode. A code relayed by a phishing page is not stopped (passkeys would) |
 
 ## V7 · Session management
 
@@ -186,7 +186,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 The phase ends when the open rows that belong to it are resolved or accepted in writing:
 
 1. The key rotation with `kid` (G-01).
-2. A second factor for staff and administrators (G-03).
+2. ~~A second factor for staff and administrators (G-03).~~ Done in [ADR-0035](../adr/0035-second-factor-for-the-staff.md).
 3. The Content-Security-Policy in report-only mode, then enforced, and the other headers (G-06).
 4. A redaction list in the .NET logger (G-15), vulnerability scans in CI (G-11) and a breached-password check (G-17).
 5. The mapping of each row to the requirement ids of the exact ASVS version, and a count that matches the summary table.

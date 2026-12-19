@@ -280,8 +280,11 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       # Crea el .env con secretos generados en esta ejecución, construye las imágenes y levanta todo con los datos de demostración
+      # La suite entra como administrador con la contraseña sola: aquí el segundo factor del personal está apagado (lo prueba la suite de .NET)
       - name: Start the stack
         run: npm run up
+        env:
+          STAFF_SECOND_FACTOR: 'off'
       - name: Install the browser
         run: npm exec --workspace=@shopcart/frontend -- playwright install --with-deps chromium
       - name: Run the end-to-end suite

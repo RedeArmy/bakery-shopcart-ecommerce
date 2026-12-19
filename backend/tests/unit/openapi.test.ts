@@ -88,6 +88,9 @@ const servedByDotnet = [
   'POST /api/v1/auth/logout',
   'POST /api/v1/auth/refresh',
   'POST /api/v1/auth/register',
+  'POST /api/v1/auth/second-factor/enrolment',
+  'POST /api/v1/auth/second-factor/enrolment/confirm',
+  'POST /api/v1/auth/second-factor/verify',
   'PUT /api/v1/addresses/:id',
   'PUT /api/v1/auth/guest/contact',
   'PUT /api/v1/admin/bank-accounts/:id',
@@ -159,6 +162,10 @@ describe('OpenAPI contract', () => {
       'POST /api/v1/cart/merge',
       // Devuelven un token: repetirlos desde un almacén de respuestas lo dejaría guardado en claro
       'POST /api/v1/auth/guest',
+      // Los pasos del segundo factor devuelven la sesión o el secreto: tampoco se guardan para repetirlos
+      'POST /api/v1/auth/second-factor/verify',
+      'POST /api/v1/auth/second-factor/enrolment',
+      'POST /api/v1/auth/second-factor/enrolment/confirm',
     ]);
     const lacking: string[] = [];
     for (const [path, operations] of Object.entries(spec.paths)) {

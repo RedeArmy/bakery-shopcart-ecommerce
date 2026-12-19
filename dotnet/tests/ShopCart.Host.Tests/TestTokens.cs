@@ -13,6 +13,9 @@ internal static class TestTokens
     /// <summary>Pepper de pruebas con que se resumen los tokens de refresco.</summary>
     public const string Pepper = "tests-only-refresh-pepper-0123456789abcdef";
 
+    /// <summary>Clave de pruebas con que se cifran los secretos del segundo factor.</summary>
+    public const string MfaKey = "tests-only-second-factor-key-0123456789abcdef";
+
     public static string Sign(
         string role = "Administrator",
         string subject = "7",

@@ -131,6 +131,9 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       # El inicio de sesión lo sirve este servicio: mismo pepper, vidas y URL pública (para la cookie Secure) que Express
       JWT_REFRESH_PEPPER: ${JWT_REFRESH_PEPPER}
+      # El segundo factor del personal: la clave que cifra sus secretos y si es obligatorio para entrar
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}
+      STAFF_SECOND_FACTOR: ${STAFF_SECOND_FACTOR:-required}
       ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-15}
       REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}

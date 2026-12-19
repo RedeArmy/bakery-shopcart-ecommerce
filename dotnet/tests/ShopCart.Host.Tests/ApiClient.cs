@@ -35,9 +35,9 @@ internal static class ApiClient
     }
 
     /// <summary>Una escritura con su cuerpo tal cual (para probar también el JSON roto) y, si se da, su llave de idempotencia.</summary>
-    public static async Task<ApiWriteResponse> SendAsync(ShopCartDatabaseFixture database, HttpMethod method, string path, string? token = null, string? json = null, string? key = null, string? cookie = null)
+    public static async Task<ApiWriteResponse> SendAsync(ShopCartDatabaseFixture database, HttpMethod method, string path, string? token = null, string? json = null, string? key = null, string? cookie = null, string? staffSecondFactor = null)
     {
-        await using var factory = new DatabaseApiFactory(database.ConnectionString);
+        await using var factory = new DatabaseApiFactory(database.ConnectionString, staffSecondFactor);
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(method, path);
         if (token is not null)
