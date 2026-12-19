@@ -12,6 +12,7 @@ using ShopCart.Identity.Features.ListAddresses;
 using ShopCart.Identity.Features.ListUsers;
 using ShopCart.Identity.Features.RefreshSession;
 using ShopCart.Identity.Features.RegisterUser;
+using ShopCart.Identity.Features.SecondFactor;
 using ShopCart.Identity.Features.SetGuestContact;
 using ShopCart.Identity.Features.SetUserStatus;
 using ShopCart.Identity.Features.SignIn;
@@ -47,11 +48,23 @@ public static class IdentityModule
             .Validate(settings => settings.Pepper.Length >= SessionSettings.MinimumPepperLength,
                 $"JWT_REFRESH_PEPPER must be set and have at least {SessionSettings.MinimumPepperLength} characters.")
             .ValidateOnStart();
+        // La clave que cifra los secretos del segundo factor: sin ella (o si es corta) el servicio no arranca, como con el pepper
+        services.AddOptions<SecondFactorSettings>()
+            .Configure<IConfiguration>(SecondFactorSettings.Read)
+            .Validate(settings => settings.EncryptionKey.Length >= SecondFactorSettings.MinimumKeyLength,
+                $"MFA_ENCRYPTION_KEY must be set and have at least {SecondFactorSettings.MinimumKeyLength} characters.")
+            .ValidateOnStart();
         services.AddScoped<SessionStore>();
+        services.AddScoped<SecondFactorStore>();
+        services.AddScoped<SecondFactorAccess>();
+        services.AddSingleton<SecondFactorKeys>();
         services.AddScoped<GuestStore>();
         services.AddScoped<RefreshTokens>();
         services.AddScoped<SessionIssuer>();
-        services.AddScoped<ICommandHandler<SignInCommand, SessionResponse>, SignInHandler>();
+        services.AddScoped<ICommandHandler<SignInCommand, SignInOutcome>, SignInHandler>();
+        services.AddScoped<ICommandHandler<VerifySecondFactorCommand, SessionResponse>, VerifySecondFactorHandler>();
+        services.AddScoped<ICommandHandler<StartEnrolmentCommand, SecondFactorSetup>, StartEnrolmentHandler>();
+        services.AddScoped<ICommandHandler<ConfirmEnrolmentCommand, SecondFactorEnrolment>, ConfirmEnrolmentHandler>();
         services.AddScoped<ICommandHandler<RefreshSessionCommand, SessionResponse>, RefreshSessionHandler>();
         services.AddScoped<ICommandHandler<SignOutCommand, bool>, SignOutHandler>();
         services.AddScoped<ICommandHandler<StartGuestCommand, SessionResponse>, StartGuestHandler>();
@@ -82,6 +95,8 @@ public static class IdentityModule
 
         RegisterUserEndpoint.Map(authentication);
         SignInEndpoint.Map(authentication);
+        VerifySecondFactorEndpoint.Map(authentication);
+        EnrolSecondFactorEndpoints.Map(authentication);
         RefreshSessionEndpoint.Map(authentication);
         SignOutEndpoint.Map(authentication);
         CurrentUserEndpoint.Map(authentication);

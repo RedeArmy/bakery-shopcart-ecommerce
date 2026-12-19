@@ -120,10 +120,10 @@ internal static class SessionHttp
     {
         var status = error.Code switch
         {
-            "INVALID_CREDENTIALS" or "REFRESH_TOKEN_INVALID" or "REFRESH_TOKEN_REUSED" => StatusCodes.Status401Unauthorized,
+            "INVALID_CREDENTIALS" or "REFRESH_TOKEN_INVALID" or "REFRESH_TOKEN_REUSED" or "CHALLENGE_INVALID" or "SECOND_FACTOR_INVALID" => StatusCodes.Status401Unauthorized,
             "ACCOUNT_DISABLED" => StatusCodes.Status403Forbidden,
             "NOT_FOUND" => StatusCodes.Status404NotFound,
-            "EMAIL_BELONGS_TO_ACCOUNT" => StatusCodes.Status409Conflict,
+            "EMAIL_BELONGS_TO_ACCOUNT" or "SECOND_FACTOR_ALREADY_ENROLLED" or "SECOND_FACTOR_NOT_ENROLLED" or "SECOND_FACTOR_NOT_STARTED" => StatusCodes.Status409Conflict,
             "ACCOUNT_LOCKED" => StatusCodes.Status423Locked,
             _ => StatusCodes.Status422UnprocessableEntity,
         };

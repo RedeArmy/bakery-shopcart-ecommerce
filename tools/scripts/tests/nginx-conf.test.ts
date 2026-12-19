@@ -53,10 +53,13 @@ describe('docker/nginx/nginx.conf', () => {
   // La autenticación tiene su propia zona: el borde corta antes que cualquier otro tope, sea cual sea el backend que responda
   it('gives the sign-in and guest routes served by .NET the strict authentication zone', () => {
     const signIn = locations.find(({ selector }) =>
-      selector.includes('auth/(?:login|refresh|logout|me|guest|guest/contact)'),
+      selector.includes('auth/(?:login|refresh|logout|me|guest|guest/contact|'),
     );
     expect(signIn?.body).toMatch(/limit_req zone=auth burst=5 nodelay;/);
     expect(signIn?.body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
+    // Los tres pasos del segundo factor comparten esa zona: son otra forma de probar credenciales
+    expect(signIn?.selector).toContain('second-factor/verify');
+    expect(signIn?.selector).toContain('second-factor/enrolment/confirm');
     // Ya no queda ninguna ruta de autenticación en Express: lo que no sea de .NET no tiene una zona propia
     expect(locations.find(({ selector }) => selector === '/api/v1/auth/')).toBeUndefined();
   });

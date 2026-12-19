@@ -36,6 +36,15 @@ internal sealed class SessionStore(SessionDbContext database)
                 """)
             .ToListAsync(cancellationToken)).SingleOrDefault();
 
+    public async Task<Credentials?> FindCredentialsByIdAsync(int id, CancellationToken cancellationToken) =>
+        (await database.Database
+            .SqlQuery<Credentials>($"""
+                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil
+                FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
+                WHERE u.IDUser = {id} AND u.IsGuest = 0
+                """)
+            .ToListAsync(cancellationToken)).SingleOrDefault();
+
     public async Task<ProfileRow?> FindProfileAsync(int id, CancellationToken cancellationToken) =>
         (await database.Database
             .SqlQuery<ProfileRow>($"""
@@ -146,6 +155,25 @@ internal sealed class SessionStore(SessionDbContext database)
             var result = await work(token);
             await transaction.CommitAsync(token);
             return result;
+        }, cancellationToken);
+
+    /// <summary>
+    /// Ejecuta el trabajo en una transacción que se confirma solo si el trabajo lo pide: activar el segundo factor y abrir la sesión se
+    /// confirman juntos o ninguno, para que una cuenta bloqueada a mitad de camino no pierda los códigos que nunca vio.
+    /// </summary>
+    public Task<T> InTransactionUnlessAsync<T>(Func<CancellationToken, Task<(T Value, bool Commit)>> work, CancellationToken cancellationToken) =>
+        database.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
+        {
+            database.ChangeTracker.Clear();
+            await using var transaction = await database.Database.BeginTransactionAsync(token);
+            var (value, commit) = await work(token);
+            if (commit)
+            {
+                await database.SaveChangesAsync(token);
+                await transaction.CommitAsync(token);
+            }
+
+            return value;
         }, cancellationToken);
 
     // Solo se guarda el hash: un volcado de la base de datos no entrega tokens utilizables

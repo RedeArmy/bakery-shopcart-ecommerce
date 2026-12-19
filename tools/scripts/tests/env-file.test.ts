@@ -7,6 +7,7 @@ const example = [
   'DB_APP_PASSWORD=',
   'JWT_ACCESS_SECRET=',
   'JWT_REFRESH_PEPPER=',
+  'MFA_ENCRYPTION_KEY=',
   'SEED_DEMO_DATA=true',
   'SEED_ADMIN_PASSWORD=',
   'SEED_OPERATOR_PASSWORD=',
@@ -86,6 +87,7 @@ describe('completeEnv with a .env that already exists', () => {
       'DB_APP_PASSWORD=existing2',
       'JWT_ACCESS_SECRET=existing3',
       'JWT_REFRESH_PEPPER=existing4',
+      'MFA_ENCRYPTION_KEY=existing5',
       'EDGE_PORT=9000',
       '',
     ].join('\n');
@@ -101,6 +103,23 @@ describe('completeEnv with a .env that already exists', () => {
     expect(valueOf(content, 'SEED_ADMIN_PASSWORD')).toMatch(/^secret\d+$/);
     expect(valueOf(content, 'SEED_DEMO_DATA')).toBe('true');
     expect(content.endsWith('\n')).toBe(true);
+  });
+
+  // Un .env de antes del segundo factor del personal: recibe su clave sin tocar nada de lo que ya tenía
+  it('adds the key of the second factor to an .env that predates it', () => {
+    const older = [
+      'MSSQL_SA_PASSWORD=existing',
+      'JWT_REFRESH_PEPPER=existing4',
+      'SEED_ADMIN_PASSWORD=a',
+      'SEED_OPERATOR_PASSWORD=b',
+      'SEED_CUSTOMER_PASSWORD=c',
+      'SEED_DEMO_DATA=true',
+      '',
+    ].join('\n');
+    const { content, filled } = completeEnv(example, older, sequential);
+    expect(filled).toContain('MFA_ENCRYPTION_KEY');
+    expect(valueOf(content, 'MFA_ENCRYPTION_KEY')).toMatch(/^secret\d+$/);
+    expect(valueOf(content, 'JWT_REFRESH_PEPPER')).toBe('existing4');
   });
 
   it('fills a secret that was left empty', () => {

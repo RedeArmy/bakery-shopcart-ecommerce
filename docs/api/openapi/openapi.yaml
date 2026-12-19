@@ -135,12 +135,120 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Session'
+        '202':
+          description: The password is right but a second step is missing. A staff account that has the second factor must send a code to `/auth/second-factor/verify`; one that does not has to set it up first. No session and no cookie are given yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecondFactorChallenge'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorised'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '423':
+          $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/second-factor/verify:
+    post:
+      tags:
+        - Authentication
+      summary: Finish a sign-in with the second factor
+      description: The second step for a staff account that has the second factor. The code is one of the authenticator app (six digits, valid once) or a recovery code (valid once). A wrong code counts as a failed sign-in attempt of the account, so the account locks like it does with a wrong password.
+      operationId: verifySecondFactor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecondFactorVerifyRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/RefreshTokenCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '423':
+          $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/second-factor/enrolment:
+    post:
+      tags:
+        - Authentication
+      summary: Get a secret to set up the second factor
+      description: The first step of the setup, for a staff account that has no second factor. Returns a new secret to type into an authenticator app, and the address the QR code contains. A factor that is already confirmed is never replaced (409 `SECOND_FACTOR_ALREADY_ENROLLED`).
+      operationId: startSecondFactorEnrolment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecondFactorEnrolmentRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecondFactorSetup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '423':
+          $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/second-factor/enrolment/confirm:
+    post:
+      tags:
+        - Authentication
+      summary: Confirm the second factor and sign in
+      description: The second step of the setup. A right code from the authenticator app confirms the factor, returns ten recovery codes (shown only now) and opens the session.
+      operationId: confirmSecondFactorEnrolment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecondFactorConfirmRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/RefreshTokenCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecondFactorEnrolment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '423':
           $ref: '#/components/responses/Locked'
         '429':
@@ -3712,6 +3820,80 @@ components:
         - fullName
         - isActive
         - isGuest
+    SecondFactorChallenge:
+      type: object
+      description: What a staff account gets after a right password when a second step is missing
+      properties:
+        step:
+          type: string
+          enum:
+            - verify
+            - enrol
+          description: '`verify` when the account has the second factor and must send a code; `enrol` when it has none and must set it up'
+        challengeToken:
+          type: string
+          description: Proves that the password was right. Valid for a few minutes and only for the second-factor routes
+        expiresIn:
+          type: integer
+          description: Seconds of life of the challenge token
+      required:
+        - step
+        - challengeToken
+        - expiresIn
+    SecondFactorVerifyRequest:
+      type: object
+      properties:
+        challengeToken:
+          type: string
+        code:
+          type: string
+          description: Six digits from the authenticator app, or a recovery code (case and hyphen do not matter)
+      required:
+        - challengeToken
+        - code
+    SecondFactorEnrolmentRequest:
+      type: object
+      properties:
+        challengeToken:
+          type: string
+      required:
+        - challengeToken
+    SecondFactorSetup:
+      type: object
+      properties:
+        secret:
+          type: string
+          description: The secret in base 32, to type into an authenticator app
+        provisioningUri:
+          type: string
+          description: The `otpauth` address that the QR code contains
+      required:
+        - secret
+        - provisioningUri
+    SecondFactorConfirmRequest:
+      type: object
+      properties:
+        challengeToken:
+          type: string
+        code:
+          type: string
+          description: The six digits that the authenticator app shows for the secret
+      required:
+        - challengeToken
+        - code
+    SecondFactorEnrolment:
+      type: object
+      properties:
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+          description: Ten codes, each valid once, shown only in this answer
+        session:
+          $ref: '#/components/schemas/Session'
+      required:
+        - recoveryCodes
+        - session
     Session:
       type: object
       properties:
