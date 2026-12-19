@@ -11,6 +11,7 @@ The challenge brief asks for test credentials in the README, and the project rul
 | Customer | `customer1@shopcart.test` | Buys, uploads proofs and follows orders |
 | Customer | `customer2@shopcart.test` | A second customer, to check that one customer never sees another's data (IDOR) |
 
+- The Operator and the Administrator need a second factor to sign in ([ADR-0035](../adr/0035-second-factor-for-the-staff.md)): the first sign-in asks to set it up with an authenticator app. To sign in with the password alone while developing, start the stack with `STAFF_SECOND_FACTOR=off` (the end-to-end suite and its CI job do).
 - The domain `.test` is reserved by RFC 2606, so these addresses can never reach a real mailbox.
 - Names are Spanish seed data (for example "Cliente Uno"); the e-mail addresses and roles are British English. <!-- spelling-ignore -->
 - The performance seed adds synthetic customers (`load0001@shopcart.test` and so on). They are not documented, they share the customer password and they exist only to give the reports realistic volume.

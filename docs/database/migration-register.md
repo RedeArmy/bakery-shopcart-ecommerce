@@ -82,6 +82,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0036 | `V0036__restrict_guest_accounts_to_a_view.sql` | Guest accounts only through a view | Permissions | High | Draft |
 | V0037 | `V0037__retire_the_session_and_guest_procedures.sql` | Retire the session and guest procedures | Objects | Medium | Draft |
 | V0038 | `V0038__retire_the_unused_reads.sql` | Retire the unused reads | Objects | Medium | Draft |
+| V0039 | `V0039__add_the_staff_second_factor.sql` | Add the staff second factor | Schema | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -786,6 +787,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0039: Add the staff second factor
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0039__add_the_staff_second_factor.sql` |
+| SHA-256 | `38cc5141cfd37443a94a8f1df0095d26d7fe04b7ed3ac1e3c7f093ebe9045d7d` |
+| Description | Adds the tables of the second factor of the staff: `UserSecondFactors` (the secret encrypted by the application, when it was confirmed and the last accepted time step) and `RecoveryCodes` (keyed digests of the recovery codes and when each was used), and grants `shopcart_writer` what it needs |
+| Objects created, altered or dropped | Creates `UserSecondFactors` and `RecoveryCodes`; grants `SELECT, INSERT` on both, `UPDATE` on four columns of the first and on `UsedAt` of the second |
+| Key rules | One factor per account (primary key on `IDUser`); a recovery code digest is unique; no `DELETE` is granted, so only the person who runs the database can reset a factor |
+| Depends on | V0001 (`Users`), V0025 (`shopcart_writer`) |
+| Data migration | None: both tables start empty and no account changes |
+| Online impact | Metadata only |
+| Compatibility | Additive. Nothing that reads `Users` changes. Who must use the factor is decided by the .NET backend (ADR-0035) |
+| Rollback | `REVOKE` the grants and drop the two tables |
+| Tests | The .NET tests of the second factor run against the real tables (`SecondFactorTests`) |
+| Author, date | Eder Yafeth Garcia Quiroa, 19 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -889,3 +909,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 18 December 2026 | V0036 added: the view that only accepts guest accounts | Eder Yafeth Garcia Quiroa |
 | 18 December 2026 | V0037 added: the session and guest procedures are retired | Eder Yafeth Garcia Quiroa |
 | 18 December 2026 | V0038 added: the two unused reads are retired | Eder Yafeth Garcia Quiroa |
+| 19 December 2026 | V0039 added: the second factor of the staff | Eder Yafeth Garcia Quiroa |

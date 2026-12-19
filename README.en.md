@@ -66,7 +66,7 @@ flowchart LR
 
 Example, `PUT /api/v1/cart/items/{id}`: `cart.routes.ts` validates the quantity (1 to 99) and takes the user from the token, calls `CartRepository.setItem`, and `sql-cart-repository.ts` runs `SP_Cart_SetItemQuantity`, which is the one that checks the stock. Everything is wired in a single place, `backend/src/composition-root.ts`. The logic that has to be atomic lives in the stored procedures ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)); the backend orchestrates and never calculates amounts.
 
-The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **91 operations**:
+The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **94 operations**:
 
 | Module | Operations | Module | Operations |
 |---|---|---|---|
@@ -263,7 +263,7 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 
 ## 8. How to verify the delivery
 
-**With the Postman collection.** Its 38 requests are the fewest that prove the delivery, and the first folder that matters is **authentication**: it registers a customer, signs in, reads the profile, rejects a missing token and a wrong password, and checks the rotation of the refresh token. The others go through the catalogue, the cart, the coupons, the checkout with its idempotency, the ownership of data, the order lifecycle and the audit log. The table of what each folder proves is in the [Postman README](docs/api/postman/README.md) and the map of each criterion to its test in the [acceptance criteria map](docs/quality/acceptance-criteria-map.md). To explore the 91 operations, import `docs/api/openapi/openapi.yaml` in Postman: it generates one request per operation.
+**With the Postman collection.** Its 38 requests are the fewest that prove the delivery, and the first folder that matters is **authentication**: it registers a customer, signs in, reads the profile, rejects a missing token and a wrong password, and checks the rotation of the refresh token. The others go through the catalogue, the cart, the coupons, the checkout with its idempotency, the ownership of data, the order lifecycle and the audit log. The table of what each folder proves is in the [Postman README](docs/api/postman/README.md) and the map of each criterion to its test in the [acceptance criteria map](docs/quality/acceptance-criteria-map.md). To explore the 94 operations, import `docs/api/openapi/openapi.yaml` in Postman: it generates one request per operation.
 
 **With the automated tests.** The database and concurrency tests run against a throwaway SQL Server:
 
@@ -334,7 +334,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Delivery status
 
-**Phase 1, database and backend: complete.** 38 migrations, 62 procedures, the 91-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
+**Phase 1, database and backend: complete.** 39 migrations, 62 procedures, the 94-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. The runner creates them, the stock and the coupons through their procedures, and repeating the step duplicates nothing ([details and how to see each coupon message](docs/operations/demo-data.md)). The Postman collection still creates its own data.
 

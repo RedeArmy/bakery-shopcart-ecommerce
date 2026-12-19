@@ -35,3 +35,4 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0032](0032-move-the-backend-to-dotnet-and-out-of-the-database.md) | Move the backend to .NET and out of the database | Accepted |
 | [0033](0033-dotnet-backend-architecture.md) | Architecture of the .NET backend | Accepted |
 | [0034](0034-api-versioning-and-openapi-documents.md) | API versioning and OpenAPI documents | Accepted |
+| [0035](0035-second-factor-for-the-staff.md) | Second factor for the staff | Accepted |
