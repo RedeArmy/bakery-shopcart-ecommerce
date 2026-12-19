@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Coupons (clase de pruebas tSQLt)
-   Version  : 1.0.0
+   Version  : 1.1.0
    Cambio   : Cupones: cálculo exacto del descuento, estados, administración y aplicación al carrito
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
@@ -414,60 +414,7 @@ BEGIN
 END;
 GO
 
--- Validar y aplicar al carrito ----------------------------------------------------------------
-
-CREATE PROCEDURE Test_Coupons.[test validating a coupon reports the discount as text without applying it]
-AS
-BEGIN
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    INSERT INTO dbo.Carts (IDUser, Status) VALUES (@Ana, N'Active');
-    SET @IDCart = Test_Shop.CartIdOf(N'ana@shopcart.test');
-    INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity)
-    SELECT @IDCart, IDVariant, 1 FROM dbo.Variants WHERE SKU IN (N'A-CAKE', N'B-COOKIE', N'C-CUPCAKE');
-    CREATE TABLE #Result (IDCoupon INT, Code NVARCHAR(30), Reason VARCHAR(20), Discount NVARCHAR(25));
-
-    INSERT INTO #Result EXEC dbo.SP_Coupons_Validate @IDUser = @Ana, @Code = N' welcome10 ';
-
-    DECLARE @Reason VARCHAR(20) = (SELECT Reason FROM #Result);
-    DECLARE @Discount NVARCHAR(25) = (SELECT Discount FROM #Result);
-    DECLARE @Applied INT = (SELECT COUNT(*) FROM dbo.Carts WHERE IDCart = @IDCart AND IDCoupon IS NOT NULL);
-    EXEC tSQLt.AssertEqualsString @Expected = 'Valid', @Actual = @Reason;
-    EXEC tSQLt.AssertEqualsString @Expected = N'24.54', @Actual = @Discount;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Applied;
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test validating reports a reason and not an error for an unknown or expired code]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'A-CAKE');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    CREATE TABLE #Result (IDCoupon INT, Code NVARCHAR(30), Reason VARCHAR(20), Discount NVARCHAR(25));
-
-    INSERT INTO #Result EXEC dbo.SP_Coupons_Validate @IDUser = @Ana, @Code = N'NOPE';
-    DECLARE @Unknown VARCHAR(20) = (SELECT Reason FROM #Result);
-    DELETE FROM #Result;
-    INSERT INTO #Result EXEC dbo.SP_Coupons_Validate @IDUser = @Ana, @Code = N'EXPIRED';
-    DECLARE @Expired VARCHAR(20) = (SELECT Reason FROM #Result);
-    DECLARE @Discount NVARCHAR(25) = (SELECT Discount FROM #Result);
-
-    EXEC tSQLt.AssertEqualsString @Expected = 'NotFound', @Actual = @Unknown;
-    EXEC tSQLt.AssertEqualsString @Expected = 'Expired', @Actual = @Expired;
-    EXEC tSQLt.AssertEqualsString @Expected = N'0.00', @Actual = @Discount;
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test validating without a cart answers not found]
-AS
-BEGIN
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Cart not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Coupons_Validate @IDUser = @Ana, @Code = N'WELCOME10';
-END;
-GO
+-- Aplicar al carrito ----------------------------------------------------------------
 
 CREATE PROCEDURE Test_Coupons.[test applying a coupon sets it on the cart and the cart shows the discount]
 AS
