@@ -81,6 +81,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0035 | `V0035__grant_sign_in_to_the_dotnet_role.sql` | Sign-in for the .NET role | Permissions | High | Draft |
 | V0036 | `V0036__restrict_guest_accounts_to_a_view.sql` | Guest accounts only through a view | Permissions | High | Draft |
 | V0037 | `V0037__retire_the_session_and_guest_procedures.sql` | Retire the session and guest procedures | Objects | Medium | Draft |
+| V0038 | `V0038__retire_the_unused_reads.sql` | Retire the unused reads | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -766,6 +767,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0038: Retire the unused reads
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0038__retire_the_unused_reads.sql` |
+| SHA-256 | `4de21051b7346bdac20af44bcf5573f13629f8fe53f459411c5abf0821e8d107` |
+| Description | Drops the two reads that nothing calls: `SP_Addresses_List`, replaced by the .NET backend, and `SP_Coupons_Validate`, which no route uses (the cart applies a coupon with `SP_Cart_ApplyCoupon` and shows the discount itself) |
+| Objects created, altered or dropped | Drops `SP_Addresses_List` and `SP_Coupons_Validate`, and marks them as not current in `ObjectVersions` |
+| Key rules | No table or data is touched |
+| Depends on | V0037 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | `SP_Addresses_List` moves to the .NET tests as the reference of the address parity test; `SP_Coupons_Validate` is deleted |
+| Rollback | Restore the files of `db/objects/procedures` from git history and apply them again |
+| Tests | The .NET address tests cover the list; the tSQLt tests of the two procedures are removed; `npm run sql:coverage` counts the procedures that remain (62) |
+| Author, date | Eder Yafeth Garcia Quiroa, 18 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -868,3 +888,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 17 December 2026 | V0035 added: sign-in for the .NET role | Eder Yafeth Garcia Quiroa |
 | 18 December 2026 | V0036 added: the view that only accepts guest accounts | Eder Yafeth Garcia Quiroa |
 | 18 December 2026 | V0037 added: the session and guest procedures are retired | Eder Yafeth Garcia Quiroa |
+| 18 December 2026 | V0038 added: the two unused reads are retired | Eder Yafeth Garcia Quiroa |
