@@ -220,6 +220,34 @@ If the old key leaked, do not wait: leave `JWT_ACCESS_SECRET_PREVIOUS` empty in 
 
 A service that gets a previous key shorter than 24 characters, or equal to the current one, does not start. The refresh token does not change: it is not signed, only hashed with `JWT_REFRESH_PEPPER`.
 
+## Reading and enforcing the content policy
+
+The edge sends `Content-Security-Policy-Report-Only` ([ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md)): browsers block nothing and report what they would have blocked to the .NET API, which logs one warning per violation under the category `ShopCart.Security.CspReports`.
+
+Reading the reports:
+
+```powershell
+docker compose logs dotnet-api | Select-String "CSP violation"
+```
+
+Each line gives the disposition, the directive, what was blocked and the page: `CSP violation (report): img-src blocked https://cdn.example/a.png on https://shop.example/catalogue`.
+
+| What you see | What it means |
+|---|---|
+| `blocked` is `chrome-extension:`, `moz-extension:` or `safari-extension:` | A browser extension of the visitor. Noise: ignore it |
+| `inline` or `eval` for `script-src` | Code in the page that is not from the bundle. Find where it comes from; a real one is a defect, or an injection |
+| An HTTPS address for `img-src` | Allowed by the policy. It only appears if the policy is narrowed |
+| `font-src` or `style-src` for a `data:` address | The policy needs that source. Add it to the policy and to the nginx test |
+| A directive the policy does not list (`frame-src`, `media-src`) | It falls back to `default-src`. Decide whether the page needs it and add the directive |
+
+Enforcing it, when a period of normal use (at least a week with real visits) leaves only extension noise:
+
+1. In `docker/nginx/nginx.conf`, rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy`. Keep `report-uri` and `report-to`: an enforced policy still reports.
+2. Update the nginx test in `tools/scripts/tests/nginx-conf.test.ts` and the first test of `frontend/tests/e2e/csp.spec.ts`, which today fail on the enforcing name on purpose.
+3. Deploy and watch the log for a day. If a page breaks, put the name back: it is one line.
+
+HSTS belongs to the TLS terminator in front of this nginx, not to the nginx here (the header is ignored over plain HTTP). Set `Strict-Transport-Security: max-age=31536000; includeSubDomains` there once every subdomain serves HTTPS, and add `preload` only if you intend to submit the domain to the preload list, which is hard to undo.
+
 ## Reconciliation
 
 `VW_Reconciliation_Amounts` and `VW_Inventory_Reconciliation` must return zero rows. A daily job records any difference in the audit log; investigate it before anything else.

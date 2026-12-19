@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Platform.Features.GetServiceInfo;
+using ShopCart.Platform.Features.ReportCspViolation;
 using ShopCart.SharedKernel;
 
 namespace ShopCart.Platform;
@@ -22,6 +23,7 @@ public static class PlatformModule
             .HasApiVersion(new ApiVersion(1, 0));
 
         GetServiceInfoEndpoint.Map(group);
+        ReportCspViolationEndpoint.Map(group);
         return routes;
     }
 }

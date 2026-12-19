@@ -141,6 +141,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/csp-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a Content-Security-Policy violation report
+         * @description The destination of the `report-uri` and `Reporting-Endpoints` of the policy. The browser sends no credentials and no Idempotency-Key, so the route is public, limited per address and to 16 KiB. Only known fields are logged, one line per violation, without the query or the fragment of any address. At most ten reports of a request are read.
+         */
+        post: operations["reportCspViolation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/guest": {
         parameters: {
             query?: never;
@@ -1486,6 +1506,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description The report of `report-uri`, an object with a `csp-report` member. The fields are those of the CSP specification; only the directive, the blocked address, the document address, the disposition and the source file are read. */
+        CspReport: {
+            "csp-report"?: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
         Readiness: {
             /** @enum {string} */
             status: "ok" | "unavailable";
@@ -2677,6 +2705,52 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             423: components["responses"]["Locked"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    reportCspViolation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/csp-report": components["schemas"]["CspReport"];
+                "application/reports+json": {
+                    [key: string]: unknown;
+                }[];
+                "application/json": components["schemas"]["CspReport"];
+            };
+        };
+        responses: {
+            /** @description The report was read and logged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The report is above 16 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The body is not a CSP report (`application/csp-report`, `application/reports+json` or `application/json`) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };

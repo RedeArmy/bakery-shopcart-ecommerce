@@ -54,7 +54,7 @@ Each critical flow is walked with STRIDE (spoofing, tampering, repudiation, info
                        SQL Server  ◄── private volume for payment proofs
 ```
 
-1. **Browser to edge.** Everything the browser sends is untrusted. TLS ends in front of nginx; this repository does not configure it, so HSTS and certificate handling belong to the deployment (G-06).
+1. **Browser to edge.** Everything the browser sends is untrusted. TLS ends in front of nginx; this repository does not configure it, so HSTS and certificate handling belong to the deployment (G-06). The edge does send the content policy in report-only mode and a `Permissions-Policy`.
 2. **nginx to the backends.** nginx replaces `X-Forwarded-For` with the address it sees, so the client cannot forge it. Both backends trust exactly one hop. The backends are not published on their own ports.
 3. **Backend to database.** The backends connect as `shopcart_app`, with the roles `shopcart_reader` and `shopcart_writer`. The writer role cannot write what the schema forbids: views with `WITH CHECK OPTION` restrict what a registration or a guest account can insert.
 4. **Recurrente to Express (planned).** An outside system will call in; the only authentication will be the Svix signature.
@@ -123,7 +123,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
-| X.1 | **T** Script injection into the storefront (stored or reflected) | React escapes output; the API returns JSON only; no `dangerouslySetInnerHTML` in the code. **There is no Content-Security-Policy**, so a single mistake would run | Open (G-06) | High |
+| X.1 | **T** Script injection into the storefront (stored or reflected) | React escapes output; the API returns JSON only; no `dangerouslySetInnerHTML` in the code. A `Content-Security-Policy-Report-Only` reports what the browser would block, and the browser tests fail on any violation. It does not block yet: a single mistake would still run until the policy is enforced ([ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md)) | Partial (G-06) | Medium |
 | X.2 | **T** SQL injection | Typed parameters only (stored procedures, EF Core with interpolated parameters); the application login has no right to run dynamic SQL | Covered | High |
 | X.3 | **T** Clickjacking and MIME sniffing | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` | Covered | Low |
 | X.4 | **I** Downgrade to plain HTTP | Needs HSTS, which belongs to the TLS terminator and is not configured in this repository | Open (G-06) | Medium |
@@ -142,7 +142,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | G-03 | ~~No second factor for staff and administrators~~ | Closed in phase 3 | TOTP with recovery codes ([ADR-0035](../adr/0035-second-factor-for-the-staff.md)); passkeys remain an option, and a reset of a lost factor by an administrator is a separate decision |
 | G-04 | Changing a bank account has no second approval and no alert | Phase 3 or 6 | At least a notification to the other administrators |
 | G-05 | The audit log is not shipped outside the database | Phase 7 | Append-only copy to storage the application cannot rewrite |
-| G-06 | No Content-Security-Policy and no HSTS | Phase 3, CSP with a report endpoint | Start in report-only mode, then enforce |
+| G-06 | The Content-Security-Policy only reports (`Report-Only`); HSTS is not set here | Phase 3 (report-only done), then enforcing | Review the reports with real use, then rename the header ([runbook](../operations/runbook.md#reading-and-enforcing-the-content-policy)). HSTS belongs to the TLS terminator |
 | G-07 | Rate-limit counters are per instance | Phase 7 | Shared store when there are replicas |
 | G-08 | Registration reveals that an email exists | Phase 3 | Accept and answer the same, and tell the owner by email; needs the mail adapter, so it may wait |
 | G-09 | Nothing detects one address trying many accounts, or a flood of expensive hashes | Phase 7 | Counter per address across accounts and an alert |

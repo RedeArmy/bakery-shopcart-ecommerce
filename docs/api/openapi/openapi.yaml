@@ -12,6 +12,8 @@ servers:
 tags:
   - name: Health
     description: Liveness and readiness probes
+  - name: Security
+    description: Reports that the browser sends about the security policies of the page
   - name: Authentication
     description: 'Accounts and sessions. Login, refresh and logout take no Idempotency-Key: they use rate limiting, lockout and token rotation.'
   - name: Catalogue
@@ -251,6 +253,48 @@ paths:
           $ref: '#/components/responses/Conflict'
         '423':
           $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/platform/csp-reports:
+    post:
+      tags:
+        - Security
+      summary: Receive a Content-Security-Policy violation report
+      description: The destination of the `report-uri` and `Reporting-Endpoints` of the policy. The browser sends no credentials and no Idempotency-Key, so the route is public, limited per address and to 16 KiB. Only known fields are logged, one line per violation, without the query or the fragment of any address. At most ten reports of a request are read.
+      operationId: reportCspViolation
+      requestBody:
+        required: true
+        content:
+          application/csp-report:
+            schema:
+              $ref: '#/components/schemas/CspReport'
+          application/reports+json:
+            schema:
+              type: array
+              maxItems: 100
+              items:
+                type: object
+                additionalProperties: true
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CspReport'
+      responses:
+        '204':
+          description: The report was read and logged
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: The report is above 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: The body is not a CSP report (`application/csp-report`, `application/reports+json` or `application/json`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/auth/guest:
@@ -3677,6 +3721,14 @@ components:
             type: integer
       content: *a4
   schemas:
+    CspReport:
+      type: object
+      description: 'The report of `report-uri`, an object with a `csp-report` member. The fields are those of the CSP specification; only the directive, the blocked address, the document address, the disposition and the source file are read.'
+      additionalProperties: true
+      properties:
+        csp-report:
+          type: object
+          additionalProperties: true
     Readiness:
       type: object
       required:

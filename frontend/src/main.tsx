@@ -1,3 +1,5 @@
+// Primero: fija cómo Zod valida antes de que se cree ningún esquema (sin `eval`, por la política de contenido)
+import './shared/lib/zod-config';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProviders } from './app/providers';

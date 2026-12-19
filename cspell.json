@@ -257,6 +257,7 @@
     "Subresource",
     "storefront",
     "TOTP",
-    "otpauth"
+    "otpauth",
+    "jitless"
   ]
 }
