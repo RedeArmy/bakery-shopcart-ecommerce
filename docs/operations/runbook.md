@@ -58,6 +58,10 @@ This deletes the SQL Server data and the payment proofs volumes.
 
 ## Reading the log
 
+Neither backend writes a credential to its log. The Express logger and the console of the .NET API redact the authorization header, cookies, the Recurrente keys and signature, passwords, tokens, recovery codes and the configuration secrets, and show `[REDACTED]` where the value was ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)). If you see `[REDACTED]` where you expected a harmless value, a name on the list matched it: it is the safe side of a false positive.
+
+The .NET API writes `info: Category[event]` followed by the message, and a request is logged by the framework when it starts and finishes. Search it with `docker compose logs dotnet-api`, not with the JSON filters below.
+
 The backend writes one JSON line per request when it ends, with the message `request`:
 
 | Field | Meaning |

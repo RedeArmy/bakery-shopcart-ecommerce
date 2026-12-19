@@ -38,3 +38,4 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0035](0035-second-factor-for-the-staff.md) | Second factor for the staff | Accepted |
 | [0036](0036-access-token-key-rotation.md) | Access token key rotation | Accepted |
 | [0037](0037-content-security-policy-in-report-only-mode.md) | Content-Security-Policy in report-only mode | Accepted |
+| [0038](0038-log-redaction-in-the-dotnet-backend.md) | Log redaction in the .NET backend | Accepted |

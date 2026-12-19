@@ -108,7 +108,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | 3.6 | **I** Reading another customer's proof | Owner, operator or administrator only; others get 404 | Covered | High |
 | 3.7 | **R** Staff approves a deposit and later denies it | The deposit stores the reviewer and the time of the review, and a rejection stores its reason. The review does not write to the audit log, so it has no previous and new value | Partial (G-16) | Medium |
 | 3.8 | **E** An operator refunds or changes a bank account | Roles are checked on every route; bank accounts are administrator only | Covered | Medium |
-| 3.9 | **I** Keys or tokens in logs | The Express logger redacts the Recurrente keys, the signature header, tokens and passwords; gitleaks runs in CI. The .NET backend has no redaction list yet | Partial (G-15) | Medium |
+| 3.9 | **I** Keys or tokens in logs | The Express logger redacts the Recurrente keys, the signature header, tokens and passwords; gitleaks runs in CI. The .NET console goes through the same list, plus the second-factor and configuration secrets, and fails closed ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) | Covered | Low |
 
 ## Flow 4 · Administration
 
@@ -151,7 +151,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | G-12 | No security events as metrics, no alerts | Phase 7 | Counters for failed sign-ins, lockouts, refresh reuse and webhook rejections |
 | G-13 | Containers do not drop capabilities or use a read-only filesystem | Phase 7 | Compose and image settings |
 | G-14 | Card payments and the webhook are not built | Phase 6 | Build with the signature, tolerance and event-id rules of 3.1 and 3.2 and add the tests first |
-| G-15 | The .NET logger has no list of fields to redact | Phase 3 | Same list as Express: keys, signature header, tokens, passwords, cookies |
+| G-15 | ~~The .NET logger has no list of fields to redact~~ | Closed in phase 3 | The list of Express plus the second-factor and configuration secrets, applied to the whole console ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) |
 | G-16 | Approving or rejecting a deposit is not in the audit log | Phase 6 | Write an audit entry with the actor, the decision and the amount when payments move to .NET |
 | G-17 | There is no check of new passwords against a list of breached ones | Phase 3 | Optional; a local list avoids sending anything to a third party |
 
