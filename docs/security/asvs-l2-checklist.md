@@ -23,7 +23,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V6 Authentication | 4 | 2 | 0 | 0 |
 | V7 Session management | 3 | 1 | 0 | 0 |
 | V8 Authorisation | 4 | 0 | 0 | 0 |
-| V9 Self-contained tokens | 2 | 1 | 1 | 0 |
+| V9 Self-contained tokens | 3 | 1 | 0 | 0 |
 | V10 OAuth and OIDC | 0 | 0 | 0 | 1 |
 | V11 Cryptography | 3 | 0 | 0 | 0 |
 | V12 Secure communication | 1 | 0 | 2 | 0 |
@@ -32,7 +32,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V15 Secure coding and architecture | 3 | 1 | 0 | 0 |
 | V16 Logging and error handling | 0 | 3 | 2 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 1 |
-| **Total** | **41** | **11** | **8** | **2** |
+| **Total** | **42** | **11** | **7** | **2** |
 
 ## V1 · Encoding and sanitisation
 
@@ -113,8 +113,8 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 |---|---|---|
 | The algorithm is fixed and `none` is refused | Met | HS256 only, header checked |
 | Issuer and expiry are validated | Met | Issuer checked, no clock skew, 15 minutes |
-| The audience is validated | Partial | `ValidateAudience` is off; with one API it has no effect today (G-01) |
-| Keys can be rotated | Open | One secret and no `kid` (G-01) |
+| The audience is validated | Partial | `ValidateAudience` is off by decision: with one issuer and one API it adds no protection (ADR-0036) |
+| Keys can be rotated | Met | Every token carries a `kid` and `JWT_ACCESS_SECRET_PREVIOUS` keeps the old key verifying during a rotation (ADR-0036, runbook) |
 
 ## V10 · OAuth and OIDC
 
@@ -185,7 +185,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 
 The phase ends when the open rows that belong to it are resolved or accepted in writing:
 
-1. The key rotation with `kid` (G-01).
+1. ~~The key rotation with `kid` (G-01).~~ Done in [ADR-0036](../adr/0036-access-token-key-rotation.md).
 2. ~~A second factor for staff and administrators (G-03).~~ Done in [ADR-0035](../adr/0035-second-factor-for-the-staff.md).
 3. The Content-Security-Policy in report-only mode, then enforced, and the other headers (G-06).
 4. A redaction list in the .NET logger (G-15), vulnerability scans in CI (G-11) and a breached-password check (G-17).

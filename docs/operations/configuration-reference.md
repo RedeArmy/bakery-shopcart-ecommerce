@@ -26,6 +26,7 @@ All configuration comes from environment variables, validated with zod at start-
 | `PORT` | `3000` | API port inside the container |
 | `LOG_LEVEL` | `info` | pino level |
 | `JWT_ACCESS_SECRET` | generated | Secret of the access tokens: the .NET backend signs them and both backends verify them |
+| `JWT_ACCESS_SECRET_PREVIOUS` | empty | Only during a rotation: the key being retired. It still verifies the tokens already issued but nothing signs with it. At least 24 characters and different from the current one, or neither backend starts. See [rotating the access token key](runbook.md#rotating-the-access-token-key) |
 | `JWT_REFRESH_PEPPER` | generated | Pepper for the HMAC-SHA256 hash of refresh tokens. Only the .NET backend reads it (it serves the sign-in, the renewal and the guest sessions); it must have at least 24 characters or the service does not start |
 | `MFA_ENCRYPTION_KEY` | generated | Key that encrypts the second-factor secrets of the staff in the database. Only the .NET backend reads it; it must have at least 24 characters or the service does not start. Losing it makes every enrolled secret unreadable, so every staff account would have to set the second factor up again |
 | `STAFF_SECOND_FACTOR` | `required` | `required` makes staff accounts (Operator and Administrator) use a second factor to sign in: one that has none is asked to set it up. `off` is for development and tests only; an account that already set it up still needs it |

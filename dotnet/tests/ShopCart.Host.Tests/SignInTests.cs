@@ -98,7 +98,7 @@ public sealed class SignInTests(ShopCartDatabaseFixture database)
         profile.Status.ShouldBe(HttpStatusCode.OK);
         profile.Body!["email"]!.GetValue<string>().ShouldBe(email);
         var token = signedIn.Body["accessToken"]!.GetValue<string>().Split('.');
-        Encoding.UTF8.GetString(Convert.FromBase64String(token[0] + new string('=', (4 - (token[0].Length % 4)) % 4))).ShouldBe("""{"alg":"HS256"}""");
+        Encoding.UTF8.GetString(Convert.FromBase64String(token[0] + new string('=', (4 - (token[0].Length % 4)) % 4))).ShouldBe("""{"alg":"HS256","kid":"NQUg8MPh"}""");
     }
 
     [Fact]

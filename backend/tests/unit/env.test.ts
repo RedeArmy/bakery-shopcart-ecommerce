@@ -50,6 +50,22 @@ describe('environment validation', () => {
 });
 
 describe('payments configuration', () => {
+  it('takes the previous access secret only in a rotation: blank is none, and it must be long and different', () => {
+    expect(
+      loadEnv({ ...baseEnv, JWT_ACCESS_SECRET_PREVIOUS: '' }).JWT_ACCESS_SECRET_PREVIOUS,
+    ).toBeUndefined();
+    expect(
+      loadEnv({ ...baseEnv, JWT_ACCESS_SECRET_PREVIOUS: 'the-retired-secret-of-enough-length' })
+        .JWT_ACCESS_SECRET_PREVIOUS,
+    ).toBe('the-retired-secret-of-enough-length');
+    expect(() => loadEnv({ ...baseEnv, JWT_ACCESS_SECRET_PREVIOUS: 'too-short' })).toThrow(
+      /JWT_ACCESS_SECRET_PREVIOUS/,
+    );
+    expect(() =>
+      loadEnv({ ...baseEnv, JWT_ACCESS_SECRET_PREVIOUS: baseEnv.JWT_ACCESS_SECRET }),
+    ).toThrow(/must differ/);
+  });
+
   it('treats blank Recurrente credentials as not configured', () => {
     const parsed = paymentsEnvSchema.parse({
       RECURRENTE_PUBLIC_KEY: '',

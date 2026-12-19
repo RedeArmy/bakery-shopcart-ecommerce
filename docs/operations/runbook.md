@@ -207,6 +207,19 @@ WHERE index_id IN (0, 1) AND OBJECTPROPERTY(object_id, 'IsUserTable') = 1
 GROUP BY object_id ORDER BY used_mb DESC;
 ```
 
+## Rotating the access token key
+
+The access token is signed with `JWT_ACCESS_SECRET` and its header carries a `kid`, the id of that key (eight characters derived from it). Both backends accept a second key, `JWT_ACCESS_SECRET_PREVIOUS`, that only verifies. Rotating moves the current key there, so nobody is signed out. Do it on a schedule and whenever the secret may have leaked.
+
+1. Generate a new secret of at least 24 characters. Keep it out of the shell history, for example with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+2. Set `JWT_ACCESS_SECRET_PREVIOUS` to the **old** value of `JWT_ACCESS_SECRET`, and `JWT_ACCESS_SECRET` to the new one. Both services (`backend` and `dotnet-api`) must get the same pair.
+3. Restart both services. The .NET API signs with the new key from now on; tokens signed with the old key keep working until they expire.
+4. Wait longer than `ACCESS_TOKEN_MINUTES` (15 by default) and empty `JWT_ACCESS_SECRET_PREVIOUS`. Restart both services again. The old key no longer verifies anything.
+
+If the old key leaked, do not wait: leave `JWT_ACCESS_SECRET_PREVIOUS` empty in step 2. Every access token is refused at once and the browsers renew them from their refresh cookie, so people do not sign in again, but a token an attacker holds stops working.
+
+A service that gets a previous key shorter than 24 characters, or equal to the current one, does not start. The refresh token does not change: it is not signed, only hashed with `JWT_REFRESH_PEPPER`.
+
 ## Reconciliation
 
 `VW_Reconciliation_Amounts` and `VW_Inventory_Reconciliation` must return zero rows. A daily job records any difference in the audit log; investigate it before anything else.

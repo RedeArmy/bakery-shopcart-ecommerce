@@ -9,16 +9,17 @@ using ShopCart.SharedKernel;
 namespace ShopCart.WebKernel.Authentication;
 
 /// <summary>
-/// Emite el token de acceso con la forma que ya emitía Express (<c>createTokenService</c>): JWT HS256 sin otro dato en la cabecera,
+/// Emite el token de acceso con la forma que ya emitía Express (<c>createTokenService</c>): JWT HS256 con el <c>kid</c> de la llave vigente en la cabecera,
 /// con <c>role</c>, <c>sub</c> (el IDUser), <c>iss</c> <c>shopcart</c>, <c>iat</c> y <c>exp</c>. Se firma a mano, igual que se valida,
 /// porque la biblioteca exige claves de 256 bits y Express acepta secretos de 24 caracteres o más: mientras los dos backends conviven,
 /// un token de uno debe valer en el otro.
 /// </summary>
-public sealed class AccessTokenIssuer(IOptions<AccessTokenSettings> settings, IClock clock)
+public sealed class AccessTokenIssuer(IOptions<AccessTokenSettings> settings, AccessKeys keys, IClock clock)
 {
     private const string Issuer = "shopcart";
 
-    private static readonly byte[] Header = Encoding.ASCII.GetBytes("""{"alg":"HS256"}""");
+    // El kid identifica la llave vigente para que, al rotarla, se sepa con cuál verificar cada token
+    private readonly byte[] _header = Encoding.ASCII.GetBytes($$"""{"alg":"HS256","kid":"{{keys.Current.Id}}"}""");
 
     /// <summary>Segundos de vida del token, que el cliente usa para programar la renovación.</summary>
     public int ExpiresInSeconds => settings.Value.Minutes * 60;
@@ -34,8 +35,8 @@ public sealed class AccessTokenIssuer(IOptions<AccessTokenSettings> settings, IC
             ["iat"] = issuedAt,
             ["exp"] = issuedAt + ExpiresInSeconds,
         });
-        var signingInput = $"{Base64Url(Header)}.{Base64Url(payload)}";
-        var signature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(settings.Value.Secret), Encoding.ASCII.GetBytes(signingInput));
+        var signingInput = $"{Base64Url(_header)}.{Base64Url(payload)}";
+        var signature = HMACSHA256.HashData(keys.Current.Secret, Encoding.ASCII.GetBytes(signingInput));
         return $"{signingInput}.{Base64Url(signature)}";
     }
 
