@@ -6,7 +6,7 @@ The dependency rule is `presentation → application → domain ← infrastructu
 
 | Treatment | Modules |
 |---|---|
-| Full (domain, use cases, ports, adapters) | checkout, inventory, coupons, orders, payments |
+| Full (domain, use cases, ports, adapters) | checkout, coupons, orders, payments |
 | Light (controller → service → repository) | auth, catalogue, cart, dashboard, audit, users |
 
 ## Repository structure

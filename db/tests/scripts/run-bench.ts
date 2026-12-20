@@ -49,11 +49,6 @@ const CASES: readonly BenchCase[] = [
     maxReads: 6000,
   },
   {
-    name: 'Inventory_GetLedger, 60,000 movements',
-    sql: `EXEC dbo.SP_Inventory_GetLedger @IDVariant = @Variant;`,
-    maxReads: 1500,
-  },
-  {
     name: 'Payments_ListPendingDeposits, history',
     sql: 'EXEC dbo.SP_Payments_ListPendingDeposits @IDPaymentStatus = 3;',
     maxReads: 2500,

@@ -8,7 +8,7 @@ Planned objects, grouped by module. Procedures marked **critical** need a tSQLt 
 |---|---|
 | Auth (RF-01) | No procedures left: the registration (V0031 retired `SP_Users_Register`), the sign-in, the lockout, the refresh tokens, the account status and the guest accounts are served by the .NET backend, and V0037 retired the last ten (`SP_Users_GetByEmail`, `SP_Users_GetById`, `SP_Users_SetStatus`, `SP_Users_RecordFailedAttempt`, `SP_Users_RecordSuccessfulLogin`, `SP_Users_CreateGuest`, `SP_Users_SetGuestContact`, `SP_Tokens_Save`, `SP_Tokens_Rotate`, `SP_Tokens_RevokeFamily`). V0032 retired `SP_Users_Provision`, as the runner inserts the demo accounts |
 | Catalogue (RF-02) | No procedures left: the reads and the writes are served by the .NET backend (V0031 and V0032 retired the writes, V0038 retired `SP_Addresses_List`) |
-| Inventory (RF-03) | **Built:** `SP_Inventory_RegisterEntry`, `SP_Inventory_AdjustStock`, **`SP_Inventory_ReserveStock`**, `SP_Inventory_ReleaseCartReservation`, **`SP_Inventory_ReleaseExpiredReservations`**, `SP_Inventory_GetLedger` |
+| Inventory (RF-03) | **Built:** **`SP_Inventory_ReserveStock`**, `SP_Inventory_ReleaseCartReservation`, **`SP_Inventory_ReleaseExpiredReservations`**. The entries, the adjustments and the ledger are served by the .NET backend (V0041) |
 | Cart (RF-04) | **Built:** `SP_Cart_Get`, `SP_Cart_SetItemQuantity`, `SP_Cart_RemoveItem`, `SP_Cart_MergeGuest`, `SP_Cart_ApplyCoupon`, `SP_Cart_RemoveCoupon` |
 | Coupons (RF-05) | **Built:** `SP_Coupons_Create/Update/Deactivate/Reactivate/Delete/List` (the list filters by state: all, current or deactivated; the delete only removes a deactivated coupon that no order used). V0038 retired `SP_Coupons_Validate`: nothing called it, the cart applies the coupon with `SP_Cart_ApplyCoupon` and shows the discount itself |
 | Branches (pickup) | The .NET backend creates, edits and deactivates branches (V0031 and V0032) |
@@ -185,14 +185,12 @@ A shopper who does not want to register buys with a **guest account** (`Users.Is
 
 ### Stock ledger (built)
 
-Sources: `R0113` (`SP_Inventory_RegisterEntry`), `R0114` (`SP_Inventory_AdjustStock`), `R0115` (`SP_Inventory_GetLedger`), `R0060` and `R0061` (the views). 23 tSQLt tests in `Test_Ledger`.
+Sources: `R0060` and `R0061` (the views). The entries, the adjustments and the ledger are the slices of `ShopCart.Inventory` in the .NET backend (V0040 and V0041), with their tests in `InventoryTests`.
 
-- Stock changes **only** through the ledger: a variant is born with zero units, and an entry or an adjustment updates `OnHandStock` and inserts its `InventoryMovements` row in the same transaction, under a lock on the variant. Concurrent entries therefore read the balance the previous one left, so `ResultingBalance` is always consecutive and no unit is lost.
-- `SP_Inventory_RegisterEntry(@IDActor, @IDVariant, @Quantity, @Reason, @Now, @IDMovement OUT)` adds units. The quantity must be positive and the reason is mandatory; an entry that would overflow the stored `INT` is refused with 50422.
-- `SP_Inventory_AdjustStock(@IDActor, @IDVariant, @NewOnHand, @Reason, @Now, @IDMovement OUT)` takes the **counted** stock, not an increment, and writes a signed compensating movement of type `Adjustment`. A count equal to the stock writes nothing. A count below the reserved units is refused with 50422: those units are promised to customers.
-- Both need an active administrator and write `SP_Audit_Record` (module `Stock`).
-- `SP_Inventory_GetLedger(@IDVariant, @From, @To, @PageNumber, @PageSize)` lists the movements newest first, ordered by identifier and not by date because two movements can share a millisecond. `@To` is exclusive.
-- `npm run sql:concurrency` now puts the initial stock through `SP_Inventory_RegisterEntry`, checks that `VW_Inventory_Reconciliation` is empty after every scenario, and races 50 simultaneous entries (all succeed, 50 different balances, the ledger adds up to the stock).
+- Stock changes **only** through the ledger: a variant is born with zero units, and an entry or an adjustment updates `OnHandStock` and inserts its `InventoryMovements` row in the same transaction, under a lock on the row that holds the stock. That is the row a reservation locks, so both run one after the other and `ResultingBalance` is always consecutive.
+- An entry adds units; an adjustment takes the **counted** stock and writes a signed compensating movement. A count equal to the stock writes nothing, and a count below the reserved units is refused: those units are promised to customers.
+- Both need an active operator or administrator and write the audit log (module `Stock`).
+- `npm run sql:concurrency` puts the initial stock and races 50 simultaneous entries with the same locking the .NET slice uses, and checks that `VW_Inventory_Reconciliation` is empty after every scenario.
 
 ### Authentication and catalogue (built)
 
@@ -212,7 +210,7 @@ The variants of a product can draw from one stock measured in units. `Variants.U
 - **Packs and units.** Cart, reservation and order lines count **packs** of a variant; `OnHandStock`, `ReservedStock`, the ledger, the entries and the counts are **units** of the holder. Packs available are the free units divided by `UnitsPerPack`, rounded down (54 units: 9 bags of 6 and 4 dozens; 50 units: 8 bags and 2 loose units).
 - **Packagings.** A variant has `UnitsPerPack` (1 to 1000, default 1) and may draw its stock from another variant of the same product that holds its own; the .NET backend checks both. Deactivating a variant never touches the stock, not even the holder's.
 - **`SP_Inventory_ReserveStock`, `SP_Inventory_ReleaseCartReservation`, `SP_Inventory_ReleaseExpiredReservations`, `SP_Orders_CancelPending`, `SP_Payments_ConfirmPayment`, `SP_Orders_Cancel` and `SP_Returns_Register`** add the units of every line (`Quantity * UnitsPerPack`) per holder, lock the **holder** rows in ascending order and write the ledger on the holder. Lines of two packagings of the same product add their units before they are compared with the stock.
-- **`SP_Inventory_RegisterEntry`, `SP_Inventory_AdjustStock` and `SP_Inventory_GetLedger`** accept any variant of the product and act on its holder; quantities are units.
+- **The entries, the adjustments and the ledger** of the .NET backend accept any variant of the product and act on its holder; quantities are units.
 - **`FU_Cart_AvailableStock` and `SP_Cart_Get`** answer in packs, and so does the product sheet that the .NET backend serves: it also gives `OnHandStock` (units), `OnHandPacks`, `LooseUnits`, `UnitsPerPack` and `IDStockHolder`. The search reports the most packs of one active variant, not the sum.
 - **`VW_Inventory_Reconciliation`** compares the reservations of every holder, in units, with its `ReservedStock`.
 

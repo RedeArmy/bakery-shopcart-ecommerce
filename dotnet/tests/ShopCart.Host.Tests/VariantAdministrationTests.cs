@@ -257,7 +257,6 @@ public sealed class VariantAdministrationTests(ShopCartDatabaseFixture database)
 
     [Theory]
     [InlineData("UPDATE dbo.Variants SET SKU = SKU, Price = Price", true)]
-    [InlineData("UPDATE dbo.Variants SET OnHandStock = OnHandStock", false)]
     [InlineData("UPDATE dbo.Variants SET ReservedStock = ReservedStock", false)]
     [InlineData("DELETE FROM dbo.Variants", false)]
     [InlineData("DELETE FROM dbo.Attributes", false)]

@@ -33,7 +33,7 @@ Also covered: a product with sales is deactivated and hidden from the store, nev
 | Criterion | Enforced in | Evidence |
 |---|---|---|
 | The current stock equals the sum of the ledger movements | Every change of stock writes a movement with the resulting balance in the same transaction; `VW_Inventory_Reconciliation` compares both and a daily job audits any difference | **tSQLt** `Test_Ledger` (the reconciliation is empty after entries adjustments and a reservation; the reconciliation reports stock changed without a movement), `Test_Lifecycle` (the reconciliation is empty after paying, returning, cancelling and refunding). **Concurrency** `ledgerEntries`. **Postman** 3 |
-| A manual adjustment needs a reason and cannot leave the stock negative | `SP_Inventory_AdjustStock` and `CK_Variants_OnHandStock` | **tSQLt** `Test_Ledger` (an adjustment needs a reason and a count of zero or more; the stock cannot be set below the reserved units), `Test_Constraints` (on-hand stock cannot be negative). **Postman** 3 (a stock adjustment needs a reason) |
+| A manual adjustment needs a reason and cannot leave the stock negative | The adjustment slice of the .NET backend and `CK_Variants_OnHandStock` | **.NET** `InventoryTests` (invalid bodies; the stock cannot be set below the reserved units), **tSQLt** `Test_Constraints` (on-hand stock cannot be negative). **Postman** 3 (a stock adjustment needs a reason) |
 
 The ledger is append-only: a trigger refuses to update or delete it (`Test_Triggers`).
 

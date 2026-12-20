@@ -236,15 +236,21 @@ export function createSqlDemoStore(pool: sql.ConnectionPool): DemoStore {
             .input('UnitsPerPack', sql.Int, variant.unitsPerPack ?? 1)
             .input('StockSku', sql.NVarChar(40), variant.sharesStockWith ?? null),
       ),
+    // La entrada va al titular de la existencia y deja su movimiento, como la registra el backend .NET
     async registerStock(actor, idVariant, quantity, reason) {
       await pool
         .request()
         .input('IDActor', sql.Int, actor)
         .input('IDVariant', sql.Int, idVariant)
         .input('Quantity', sql.Int, quantity)
-        .input('Reason', sql.NVarChar(250), reason)
-        .output('IDMovement', sql.BigInt)
-        .execute('dbo.SP_Inventory_RegisterEntry');
+        .input('Reason', sql.NVarChar(250), reason).query(`
+          SET XACT_ABORT ON;
+          BEGIN TRANSACTION;
+          DECLARE @IDHolder INT = (SELECT IDStockHolder FROM dbo.Variants WHERE IDVariant = @IDVariant);
+          UPDATE dbo.Variants SET OnHandStock = OnHandStock + @Quantity WHERE IDVariant = @IDHolder;
+          INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser)
+          SELECT @IDHolder, 1, @Quantity, OnHandStock, @Reason, @IDActor FROM dbo.Variants WHERE IDVariant = @IDHolder;
+          COMMIT TRANSACTION;`);
     },
     findCoupon: (code) =>
       lookup('SELECT IDCoupon AS Id FROM dbo.Coupons WHERE Code = @code;', (r) =>

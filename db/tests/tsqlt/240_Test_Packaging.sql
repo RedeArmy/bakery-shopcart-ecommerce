@@ -21,7 +21,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE IDRole = 2) INSERT INTO dbo.Roles (IDRole, Name) VALUES (2, N'Operator');
 
     DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Category INT = Test_Shop.CategoryId(N'Cookies');
-    DECLARE @IDProduct INT, @Unit INT, @Bag INT, @Movement BIGINT;
+    DECLARE @IDProduct INT, @Unit INT, @Bag INT;
     INSERT INTO dbo.Products (IDCategory, Name) VALUES (@Category, N'Champurradas');
     SET @IDProduct = SCOPE_IDENTITY();
     INSERT INTO dbo.Variants (IDProduct, SKU, Price) VALUES (@IDProduct, N'CHAMP-UNIT', 3.00);
@@ -29,7 +29,9 @@ BEGIN
     INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant) VALUES (@IDProduct, N'CHAMP-BAG6', 16.00, 6, @Unit);
     SET @Bag = SCOPE_IDENTITY();
     INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant) VALUES (@IDProduct, N'CHAMP-DOZEN', 30.00, 12, @Unit);
-    EXEC dbo.SP_Inventory_RegisterEntry @IDActor = @Admin, @IDVariant = @Bag, @Quantity = 54, @Reason = N'Opening count', @IDMovement = @Movement OUTPUT;
+    UPDATE dbo.Variants SET OnHandStock = OnHandStock + (54) WHERE IDVariant = @Unit;
+    INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser)
+    SELECT @Unit, 1, 54, OnHandStock, N'Test', @Admin FROM dbo.Variants WHERE IDVariant = @Unit;
 END;
 GO
 
@@ -90,42 +92,6 @@ BEGIN
 END;
 GO
 
--- Existencia y libro ----------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Packaging.[test an entry through a packaging adds units to the shared stock and the ledger belongs to the holder]
-AS
-BEGIN
-    DECLARE @Unit INT = Test_Shop.VariantId(N'CHAMP-UNIT'), @Bag INT = Test_Shop.VariantId(N'CHAMP-BAG6');
-    DECLARE @Shared INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-    DECLARE @OnHolder INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDVariant = @Unit AND Quantity = 54 AND ResultingBalance = 54);
-    DECLARE @OnBag INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDVariant = @Bag);
-
-    CREATE TABLE #Ledger (IDInventoryMovement BIGINT, MovementType NVARCHAR(30), Quantity INT, ResultingBalance INT, Reason NVARCHAR(250),
-                          IDUser INT, UserName NVARCHAR(120), IDOrder INT, CreatedAt DATETIME2(3), TotalCount INT);
-    -- El libro se lee por cualquiera de los empaques y es el mismo
-    INSERT INTO #Ledger EXEC dbo.SP_Inventory_GetLedger @IDVariant = @Bag;
-    DECLARE @FromBag INT = (SELECT COUNT(*) FROM #Ledger WHERE Quantity = 54);
-
-    EXEC tSQLt.AssertEquals @Expected = 54, @Actual = @Shared;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @OnHolder;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @OnBag;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @FromBag;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test the counting adjusts the units of the shared stock whichever packaging is named]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Dozen INT = Test_Shop.VariantId(N'CHAMP-DOZEN'), @Movement BIGINT;
-    EXEC dbo.SP_Inventory_AdjustStock @IDActor = @Admin, @IDVariant = @Dozen, @NewOnHand = 50, @Reason = N'Monday count', @IDMovement = @Movement OUTPUT;
-
-    DECLARE @Shared INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-    DECLARE @Delta INT = (SELECT Quantity FROM dbo.InventoryMovements WHERE IDInventoryMovement = @Movement);
-    EXEC tSQLt.AssertEquals @Expected = 50, @Actual = @Shared;
-    EXEC tSQLt.AssertEquals @Expected = -4, @Actual = @Delta;
-END;
-GO
-
 -- Paquetes y sobrantes -------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Packaging.[test 54 units are 9 bags of 6 and 4 dozens with 6 units left over]
@@ -149,8 +115,10 @@ GO
 CREATE PROCEDURE Test_Packaging.[test 50 units are 8 bags of 6 because the rest is not a whole pack]
 AS
 BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Unit INT = Test_Shop.VariantId(N'CHAMP-UNIT'), @Movement BIGINT;
-    EXEC dbo.SP_Inventory_AdjustStock @IDActor = @Admin, @IDVariant = @Unit, @NewOnHand = 50, @Reason = N'Count', @IDMovement = @Movement OUTPUT;
+    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Unit INT = Test_Shop.VariantId(N'CHAMP-UNIT');
+    UPDATE dbo.Variants SET OnHandStock = OnHandStock + (-4) WHERE IDVariant = @Unit;
+    INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser)
+    SELECT @Unit, 3, -4, OnHandStock, N'Test', @Admin FROM dbo.Variants WHERE IDVariant = @Unit;
 
     DECLARE @Packs INT, @Available INT, @Loose INT, @Units INT, @PerPack INT;
     EXEC Test_Packaging.Detail @SKU = N'CHAMP-BAG6', @Packs = @Packs OUTPUT, @Available = @Available OUTPUT, @Loose = @Loose OUTPUT, @Units = @Units OUTPUT, @PerPack = @PerPack OUTPUT;

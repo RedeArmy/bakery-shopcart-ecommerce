@@ -14,7 +14,6 @@ import {
 import type { CheckoutRepositoryPort } from '../../src/modules/checkout/index.js';
 import { createCouponsRouter } from '../../src/modules/coupons/index.js';
 import { createDashboardRouter } from '../../src/modules/dashboard/index.js';
-import { createInventoryRouter } from '../../src/modules/inventory/index.js';
 import { createOrdersRouter } from '../../src/modules/orders/index.js';
 import {
   PaymentsService,
@@ -352,46 +351,6 @@ describe('administration routes', () => {
     expect(
       (await request(app).delete('/admin/coupons/abc/permanent').set(as('1:Administrator'))).status,
     ).toBe(400);
-  });
-
-  it('lets an operator read the ledger and move stock, and keeps a customer out', async () => {
-    const { repository, calls } = fake({
-      ledger: { items: [], page: 1, size: 20, total: 0 },
-      registerEntry: '10',
-      adjust: null,
-    });
-    const app = appWith(createInventoryRouter(kit, repository));
-    expect(
-      (await request(app).get('/admin/inventory/ledger?variant=4').set(as('2:Operator'))).status,
-    ).toBe(200);
-    expect((await request(app).get('/admin/inventory/ledger').set(as('2:Operator'))).status).toBe(
-      400,
-    );
-    expect(
-      (
-        await request(app)
-          .post('/admin/inventory/entries')
-          .set(as('3:Customer'))
-          .send({ idVariant: 4, quantity: 5, reason: 'x' })
-      ).status,
-    ).toBe(403);
-    const byOperator = await request(app)
-      .post('/admin/inventory/entries')
-      .set(as('2:Operator'))
-      .send({ idVariant: 4, quantity: 5, reason: 'Delivery' });
-    expect(byOperator.status).toBe(201);
-    expect(calls.at(-1)).toEqual({ method: 'registerEntry', args: [2, 4, 5, 'Delivery'] });
-    const entry = await request(app)
-      .post('/admin/inventory/entries')
-      .set(as('1:Administrator'))
-      .send({ idVariant: 4, quantity: 5, reason: 'Delivery' });
-    expect(entry.body).toEqual({ idMovement: '10' });
-    const same = await request(app)
-      .post('/admin/inventory/adjustments')
-      .set(as('1:Administrator'))
-      .send({ idVariant: 4, newOnHand: 3, reason: 'Count' });
-    expect(same.status).toBe(200);
-    expect(calls.at(-1)).toEqual({ method: 'adjust', args: [1, 4, 3, 'Count'] });
   });
 
   it('serves the system version to an administrator only', async () => {

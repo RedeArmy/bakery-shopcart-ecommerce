@@ -35,7 +35,21 @@ Measured on 30 October 2026, SQL Server 2022 in Docker on a developer laptop. "B
 | `SP_Users_List`, 3,000 accounts | 6,393 reads; 15.4 ms | 100 reads; 8.7 ms |
 | `SP_Payments_ListPendingDeposits` and `SP_Payments_ListCash`, searching by text in the history of 50,000 orders (8 November 2026) | 104,647 and 180,192 reads with the first plan, which looked up the order of each payment one by one | 3,569 and 3,390 reads with `HASH JOIN` and `RECOMPILE`; the text-free queue is 995 reads |
 
-`SP_Audit_Query`, `SP_Users_List` and `SP_Products_Search` were retired by V0024 when the .NET backend took over those reads; their measurements stay here as the record of what was learnt. The reads that replace them are EF Core queries over the same indexes.
+`SP_Audit_Query`, `SP_Users_List` and `SP_Products_Search` were retired by V0024, and `SP_Inventory_GetLedger` by V0041, when the .NET backend took over those reads; their measurements stay here as the record of what was learnt. The reads that replace them are EF Core queries over the same indexes.
+
+### The inventory ledger in the .NET backend
+
+`npm run sql:bench` measures SQL that lives in the database, so it cannot measure a query that EF Core builds. The ledger is measured by `InventoryLedgerVolumeTests` in `dotnet/tests/ShopCart.Host.Tests`, which runs with the rest of the .NET suite, also in CI: it loads 60,000 movements of one variant, calls the endpoint and the retired procedure on the same data, and fails if .NET reads more pages than the procedure did or takes one second or longer in the database.
+
+Measured on 20 December 2026, SQL Server 2022 in Docker on a developer laptop. The times are of the statements, one run each, so they vary more than the reads.
+
+| Page of the ledger | Retired procedure | .NET |
+|---|---|---|
+| First page | 392 reads, 8 ms | 390 reads, 6 ms |
+| A range of ten days | 544 reads, 6 ms | 542 reads, 24 ms |
+| Page 1000 | 598 reads, 8 ms | 596 reads, 9 ms |
+
+The first version of the .NET query joined each movement to its type and its author before skipping rows, and page 1000 cost 1,982 reads. The query now pages the identifiers first, as the procedure did.
 
 The causes, in order of impact:
 

@@ -5,6 +5,7 @@ using ShopCart.Branches;
 using ShopCart.Catalogue;
 using ShopCart.Dashboard;
 using ShopCart.Identity;
+using ShopCart.Inventory;
 using ShopCart.Payments;
 using ShopCart.PersistenceKernel;
 using ShopCart.Platform;
@@ -27,12 +28,13 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Audit = typeof(AuditModule).Assembly;
     private static readonly Assembly Dashboard = typeof(DashboardModule).Assembly;
     private static readonly Assembly Payments = typeof(PaymentsModule).Assembly;
+    private static readonly Assembly Inventory = typeof(InventoryModule).Assembly;
     private static readonly Assembly WebKernel = typeof(ApiResults).Assembly;
     private static readonly Assembly PersistenceKernel = typeof(AuditRow).Assembly;
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
-    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments"];
+    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments", "Inventory"];
 
     public static TheoryData<string> ContextNames => new(AllContexts);
 
@@ -45,6 +47,7 @@ public sealed class DependencyRulesTests
         "Audit" => Audit,
         "Dashboard" => Dashboard,
         "Payments" => Payments,
+        "Inventory" => Inventory,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -178,7 +181,7 @@ public sealed class DependencyRulesTests
     {
         var result = Types.InAssembly(WebKernel)
             .ShouldNot()
-            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Dashboard", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
+            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Dashboard", "ShopCart.Inventory", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));

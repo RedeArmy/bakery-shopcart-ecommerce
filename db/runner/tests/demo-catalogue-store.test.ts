@@ -189,15 +189,13 @@ describe('createSqlDemoStore: creation', () => {
     ]);
   });
 
-  it('enters the stock through the inventory ledger procedure', async () => {
+  it('enters the stock on the holder together with its ledger movement', async () => {
     const { pool, calls } = fakePool();
     await createSqlDemoStore(pool).registerStock(1, 11, 12, 'Opening stock');
-    expect(calls[0]).toMatchObject({
-      kind: 'execute',
-      text: 'dbo.SP_Inventory_RegisterEntry',
-      outputs: ['IDMovement'],
-    });
-    expect(calls[0]?.inputs).toMatchObject({ IDVariant: 11, Quantity: 12 });
+    expect(calls[0]).toMatchObject({ kind: 'query' });
+    expect(calls[0]?.text).toContain('INSERT INTO dbo.InventoryMovements');
+    expect(calls[0]?.text).toContain('IDStockHolder');
+    expect(calls[0]?.inputs).toMatchObject({ IDActor: 1, IDVariant: 11, Quantity: 12 });
   });
 
   it('creates a coupon with text amounts converted in SQL and the limits as null when there are none', async () => {

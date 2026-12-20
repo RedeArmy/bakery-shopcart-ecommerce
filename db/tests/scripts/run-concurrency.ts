@@ -30,7 +30,7 @@ interface CartLine {
 
 const failures: string[] = [];
 
-// Administrador de la prueba: el stock entra por SP_Inventory_RegisterEntry, igual que en producción
+// Administrador de la prueba: a su nombre quedan las entradas de stock, como en producción
 let adminId = 0;
 
 function check(name: string, actual: unknown, expected: unknown): void {
@@ -138,14 +138,19 @@ async function registerEntry(
   quantity: number,
 ): Promise<Outcome> {
   return retryOnDeadlock(async () => {
+    // Lo que hace la entrada del backend .NET: bloquea la fila, suma y anota el movimiento en la misma transacción
     await pool
       .request()
       .input('IDActor', sql.Int, adminId)
       .input('IDVariant', sql.Int, variant)
-      .input('Quantity', sql.Int, quantity)
-      .input('Reason', sql.NVarChar(250), 'Concurrency check')
-      .output('IDMovement', sql.BigInt)
-      .execute('dbo.SP_Inventory_RegisterEntry');
+      .input('Quantity', sql.Int, quantity).query(`
+        SET XACT_ABORT ON;
+        BEGIN TRANSACTION;
+        DECLARE @OnHand INT = (SELECT OnHandStock FROM dbo.Variants WITH (UPDLOCK, ROWLOCK) WHERE IDVariant = @IDVariant);
+        UPDATE dbo.Variants SET OnHandStock = @OnHand + @Quantity WHERE IDVariant = @IDVariant;
+        INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser)
+        VALUES (@IDVariant, 1, @Quantity, @OnHand + @Quantity, N'Concurrency check', @IDActor);
+        COMMIT TRANSACTION;`);
   });
 }
 

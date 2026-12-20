@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Asp.Versioning.Http" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <ProjectReference Include="..\..\..\ShopCart.PersistenceKernel\ShopCart.PersistenceKernel.csproj" />
+    <ProjectReference Include="..\..\..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\ShopCart.WebKernel\ShopCart.WebKernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShopCart.Host.Tests" />
+  </ItemGroup>
+</Project>
