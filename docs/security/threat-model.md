@@ -127,7 +127,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | X.2 | **T** SQL injection | Typed parameters only (stored procedures, EF Core with interpolated parameters); the application login has no right to run dynamic SQL | Covered | High |
 | X.3 | **T** Clickjacking and MIME sniffing | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` | Covered | Low |
 | X.4 | **I** Downgrade to plain HTTP | Needs HSTS, which belongs to the TLS terminator and is not configured in this repository | Open (G-06) | Medium |
-| X.5 | **T** Vulnerable or malicious dependency or image | Dependabot for npm, GitHub Actions and Docker; `npm audit` and SonarCloud in CI; pinned image versions; no vulnerability scan for the NuGet packages and no image scan | Partial (G-11) | Medium |
+| X.5 | **T** Vulnerable or malicious dependency or image | Dependabot for npm, GitHub Actions and Docker; `npm audit`, the NuGet audit at restore and SonarCloud in CI; every image built is scanned and fails on a high or critical finding with a fix, also weekly ([ADR-0039](../adr/0039-vulnerability-scans-in-ci.md)). The third-party images used as they are (SQL Server among them) are not scanned | Covered | Low |
 | X.6 | **I** Secrets in the repository | `.env.example` has no real values; gitleaks in CI | Covered | High |
 | X.7 | **D** Several replicas sharing no rate-limit state | The .NET limiter and the Express one keep counts in memory per instance; the lockout is in the database and does work across replicas | Partial (G-07) | Medium |
 | X.8 | **R** No way to see an attack happening | Request logs with a trace id exist; there are no alerts and no security events (failed sign-ins, lockouts, refresh reuse) as metrics | Open (G-12) | Medium |
@@ -147,7 +147,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | G-08 | Registration reveals that an email exists | Phase 3 | Accept and answer the same, and tell the owner by email; needs the mail adapter, so it may wait |
 | G-09 | Nothing detects one address trying many accounts, or a flood of expensive hashes | Phase 7 | Counter per address across accounts and an alert |
 | G-10 | Unpaid reservations can hold stock until they expire | Phase 4 | Per-customer cap on active reservations |
-| G-11 | No vulnerability scan for NuGet packages or for the images | Phase 3 | `dotnet list package --vulnerable` and an image scanner in CI |
+| G-11 | ~~No vulnerability scan for NuGet packages or for the images~~ | Closed in phase 3 | NuGet audit at restore and Trivy on the five images of the repository ([ADR-0039](../adr/0039-vulnerability-scans-in-ci.md)) |
 | G-12 | No security events as metrics, no alerts | Phase 7 | Counters for failed sign-ins, lockouts, refresh reuse and webhook rejections |
 | G-13 | Containers do not drop capabilities or use a read-only filesystem | Phase 7 | Compose and image settings |
 | G-14 | Card payments and the webhook are not built | Phase 6 | Build with the signature, tolerance and event-id rules of 3.1 and 3.2 and add the tests first |

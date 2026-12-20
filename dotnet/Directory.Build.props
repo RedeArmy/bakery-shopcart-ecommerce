@@ -10,6 +10,11 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <Deterministic>true</Deterministic>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Auditoría de NuGet en cada restore, también de las dependencias transitivas. Con TreatWarningsAsErrors un aviso (NU1901-NU1904),
+         o no poder consultarlos (NU1900), rompe la compilación. Son los valores por defecto de .NET 10; aquí quedan fijados -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 

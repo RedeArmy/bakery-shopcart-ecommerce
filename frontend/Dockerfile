@@ -18,6 +18,10 @@ RUN npm run build --workspace=frontend
 
 # --- Etapa 2: servidor estático sin privilegios ------------------------------------------------
 FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
+# La imagen publicada va por detrás de los parches de Alpine; el escaneo del CI falla con un aviso alto que ya tiene corrección
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 8080

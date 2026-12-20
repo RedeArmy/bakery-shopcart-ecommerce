@@ -56,6 +56,17 @@ This deletes the SQL Server data and the payment proofs volumes.
 | Port 8080 in use | Change `EDGE_PORT` in `.env` |
 | Card payments missing | Expected without Recurrente credentials; only bank deposit is offered ([availability rule](../payments/availability-rule.md)) |
 
+## Vulnerability findings
+
+The `images` job fails when an image has a high or critical vulnerability with a published fix, and the restore of .NET fails for a vulnerable NuGet package. CI also runs every Monday on `main`, so a new advisory shows without a pull request. To reproduce an image finding:
+
+```bash
+docker build --file backend/Dockerfile --tag shopcart-scan/backend .
+bash tools/scripts/scan-image.sh shopcart-scan/backend
+```
+
+Fix it by rebuilding (`apk upgrade` takes the current patches), raising the base image or raising the package. If it cannot be fixed, record it in `.trivyignore.yaml` with a reason and an expiry date ([ADR-0039](../adr/0039-vulnerability-scans-in-ci.md)).
+
 ## Reading the log
 
 Neither backend writes a credential to its log. The Express logger and the console of the .NET API redact the authorization header, cookies, the Recurrente keys and signature, passwords, tokens, recovery codes and the configuration secrets, and show `[REDACTED]` where the value was ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)). If you see `[REDACTED]` where you expected a harmless value, a name on the list matched it: it is the safe side of a false positive.

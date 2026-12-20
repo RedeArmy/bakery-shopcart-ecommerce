@@ -173,7 +173,8 @@ services:
 
   # Borde: único servicio publicado en el equipo. Aplica limit_req y cabeceras de seguridad (ADR-0010)
   nginx:
-    image: nginxinc/nginx-unprivileged:1.27-alpine
+    build:
+      context: docker/nginx
     depends_on:
       backend:
         condition: service_healthy
