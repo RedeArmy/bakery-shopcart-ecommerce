@@ -55,8 +55,11 @@ test('the browser blocks an inline script', async ({ browser, baseURL }) => {
 
 test('the public pages run under the policy with no violation', async ({ page }) => {
   for (const path of ['/', '/catalogue', '/catalogue?category=1', '/cart', '/login', '/register']) {
-    await page.goto(path);
+    const response = await page.goto(path);
     await page.waitForLoadState('networkidle');
+    // La página se sirvió con la política y la aplicación llegó a pintar: sin esto, una página en blanco también «no avisa»
+    expect(response?.headers()['content-security-policy'], path).toBeDefined();
+    await expect(page.getByRole('main'), path).toBeVisible();
   }
 });
 
@@ -64,11 +67,17 @@ test('the staff panel runs under the policy with no violation', async ({ staff }
   // La pestaña del personal se reutiliza sin recargar (límite de /auth): se navega con el menú
   const links = staff.getByRole('banner').getByRole('link');
   const total = await links.count();
+  let visited = 0;
   for (let index = 0; index < total; index += 1) {
     const link = links.nth(index);
     const href = await link.getAttribute('href');
     if (href?.startsWith('/admin') !== true) continue;
     await link.click();
     await staff.waitForLoadState('networkidle');
+    await expect(staff).toHaveURL((url) => url.pathname === href);
+    await expect(staff.getByRole('main'), href).toBeVisible();
+    visited += 1;
   }
+  // Un menú sin enlaces del panel no habría recorrido nada
+  expect(visited).toBeGreaterThan(1);
 });
