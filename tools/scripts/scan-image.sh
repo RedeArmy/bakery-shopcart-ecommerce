@@ -14,7 +14,10 @@ export MSYS_NO_PATHCONV=1
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # La forma que entiende Docker en cada sistema: en Git Bash, la ruta de Windows
-host_path() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }
+host_path() {
+  local dir="$1"
+  (cd "$dir" && (pwd -W 2>/dev/null || pwd))
+}
 work_host="$(host_path "$work")"
 docker save --output "$work_host/image.tar" "$image"
 
