@@ -1,6 +1,6 @@
 # ADR-0037: Content-Security-Policy in report-only mode
 
-- **Status:** Accepted
+- **Status:** Accepted; the report-only mode was superseded by [ADR-0041](0041-content-security-policy-enforced.md), which enforces the policy
 - **Date:** 2026-12-19
 
 ## Context

@@ -1,5 +1,5 @@
 // cspell:disable
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // El borde deja pasar 10 llamadas por minuto a /auth (ráfaga de 5): este archivo usa 4 (y el de la compra como invitado 1). No lo repita dentro del mismo minuto.
 

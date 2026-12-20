@@ -1459,6 +1459,8 @@ export const esGT = {
       SECOND_FACTOR_NOT_ENROLLED: 'Esta cuenta aún no tiene el segundo factor activado.',
       SECOND_FACTOR_NOT_STARTED: 'Pida primero la clave para activar el segundo factor.',
       EMAIL_ALREADY_REGISTERED: 'Ya existe una cuenta con ese correo.',
+      PASSWORD_BREACHED:
+        'Esa contraseña apareció en una filtración de datos. Elige otra que no uses en ningún otro sitio.',
       REFRESH_TOKEN_INVALID: 'Su sesión venció. Inicie sesión de nuevo.',
       REFRESH_TOKEN_REUSED: 'Por seguridad cerramos su sesión. Inicie sesión de nuevo.',
       NOT_FOUND: 'No encontramos lo que busca.',

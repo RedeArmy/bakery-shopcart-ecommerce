@@ -54,7 +54,7 @@ Each critical flow is walked with STRIDE (spoofing, tampering, repudiation, info
                        SQL Server  ◄── private volume for payment proofs
 ```
 
-1. **Browser to edge.** Everything the browser sends is untrusted. TLS ends in front of nginx; this repository does not configure it, so HSTS and certificate handling belong to the deployment (G-06). The edge does send the content policy in report-only mode and a `Permissions-Policy`.
+1. **Browser to edge.** Everything the browser sends is untrusted. TLS ends in front of nginx; this repository does not configure it, so HSTS and certificate handling belong to the deployment (G-06). The edge does enforce a content policy and sends a `Permissions-Policy`.
 2. **nginx to the backends.** nginx replaces `X-Forwarded-For` with the address it sees, so the client cannot forge it. Both backends trust exactly one hop. The backends are not published on their own ports.
 3. **Backend to database.** The backends connect as `shopcart_app`, with the roles `shopcart_reader` and `shopcart_writer`. The writer role cannot write what the schema forbids: views with `WITH CHECK OPTION` restrict what a registration or a guest account can insert.
 4. **Recurrente to Express (planned).** An outside system will call in; the only authentication will be the Svix signature.
@@ -67,7 +67,7 @@ Served by .NET. Staff accounts get a second step after the password. Access toke
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
 | 1.1 | **S** Guessing a password online | Lockout in the database after 5 failures with growing waits (2 to 60 minutes), edge limit of 10 requests a minute per address, application limit of 5 a minute | Covered | Medium |
-| 1.2 | **S** Credential stuffing spread over many addresses and many emails | The lockout is per account, so each account is protected; nothing detects one address trying many accounts beyond the limits | Partial (G-09) | Medium |
+| 1.2 | **S** Credential stuffing spread over many addresses and many emails | Registration refuses passwords known from breaches ([ADR-0040](../adr/0040-breached-password-check.md)); the lockout is per account, so each account is protected; nothing detects one address trying many accounts beyond the limits | Partial (G-09) | Medium |
 | 1.3 | **I** Telling whether an email has an account | Sign-in answers the same for an unknown email and a wrong password, and spends the same time on a decoy hash. Registration does say the email exists | Partial (G-08) | Low |
 | 1.4 | **S** Stolen refresh token | Rotation on every use and revocation of the whole family on reuse; the cookie is not readable by scripts and is not sent cross-site | Covered | Medium |
 | 1.5 | **S** Forged access token | HS256 only (the algorithm in the header is checked, `none` is refused), issuer checked, no clock skew. One shared symmetric secret signs and verifies. Every token carries a `kid` and a second key, only for verifying, allows a rotation without signing anyone out ([ADR-0036](../adr/0036-access-token-key-rotation.md)) | Covered | Medium |
@@ -123,7 +123,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
-| X.1 | **T** Script injection into the storefront (stored or reflected) | React escapes output; the API returns JSON only; no `dangerouslySetInnerHTML` in the code. A `Content-Security-Policy-Report-Only` reports what the browser would block, and the browser tests fail on any violation. It does not block yet: a single mistake would still run until the policy is enforced ([ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md)) | Partial (G-06) | Medium |
+| X.1 | **T** Script injection into the storefront (stored or reflected) | React escapes output; the API returns JSON only; no `dangerouslySetInnerHTML` in the code. The edge enforces a `Content-Security-Policy` without inline or evaluated scripts, reports violations, and every browser test fails on one ([ADR-0041](../adr/0041-content-security-policy-enforced.md)) | Covered | Low |
 | X.2 | **T** SQL injection | Typed parameters only (stored procedures, EF Core with interpolated parameters); the application login has no right to run dynamic SQL | Covered | High |
 | X.3 | **T** Clickjacking and MIME sniffing | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` | Covered | Low |
 | X.4 | **I** Downgrade to plain HTTP | Needs HSTS, which belongs to the TLS terminator and is not configured in this repository | Open (G-06) | Medium |
@@ -142,7 +142,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | G-03 | ~~No second factor for staff and administrators~~ | Closed in phase 3 | TOTP with recovery codes ([ADR-0035](../adr/0035-second-factor-for-the-staff.md)); passkeys remain an option, and a reset of a lost factor by an administrator is a separate decision |
 | G-04 | Changing a bank account has no second approval and no alert | Phase 3 or 6 | At least a notification to the other administrators |
 | G-05 | The audit log is not shipped outside the database | Phase 7 | Append-only copy to storage the application cannot rewrite |
-| G-06 | The Content-Security-Policy only reports (`Report-Only`); HSTS is not set here | Phase 3 (report-only done), then enforcing | Review the reports with real use, then rename the header ([runbook](../operations/runbook.md#reading-and-enforcing-the-content-policy)). HSTS belongs to the TLS terminator |
+| G-06 | HSTS and certificate handling are not configured here (the Content-Security-Policy is enforced since [ADR-0041](../adr/0041-content-security-policy-enforced.md)) | Deployment | HSTS at the TLS terminator ([runbook](../operations/runbook.md#reading-and-enforcing-the-content-policy)) |
 | G-07 | Rate-limit counters are per instance | Phase 7 | Shared store when there are replicas |
 | G-08 | Registration reveals that an email exists | Phase 3 | Accept and answer the same, and tell the owner by email; needs the mail adapter, so it may wait |
 | G-09 | Nothing detects one address trying many accounts, or a flood of expensive hashes | Phase 7 | Counter per address across accounts and an alert |
@@ -153,7 +153,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | G-14 | Card payments and the webhook are not built | Phase 6 | Build with the signature, tolerance and event-id rules of 3.1 and 3.2 and add the tests first |
 | G-15 | ~~The .NET logger has no list of fields to redact~~ | Closed in phase 3 | The list of Express plus the second-factor and configuration secrets, applied to the whole console ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) |
 | G-16 | Approving or rejecting a deposit is not in the audit log | Phase 6 | Write an audit entry with the actor, the decision and the amount when payments move to .NET |
-| G-17 | There is no check of new passwords against a list of breached ones | Phase 3 | Optional; a local list avoids sending anything to a third party |
+| G-17 | ~~There is no check of new passwords against a list of breached ones~~ | Closed in phase 3 | Registration asks Have I Been Pwned with a prefix of the digest and fails open ([ADR-0040](../adr/0040-breached-password-check.md)) |
 
 ## What is deliberately not modelled
 

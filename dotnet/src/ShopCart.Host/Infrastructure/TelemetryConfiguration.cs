@@ -19,7 +19,9 @@ internal static class TelemetryConfiguration
             .ConfigureResource(resource => resource.AddService(identity.Name, serviceVersion: identity.Version))
             .WithTracing(tracing =>
             {
-                tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation();
+                // La petición de contraseñas filtradas lleva en la dirección el prefijo del resumen (ADR-0040): no se traza
+                tracing.AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = request => request.RequestUri?.Host != "api.pwnedpasswords.com");
                 if (exportToCollector)
                 {
                     tracing.AddOtlpExporter();

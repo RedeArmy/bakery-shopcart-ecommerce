@@ -30,6 +30,8 @@ All configuration comes from environment variables, validated with zod at start-
 | `JWT_REFRESH_PEPPER` | generated | Pepper for the HMAC-SHA256 hash of refresh tokens. Only the .NET backend reads it (it serves the sign-in, the renewal and the guest sessions); it must have at least 24 characters or the service does not start |
 | `MFA_ENCRYPTION_KEY` | generated | Key that encrypts the second-factor secrets of the staff in the database. Only the .NET backend reads it; it must have at least 24 characters or the service does not start. Losing it makes every enrolled secret unreadable, so every staff account would have to set the second factor up again |
 | `STAFF_SECOND_FACTOR` | `required` | `required` makes staff accounts (Operator and Administrator) use a second factor to sign in: one that has none is asked to set it up. `off` is for development and tests only; an account that already set it up still needs it |
+| `BREACHED_PASSWORD_CHECK` | `on` | `on` refuses at registration a password that appears in a known breach, asking Have I Been Pwned with the first five characters of its digest; `off` makes no outbound call ([ADR-0040](../adr/0040-breached-password-check.md)) |
+| `CSP_MODE` | `enforce` | How the edge sends the Content-Security-Policy: `enforce` or `report-only` ([ADR-0041](../adr/0041-content-security-policy-enforced.md)) |
 | `ACCESS_TOKEN_MINUTES` | `15` | Access token lifetime in minutes (.NET backend) |
 | `REFRESH_TOKEN_DAYS` | `7` | Refresh token lifetime in days, also the `Max-Age` of its cookie (.NET backend) |
 | `CORS_ORIGINS` | `http://localhost:8080` | Comma-separated allow-list |

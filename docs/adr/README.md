@@ -40,3 +40,5 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0037](0037-content-security-policy-in-report-only-mode.md) | Content-Security-Policy in report-only mode | Accepted |
 | [0038](0038-log-redaction-in-the-dotnet-backend.md) | Log redaction in the .NET backend | Accepted |
 | [0039](0039-vulnerability-scans-in-ci.md) | Vulnerability scans for dependencies and images in CI | Accepted |
+| [0040](0040-breached-password-check.md) | Refuse passwords that appear in known breaches | Accepted |
+| [0041](0041-content-security-policy-enforced.md) | Enforce the Content-Security-Policy | Accepted |

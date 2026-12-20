@@ -49,6 +49,10 @@ export function RegisterPage() {
         setError('email', { message: 'errors.codes.EMAIL_ALREADY_REGISTERED' });
         return;
       }
+      if (error instanceof ApiError && error.code === 'PASSWORD_BREACHED') {
+        setError('password', { message: 'errors.codes.PASSWORD_BREACHED' });
+        return;
+      }
       setFormError(errorMessage(error));
     }
   });

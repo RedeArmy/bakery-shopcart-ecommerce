@@ -9,5 +9,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder
             .UseSetting("JWT_ACCESS_SECRET", TestTokens.Secret)
             .UseSetting("JWT_REFRESH_PEPPER", TestTokens.Pepper)
-            .UseSetting("MFA_ENCRYPTION_KEY", TestTokens.MfaKey);
+            .UseSetting("MFA_ENCRYPTION_KEY", TestTokens.MfaKey)
+            // Las pruebas no salen a internet: la comprobación de contraseñas filtradas se prueba aparte, con un servicio simulado
+            .UseSetting("BREACHED_PASSWORD_CHECK", "off");
 }

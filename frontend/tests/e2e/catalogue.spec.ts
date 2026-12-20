@@ -1,5 +1,5 @@
 // cspell:disable
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // Usan los datos de demostración (npm run up con SEED_DEMO_DATA=true): 6 categorías, 10 cupcakes, Pastel Tres Leches.
 

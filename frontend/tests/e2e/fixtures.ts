@@ -1,6 +1,35 @@
 // cspell:disable
 import { expect, test as base } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
+
+export interface Violation {
+  directive: string;
+  blocked: string;
+  page: string;
+}
+
+/**
+ * La política de contenido se aplica (ADR-0041): lo que no permite queda bloqueado en silencio para quien mira la pantalla. Cada
+ * contexto anota los avisos `securitypolicyviolation` de todos sus documentos y la prueba que provoque uno falla.
+ */
+async function watchPolicy(context: BrowserContext): Promise<Violation[]> {
+  const seen: Violation[] = [];
+  await context.exposeBinding('__cspViolation', (_source, violation: Violation) => {
+    seen.push(violation);
+  });
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      void (
+        window as unknown as { __cspViolation: (violation: Violation) => Promise<void> }
+      ).__cspViolation({
+        directive: event.effectiveDirective,
+        blocked: event.blockedURI,
+        page: location.pathname,
+      });
+    });
+  });
+  return seen;
+}
 
 // El borde deja pasar 10 llamadas por minuto a /auth (ráfaga de 5) y cada ingreso, registro, sesión de invitado o recarga con
 // sesión cuenta. Por eso el personal inicia sesión UNA vez por ejecución y todas las pruebas de administración comparten esa
@@ -8,7 +37,16 @@ import type { Locator, Page } from '@playwright/test';
 // La contraseña de la cuenta de demostración sale del entorno (E2E_ADMIN_PASSWORD, el valor de SEED_ADMIN_PASSWORD del .env):
 // nunca se escribe en el repositorio. Sin ella las pruebas de personal se omiten.
 
+/** Los avisos de la pestaña del personal, que vive más que una prueba. */
+const staffViolations = new WeakMap<Page, Violation[]>();
+
 export const test = base.extend<{ staff: Page }, { staffSession: Page | null }>({
+  context: async ({ context }, use) => {
+    const violations = await watchPolicy(context);
+    await use(context);
+    expect(violations, 'Content-Security-Policy violations').toEqual([]);
+  },
+
   staffSession: [
     async ({ browser }, use, workerInfo) => {
       const password = process.env['E2E_ADMIN_PASSWORD'];
@@ -17,6 +55,7 @@ export const test = base.extend<{ staff: Page }, { staffSession: Page | null }>(
         return;
       }
       const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL });
+      const violations = await watchPolicy(context);
       const page = await context.newPage();
       await page.goto('/login');
       await page.getByLabel('Correo electrónico').fill('admin@shopcart.test');
@@ -27,6 +66,7 @@ export const test = base.extend<{ staff: Page }, { staffSession: Page | null }>(
       await expect(
         page.getByRole('banner').getByRole('link', { name: 'Sucursales' }),
       ).toBeVisible();
+      staffViolations.set(page, violations);
       await use(page);
       await context.close();
     },
@@ -36,7 +76,10 @@ export const test = base.extend<{ staff: Page }, { staffSession: Page | null }>(
   /** La pestaña del personal, ya con sesión; la prueba se omite si no hay contraseña. */
   staff: async ({ staffSession }, use) => {
     base.skip(staffSession === null, 'Falta E2E_ADMIN_PASSWORD');
-    await use(staffSession as Page);
+    const page = staffSession as Page;
+    await use(page);
+    // Se vacía tras comprobar: el aviso se atribuye a la prueba que lo provocó
+    expect(staffViolations.get(page)?.splice(0), 'Content-Security-Policy violations').toEqual([]);
   },
 });
 

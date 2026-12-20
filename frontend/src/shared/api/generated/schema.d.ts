@@ -53,7 +53,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a customer account */
+        /**
+         * Create a customer account
+         * @description A password found in a known data breach answers 400 with the code `PASSWORD_BREACHED` (ADR-0040). The check sends only the first five characters of its SHA-1 digest to Have I Been Pwned, and accepts the password if that service does not answer.
+         */
         post: operations["register"];
         delete?: never;
         options?: never;

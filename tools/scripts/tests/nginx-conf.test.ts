@@ -64,12 +64,32 @@ describe('docker/nginx/nginx.conf', () => {
     expect(locations.find(({ selector }) => selector === '/api/v1/auth/')).toBeUndefined();
   });
 
-  // La política de contenido va en modo solo informe: el navegador avisa y no bloquea. Pasarla a Content-Security-Policy es una decisión
-  // aparte (ADR-0037); este test impide que ocurra por un cambio de nombre descuidado y que la política pierda sus directivas clave.
-  it('serves the content policy in report-only mode with its key directives and a report destination', () => {
-    const policy =
-      /add_header Content-Security-Policy-Report-Only "([^"]+)" always;/.exec(conf)?.[1] ?? '';
-    expect(conf).not.toMatch(/add_header Content-Security-Policy "/);
+  // La política se aplica (ADR-0041). Se escribe una sola vez y el nombre de la cabecera sale de un archivo que compose elige con
+  // CSP_MODE: estas pruebas impiden que deje de aplicarse sin querer y que la política pierda sus directivas clave.
+  it('applies the content policy by default, with a report-only switch that uses the same policy', () => {
+    const headerFile = (mode: string): string =>
+      readFileSync(resolve(import.meta.dirname, `../../../docker/nginx/csp-${mode}.conf`), 'utf8')
+        .split('\n')
+        .filter((line) => line.startsWith('add_header'))
+        .join('\n');
+    expect(headerFile('enforce').trim()).toBe(
+      'add_header Content-Security-Policy $csp_policy always;',
+    );
+    expect(headerFile('report-only').trim()).toBe(
+      'add_header Content-Security-Policy-Report-Only $csp_policy always;',
+    );
+    expect(conf).toMatch(/include \/etc\/nginx\/csp-header\.conf;/);
+    const compose = readFileSync(
+      resolve(import.meta.dirname, '../../../docker-compose.yml'),
+      'utf8',
+    );
+    expect(compose).toContain(
+      './docker/nginx/csp-${CSP_MODE:-enforce}.conf:/etc/nginx/csp-header.conf:ro',
+    );
+  });
+
+  it('keeps the key directives of the content policy and a report destination', () => {
+    const policy = /map "" \$csp_policy \{\s*default "([^"]+)";/.exec(conf)?.[1] ?? '';
     for (const directive of [
       "default-src 'self'",
       "script-src 'self'",

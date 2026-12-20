@@ -237,7 +237,7 @@ A service that gets a previous key shorter than 24 characters, or equal to the c
 
 ## Reading and enforcing the content policy
 
-The edge sends `Content-Security-Policy-Report-Only` ([ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md)): browsers block nothing and report what they would have blocked to the .NET API, which logs one warning per violation under the category `ShopCart.Security.CspReports`.
+The edge enforces a `Content-Security-Policy` ([ADR-0041](../adr/0041-content-security-policy-enforced.md)): browsers block what it does not allow and report it to the .NET API, which logs one warning per violation under the category `ShopCart.Security.CspReports`.
 
 Reading the reports:
 
@@ -245,7 +245,7 @@ Reading the reports:
 docker compose logs dotnet-api | Select-String "CSP violation"
 ```
 
-Each line gives the disposition, the directive, what was blocked and the page: `CSP violation (report): img-src blocked https://cdn.example/a.png on https://shop.example/catalogue`.
+Each line gives the disposition, the directive, what was blocked and the page: `CSP violation (enforce): img-src blocked https://cdn.example/a.png on https://shop.example/catalogue`.
 
 | What you see | What it means |
 |---|---|
@@ -255,11 +255,13 @@ Each line gives the disposition, the directive, what was blocked and the page: `
 | `font-src` or `style-src` for a `data:` address | The policy needs that source. Add it to the policy and to the nginx test |
 | A directive the policy does not list (`frame-src`, `media-src`) | It falls back to `default-src`. Decide whether the page needs it and add the directive |
 
-Enforcing it, when a period of normal use (at least a week with real visits) leaves only extension noise:
+If something legitimate is blocked, switch to report-only while it is fixed; nothing is rebuilt:
 
-1. In `docker/nginx/nginx.conf`, rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy`. Keep `report-uri` and `report-to`: an enforced policy still reports.
-2. Update the nginx test in `tools/scripts/tests/nginx-conf.test.ts` and the first test of `frontend/tests/e2e/csp.spec.ts`, which today fail on the enforcing name on purpose.
-3. Deploy and watch the log for a day. If a page breaks, put the name back: it is one line.
+```powershell
+$env:CSP_MODE = 'report-only'; docker compose up -d nginx
+```
+
+Set `CSP_MODE=report-only` in `.env` to keep it that way, and remove it to enforce again. After the first deployment, read the reports during the first week: until then the policy has only been exercised by the browser tests.
 
 HSTS belongs to the TLS terminator in front of this nginx, not to the nginx here (the header is ignored over plain HTTP). Set `Strict-Transport-Security: max-age=31536000; includeSubDomains` there once every subdomain serves HTTPS, and add `preload` only if you intend to submit the domain to the preload list, which is hard to undo.
 
