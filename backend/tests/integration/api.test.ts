@@ -191,6 +191,16 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       )[0],
       'IDProduct',
     );
+  // Las existencias las mueve el backend .NET: aquí se siembran en la base, en el titular y con su movimiento en el libro
+  const seedStock = async (idVariant: number, units: number): Promise<void> => {
+    await admin.query(
+      `DECLARE @holder INT = (SELECT IDStockHolder FROM dbo.Variants WHERE IDVariant = ${idVariant});
+       UPDATE dbo.Variants SET OnHandStock = OnHandStock + ${units} WHERE IDVariant = @holder;
+       INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser)
+       SELECT @holder, 1, ${units}, OnHandStock, N'IT stock', ${userOf(administrator)} FROM dbo.Variants WHERE IDVariant = @holder;`,
+    );
+  };
+
   // Las variantes las escribe el backend .NET: aquí se siembran en la base
   const seedVariant = async (variant: {
     productId: number;
@@ -304,12 +314,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       price: '100.00',
       attributes: [{ name: 'Size', value: 'M' }],
     });
-    const entry = await post(administrator, '/admin/inventory/entries', {
-      idVariant,
-      quantity: 20,
-      reason: 'Initial stock',
-    });
-    expect(entry.status).toBe(201);
+    await seedStock(idVariant, 20);
     const [bank] = (
       await admin.query(
         `INSERT INTO dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName)
@@ -334,17 +339,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
     expect((await api().get('/api/v1/admin/orders')).status).toBe(401);
     expect((await get(customerA.token, '/admin/orders')).status).toBe(403);
-    // Mover el stock es del personal: un cliente no puede, aunque el cuerpo sea válido
-    const forbiddenEntry = await post(customerA.token, '/admin/inventory/entries', {
-      idVariant,
-      quantity: 1,
-      reason: 'Free stock',
-    });
-    expect(forbiddenEntry.status).toBe(403);
     const noKey = await as(customerA.token, api().post('/api/v1/checkout/start')).send({});
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
-    const invalid = await post(administrator, '/admin/inventory/entries', { idVariant: 'x' });
+    const invalid = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
+      quantity: 'x',
+    });
     expect(invalid.status).toBe(400);
     expect(str(invalid.body, 'error.code')).toBe('VALIDATION_ERROR');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
@@ -391,13 +391,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       stockVariantId: idUnit,
     });
 
-    // La entrada es de unidades, se indique el empaque que se indique
-    const entry = await post(operator, '/admin/inventory/entries', {
-      idVariant: idDozen,
-      quantity: 54,
-      reason: 'Opening count',
-    });
-    expect(entry.status).toBe(201);
+    // La existencia es de la variante que la tiene, se entre por el empaque que se entre
+    await seedStock(idDozen, 54);
 
     // Lo que mostraba el detalle del producto, calculado de las tablas: la existencia es del titular de la existencia compartida y
     // un paquete son unitsPerPack unidades
@@ -436,21 +431,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(shown[String(idDozen)]).toMatchObject({ onHandPacks: 4, looseUnits: 6, available: 4 });
 
     // 50 unidades: 8 bolsas y sobran 2, que no cuentan como paquete
-    const count = await post(operator, '/admin/inventory/adjustments', {
-      idVariant: idBag,
-      newOnHand: 50,
-      reason: 'Monday count',
-    });
-    expect(count.status).toBe(201);
+    await seedStock(idBag, -4);
     expect((await variantsOf())[String(idBag)]).toMatchObject({
       onHandPacks: 8,
       looseUnits: 2,
       available: 8,
     });
-
-    // El libro es de la existencia compartida, en unidades, y se lee por cualquier empaque
-    const ledger = await get(operator, `/admin/inventory/ledger?variant=${idBag}`);
-    expect(list(ledger.body, 'items').map((row) => row['quantity'])).toEqual([-4, 54]);
 
     // El carrito cuenta paquetes: 8 bolsas caben, 9 no
     const tooMany = await as(customerB.token, api().put(`/api/v1/cart/items/${idBag}`)).send({
@@ -809,8 +795,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(num(version.body, 'schemaVersion')).toBeGreaterThan(0);
     expect(list(version.body, 'objects').length).toBeGreaterThan(50);
 
-    const ledger = await get(operator, `/admin/inventory/ledger?variant=${idVariant}`);
-    expect(list(ledger.body, 'items').map((row) => row['movementType'])).toEqual(
+    const movements = await rowsOf(
+      `SELECT t.Name AS MovementType FROM dbo.InventoryMovements AS m
+       JOIN dbo.InventoryMovementTypes AS t ON t.IDInventoryMovementType = m.IDInventoryMovementType
+       WHERE m.IDVariant = ${idVariant}`,
+    );
+    expect(movements.map((row) => row['MovementType'])).toEqual(
       expect.arrayContaining(['Entry', 'Exit', 'Return']),
     );
   });
@@ -991,11 +981,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       price: '300.00',
       attributes: [{ name: 'Size', value: 'L' }],
     });
-    await post(administrator, '/admin/inventory/entries', {
-      idVariant: idCustomVariant,
-      quantity: 5,
-      reason: 'Initial stock',
-    });
+    await seedStock(idCustomVariant, 5);
     const couponCode = `GUEST${runId}`.toUpperCase();
     const coupon = await post(administrator, '/admin/coupons', {
       code: couponCode,

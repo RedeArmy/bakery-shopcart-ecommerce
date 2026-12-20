@@ -4,7 +4,6 @@ import { createCartModule } from './modules/cart/index.js';
 import { createCheckoutModule } from './modules/checkout/index.js';
 import { createCouponsModule } from './modules/coupons/index.js';
 import { createDashboardModule } from './modules/dashboard/index.js';
-import { createInventoryModule } from './modules/inventory/index.js';
 import { createOrdersModule } from './modules/orders/index.js';
 import { createPaymentsModule } from './modules/payments/index.js';
 import type { Env } from './platform/config/env.js';
@@ -119,7 +118,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     createCheckoutModule(kit, { cardAvailable: false }).router,
     createOrdersModule(kit).router,
     createPaymentsModule(kit, createLocalDiskStorage(env.PAYMENT_PROOFS_DIR)).router,
-    createInventoryModule(kit).router,
     createCouponsModule(kit).router,
     createDashboardModule(kit).router,
     createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown', () => jobs.status())

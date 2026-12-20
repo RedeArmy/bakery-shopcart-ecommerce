@@ -84,6 +84,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0038 | `V0038__retire_the_unused_reads.sql` | Retire the unused reads | Objects | Medium | Draft |
 | V0039 | `V0039__add_the_staff_second_factor.sql` | Add the staff second factor | Schema | Medium | Draft |
 | V0040 | `V0040__grant_stock_movements_to_the_dotnet_role.sql` | Grant stock movements to the .NET role | Security | Medium | Draft |
+| V0041 | `V0041__retire_the_inventory_procedures.sql` | Retire the inventory procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -822,6 +823,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Compatibility | Additive |
 | Rollback | `REVOKE` the grants |
 | Tests | `InventoryTests` checks what the application account can and cannot do |
+| Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0041: Retire the inventory procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0041__retire_the_inventory_procedures.sql` |
+| SHA-256 | `d1395c21602707931fcd00cfcded3c103a6c0f6f7fd1de1fa88c3f072f4f3e84` |
+| Description | Drops the three procedures of the stock ledger, served by the .NET backend |
+| Objects created, altered or dropped | Drops `SP_Inventory_RegisterEntry`, `SP_Inventory_AdjustStock` and `SP_Inventory_GetLedger`, and marks them as not current in `ObjectVersions` |
+| Key rules | No table or data is touched. The reservations stay in their procedures and lock the same rows |
+| Depends on | V0040 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The three move to the .NET tests as the reference of the parity tests |
+| Rollback | Restore the files of `db/objects/procedures` from git history and apply them again |
+| Tests | `InventoryTests`; the tSQLt tests of the three procedures are removed |
 | Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |

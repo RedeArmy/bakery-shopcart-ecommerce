@@ -4,7 +4,6 @@ import { createSqlCartRepository } from '../../src/modules/cart/infrastructure/s
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
 import { createSqlCouponsRepository } from '../../src/modules/coupons/infrastructure/sql-coupons-repository.js';
-import { createSqlInventoryRepository } from '../../src/modules/inventory/infrastructure/sql-inventory-repository.js';
 import { createSqlOrdersRepository } from '../../src/modules/orders/infrastructure/sql-orders-repository.js';
 import { createSqlPaymentsRepository } from '../../src/modules/payments/infrastructure/sql-payments-repository.js';
 import { createSqlIdempotencyStore } from '../../src/platform/db/idempotency-store.js';
@@ -171,26 +170,6 @@ const cases: Case[] = [
     ['IDActor', 'IDCoupon'],
   ],
   // Inventario
-  [
-    'ledger',
-    (e) => createSqlInventoryRepository(e).ledger(1, { from: null, to: null }, 1, 20),
-    'dbo.SP_Inventory_GetLedger',
-    ['IDVariant', 'From', 'To', 'PageNumber', 'PageSize'],
-  ],
-  [
-    'registerEntry',
-    (e) => createSqlInventoryRepository(e).registerEntry(1, 2, 3, 'r'),
-    'dbo.SP_Inventory_RegisterEntry',
-    ['IDActor', 'IDVariant', 'Quantity', 'Reason'],
-    ['IDMovement'],
-  ],
-  [
-    'adjust',
-    (e) => createSqlInventoryRepository(e).adjust(1, 2, 3, 'r'),
-    'dbo.SP_Inventory_AdjustStock',
-    ['IDActor', 'IDVariant', 'NewOnHand', 'Reason'],
-    ['IDMovement'],
-  ],
   // Auditoría
   [
     'reconciliation',
@@ -511,11 +490,5 @@ describe('SQL adapters call the right procedure with the right parameter names',
     const { execute } = recorder();
     const version = await createSqlAuditRepository(execute).systemVersion();
     expect(version.objects).toHaveLength(1);
-  });
-
-  it('turns a nullable movement output into null when the stock already had the value', async () => {
-    const execute = (() =>
-      Promise.resolve({ rows: [], output: { IDMovement: null } })) as unknown as ProcedureExecutor;
-    expect(await createSqlInventoryRepository(execute).adjust(1, 2, 3, 'r')).toBeNull();
   });
 });
