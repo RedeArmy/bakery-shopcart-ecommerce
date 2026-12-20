@@ -42,6 +42,8 @@ public sealed record AuditSubject(string Module, string EntityName);
 public static class AuditedWrites
 {
     // El rol 3 es Administrator (semilla S0001)
+    // El 2 es Operator: el personal son los dos, seguidos, y el 1 es el cliente
+    private const byte OperatorRole = 2;
     private const byte AdministratorRole = 3;
 
     /// <summary>Describe las tablas comunes en el modelo de un contexto que escribe.</summary>
@@ -74,15 +76,33 @@ public static class AuditedWrites
         DomainError notAdministrator,
         Func<CancellationToken, Task<Result<T>>> change,
         CancellationToken cancellationToken) =>
+        database.RunAsRoleAsync(actor, AdministratorRole, notAdministrator, change, cancellationToken);
+
+    /// <summary>Lo mismo para lo que también hace un operador, como mover las existencias.</summary>
+    public static Task<Result<T>> RunAsStaffAsync<T>(
+        this DbContext database,
+        int actor,
+        DomainError notStaff,
+        Func<CancellationToken, Task<Result<T>>> change,
+        CancellationToken cancellationToken) =>
+        database.RunAsRoleAsync(actor, OperatorRole, notStaff, change, cancellationToken);
+
+    private static Task<Result<T>> RunAsRoleAsync<T>(
+        this DbContext database,
+        int actor,
+        byte minimumRole,
+        DomainError refusal,
+        Func<CancellationToken, Task<Result<T>>> change,
+        CancellationToken cancellationToken) =>
         database.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
         {
             database.ChangeTracker.Clear();
             await using var transaction = await database.Database.BeginTransactionAsync(token);
-            var isAdministrator = await database.Set<ActorRow>().AnyAsync(
-                user => user.Id == actor && user.RoleId == AdministratorRole && user.IsActive, token);
-            if (!isAdministrator)
+            var isAllowed = await database.Set<ActorRow>().AnyAsync(
+                user => user.Id == actor && user.RoleId >= minimumRole && user.RoleId <= AdministratorRole && user.IsActive, token);
+            if (!isAllowed)
             {
-                return Result.Failure<T>(notAdministrator);
+                return Result.Failure<T>(refusal);
             }
 
             var result = await change(token);

@@ -83,6 +83,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0037 | `V0037__retire_the_session_and_guest_procedures.sql` | Retire the session and guest procedures | Objects | Medium | Draft |
 | V0038 | `V0038__retire_the_unused_reads.sql` | Retire the unused reads | Objects | Medium | Draft |
 | V0039 | `V0039__add_the_staff_second_factor.sql` | Add the staff second factor | Schema | Medium | Draft |
+| V0040 | `V0040__grant_stock_movements_to_the_dotnet_role.sql` | Grant stock movements to the .NET role | Security | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -803,6 +804,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Rollback | `REVOKE` the grants and drop the two tables |
 | Tests | The .NET tests of the second factor run against the real tables (`SecondFactorTests`) |
 | Author, date | Eder Yafeth Garcia Quiroa, 19 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0040: Grant stock movements to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0040__grant_stock_movements_to_the_dotnet_role.sql` |
+| SHA-256 | `4acef0c3f4c74ae7fd38f996d8e282984662c9d79f3567517c5b4f3cd6479163` |
+| Description | Lets the .NET backend keep the stock ledger of the panel |
+| Objects created, altered or dropped | Grants `shopcart_reader` `SELECT` on `InventoryMovements` and `InventoryMovementTypes`, and `shopcart_writer` `INSERT` on `InventoryMovements` and `UPDATE` of `Variants.OnHandStock` |
+| Key rules | The reserved units cannot be written by the application account, and the ledger can only grow |
+| Depends on | V0025 (`shopcart_writer`) |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Additive |
+| Rollback | `REVOKE` the grants |
+| Tests | `InventoryTests` checks what the application account can and cannot do |
+| Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
 

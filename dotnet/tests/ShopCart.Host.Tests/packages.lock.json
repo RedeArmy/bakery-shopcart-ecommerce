@@ -872,6 +872,7 @@
           "ShopCart.Catalogue": "[1.0.0, )",
           "ShopCart.Dashboard": "[1.0.0, )",
           "ShopCart.Identity": "[1.0.0, )",
+          "ShopCart.Inventory": "[1.0.0, )",
           "ShopCart.Payments": "[1.0.0, )",
           "ShopCart.Platform": "[1.0.0, )",
           "ShopCart.SharedKernel": "[1.0.0, )",
@@ -883,6 +884,16 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Konscious.Security.Cryptography.Argon2": "[1.3.1, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.PersistenceKernel": "[1.0.0, )",
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
+        }
+      },
+      "shopcart.inventory": {
+        "type": "Project",
+        "dependencies": {
+          "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
           "ShopCart.PersistenceKernel": "[1.0.0, )",
           "ShopCart.SharedKernel": "[1.0.0, )",
