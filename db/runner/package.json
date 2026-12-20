@@ -13,9 +13,9 @@
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
-    "mssql": "^12.8.4"
+    "mssql": "^12.8.6"
   },
   "devDependencies": {
-    "@types/mssql": "^9.1.7"
+    "@types/mssql": "^12.3.2"
   }
 }

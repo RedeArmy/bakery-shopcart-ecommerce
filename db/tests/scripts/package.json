@@ -9,9 +9,9 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary"
   },
   "dependencies": {
-    "mssql": "^12.8.4"
+    "mssql": "^12.8.6"
   },
   "devDependencies": {
-    "@types/mssql": "^9.1.7"
+    "@types/mssql": "^12.3.2"
   }
 }
