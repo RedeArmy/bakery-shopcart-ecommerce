@@ -186,9 +186,7 @@ export function SetupStep({ challengeToken, onDone, onExpired }: Readonly<StepPr
 
   if (setup === null) {
     return message === null ? (
-      <p role="status" className="text-stone-600">
-        {t('auth.secondFactor.preparing')}
-      </p>
+      <output className="block text-stone-600">{t('auth.secondFactor.preparing')}</output>
     ) : (
       <FormAlert message={message} />
     );
