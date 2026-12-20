@@ -335,4 +335,16 @@ describe('register page', () => {
     const message = await screen.findByText('Ya existe una cuenta con ese correo.');
     expect(message.id).toBe(`${screen.getByLabelText('Correo electrónico').id}-error`);
   });
+
+  it('puts a breached password on its own field', async () => {
+    installFakeApi({ 'POST /api/v1/auth/register': apiError(400, 'PASSWORD_BREACHED') });
+    renderApp('/register');
+    await userEvent.type(await screen.findByLabelText('Nombre completo'), 'Bea');
+    await userEvent.type(screen.getByLabelText('Correo electrónico'), 'bea@shopcart.test');
+    await userEvent.type(screen.getByLabelText(/Contraseña/), 'a long password');
+    await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+
+    const message = await screen.findByText(/apareció en una filtración/);
+    expect(message.id).toBe(`${screen.getByLabelText(/Contraseña/).id}-error`);
+  });
 });

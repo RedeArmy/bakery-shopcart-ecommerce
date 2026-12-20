@@ -16,7 +16,7 @@ public sealed record RegisterUserCommand(string Email, string Password, string F
 /// <summary>Cuerpo de respuesta del alta (openapi.yaml).</summary>
 public sealed record RegisteredUserResponse(int IdUser);
 
-internal sealed class RegisterUserHandler(IdentityDbContext accounts, RegistrationDbContext registrations)
+internal sealed class RegisterUserHandler(IdentityDbContext accounts, RegistrationDbContext registrations, BreachedPasswords breached)
     : ICommandHandler<RegisterUserCommand, RegisteredUserResponse>
 {
     public async Task<Result<RegisteredUserResponse>> HandleAsync(RegisterUserCommand command, CancellationToken cancellationToken)
@@ -25,6 +25,11 @@ internal sealed class RegisterUserHandler(IdentityDbContext accounts, Registrati
         if (await accounts.Users.AnyAsync(user => user.Email == command.Email && !user.IsGuest, cancellationToken))
         {
             return Result.Failure<RegisteredUserResponse>(RegistrationRules.EmailAlreadyRegistered);
+        }
+
+        if (await breached.ContainsAsync(command.Password, cancellationToken))
+        {
+            return Result.Failure<RegisteredUserResponse>(RegistrationRules.PasswordBreached);
         }
 
         var row = new RegistrationRow
@@ -71,9 +76,13 @@ internal static class RegisterUserEndpoint
                 }
 
                 var result = await handler.HandleAsync(command, cancellationToken);
-                return result.IsSuccess
-                    ? Results.Json(result.Value, statusCode: StatusCodes.Status201Created)
-                    : ApiResults.Failure(context, StatusCodes.Status409Conflict, result.Error.Code, result.Error.Message);
+                if (result.IsSuccess)
+                {
+                    return Results.Json(result.Value, statusCode: StatusCodes.Status201Created);
+                }
+
+                var status = result.Error == RegistrationRules.PasswordBreached ? StatusCodes.Status400BadRequest : StatusCodes.Status409Conflict;
+                return ApiResults.Failure(context, status, result.Error.Code, result.Error.Message);
             })
             .RequireRateLimit(AuthenticationLimits.Attempts)
             .WithName("register")

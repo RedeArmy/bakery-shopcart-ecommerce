@@ -67,7 +67,7 @@ Served by .NET. Staff accounts get a second step after the password. Access toke
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
 | 1.1 | **S** Guessing a password online | Lockout in the database after 5 failures with growing waits (2 to 60 minutes), edge limit of 10 requests a minute per address, application limit of 5 a minute | Covered | Medium |
-| 1.2 | **S** Credential stuffing spread over many addresses and many emails | The lockout is per account, so each account is protected; nothing detects one address trying many accounts beyond the limits | Partial (G-09) | Medium |
+| 1.2 | **S** Credential stuffing spread over many addresses and many emails | Registration refuses passwords known from breaches ([ADR-0040](../adr/0040-breached-password-check.md)); the lockout is per account, so each account is protected; nothing detects one address trying many accounts beyond the limits | Partial (G-09) | Medium |
 | 1.3 | **I** Telling whether an email has an account | Sign-in answers the same for an unknown email and a wrong password, and spends the same time on a decoy hash. Registration does say the email exists | Partial (G-08) | Low |
 | 1.4 | **S** Stolen refresh token | Rotation on every use and revocation of the whole family on reuse; the cookie is not readable by scripts and is not sent cross-site | Covered | Medium |
 | 1.5 | **S** Forged access token | HS256 only (the algorithm in the header is checked, `none` is refused), issuer checked, no clock skew. One shared symmetric secret signs and verifies. Every token carries a `kid` and a second key, only for verifying, allows a rotation without signing anyone out ([ADR-0036](../adr/0036-access-token-key-rotation.md)) | Covered | Medium |
@@ -153,7 +153,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | G-14 | Card payments and the webhook are not built | Phase 6 | Build with the signature, tolerance and event-id rules of 3.1 and 3.2 and add the tests first |
 | G-15 | ~~The .NET logger has no list of fields to redact~~ | Closed in phase 3 | The list of Express plus the second-factor and configuration secrets, applied to the whole console ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) |
 | G-16 | Approving or rejecting a deposit is not in the audit log | Phase 6 | Write an audit entry with the actor, the decision and the amount when payments move to .NET |
-| G-17 | There is no check of new passwords against a list of breached ones | Phase 3 | Optional; a local list avoids sending anything to a third party |
+| G-17 | ~~There is no check of new passwords against a list of breached ones~~ | Closed in phase 3 | Registration asks Have I Been Pwned with a prefix of the digest and fails open ([ADR-0040](../adr/0040-breached-password-check.md)) |
 
 ## What is deliberately not modelled
 

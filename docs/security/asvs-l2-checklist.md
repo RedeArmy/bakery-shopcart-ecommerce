@@ -20,7 +20,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V3 Web frontend security | 2 | 2 | 0 | 0 |
 | V4 API and web service | 4 | 0 | 0 | 0 |
 | V5 File handling | 4 | 0 | 0 | 0 |
-| V6 Authentication | 4 | 2 | 0 | 0 |
+| V6 Authentication | 5 | 1 | 0 | 0 |
 | V7 Session management | 3 | 1 | 0 | 0 |
 | V8 Authorisation | 4 | 0 | 0 | 0 |
 | V9 Self-contained tokens | 3 | 1 | 0 | 0 |
@@ -32,7 +32,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V15 Secure coding and architecture | 3 | 1 | 0 | 0 |
 | V16 Logging and error handling | 1 | 2 | 2 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 1 |
-| **Total** | **45** | **10** | **5** | **2** |
+| **Total** | **46** | **9** | **5** | **2** |
 
 ## V1 · Encoding and sanitisation
 
@@ -85,7 +85,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | Passwords are stored with a memory-hard hash and a unique salt | Met | Argon2id, PHC format, the old Express hashes still verify |
 | Brute force is slowed and bounded | Met | Lockout in the database (5 failures, waits of 2 to 60 minutes) plus edge and application limits |
 | Credential recovery and registration do not reveal accounts | Partial | Sign-in answers the same for an unknown email; registration answers 409 for an existing one (G-08) |
-| Password policy and breached-password check | Partial | Registration asks for 10 to 128 characters; there is no check against a list of breached passwords (G-17) |
+| Password policy and breached-password check | Met | Registration asks for 10 to 128 characters and refuses passwords found in breaches (ADR-0040); it accepts them if the service is down |
 | No default or shared accounts in production | Met | Demo accounts come only from the demo seed, whose passwords are generated and never stored in the repository |
 | Multi-factor authentication for privileged accounts | Met | Operators and administrators need a one-time code after the password, set up at the first sign-in (ADR-0035); `SecondFactorTests` prove the required mode. A code relayed by a phishing page is not stopped (passkeys would) |
 
@@ -188,7 +188,7 @@ The phase ends when the open rows that belong to it are resolved or accepted in 
 1. ~~The key rotation with `kid` (G-01).~~ Done in [ADR-0036](../adr/0036-access-token-key-rotation.md).
 2. ~~A second factor for staff and administrators (G-03).~~ Done in [ADR-0035](../adr/0035-second-factor-for-the-staff.md).
 3. ~~The Content-Security-Policy in report-only mode~~ Done in [ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md); enforcing it, and HSTS at the TLS terminator, remain (G-06).
-4. ~~A redaction list in the .NET logger (G-15).~~ Done in [ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md). Still to do: a breached-password check (G-17, optional). Vulnerability scans in CI (G-11) are done in [ADR-0039](../adr/0039-vulnerability-scans-in-ci.md).
+4. ~~A redaction list in the .NET logger (G-15).~~ Done in [ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md). The breached-password check (G-17) is done in [ADR-0040](../adr/0040-breached-password-check.md). Vulnerability scans in CI (G-11) are done in [ADR-0039](../adr/0039-vulnerability-scans-in-ci.md).
 5. The mapping of each row to the requirement ids of the exact ASVS version, and a count that matches the summary table.
 
 The rows owned by phases 4 to 7 (G-05, G-07, G-09, G-10, G-12, G-13, G-14, G-16) stay open on this list with their phase; they are not a reason to hold phase 3.

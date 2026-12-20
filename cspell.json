@@ -258,6 +258,8 @@
     "storefront",
     "TOTP",
     "otpauth",
-    "jitless"
+    "jitless",
+    "Pwned",
+    "pwnedpasswords"
   ]
 }

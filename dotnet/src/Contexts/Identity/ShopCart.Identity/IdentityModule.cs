@@ -54,6 +54,14 @@ public static class IdentityModule
             .Validate(settings => settings.EncryptionKey.Length >= SecondFactorSettings.MinimumKeyLength,
                 $"MFA_ENCRYPTION_KEY must be set and have at least {SecondFactorSettings.MinimumKeyLength} characters.")
             .ValidateOnStart();
+        // Contraseñas filtradas (ADR-0040): sin los registros del cliente HTTP, que escribirían el prefijo del resumen en la consola
+        services.AddHttpClient<BreachedPasswords>(client =>
+            {
+                client.BaseAddress = BreachedPasswords.ServiceAddress;
+                client.Timeout = TimeSpan.FromSeconds(2);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("ShopCart");
+            })
+            .RemoveAllLoggers();
         services.AddScoped<SessionStore>();
         services.AddScoped<SecondFactorStore>();
         services.AddScoped<SecondFactorAccess>();

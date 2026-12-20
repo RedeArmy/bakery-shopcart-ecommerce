@@ -9,4 +9,5 @@ public static class RegistrationRules
     public const byte CustomerRole = 1;
 
     public static readonly DomainError EmailAlreadyRegistered = new("EMAIL_ALREADY_REGISTERED", "The email is already registered");
+    public static readonly DomainError PasswordBreached = new("PASSWORD_BREACHED", "The password appears in a known data breach, choose another one");
 }

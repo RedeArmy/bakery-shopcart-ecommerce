@@ -137,6 +137,8 @@ services:
       # El segundo factor del personal: la clave que cifra sus secretos y si es obligatorio para entrar
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}
       STAFF_SECOND_FACTOR: ${STAFF_SECOND_FACTOR:-required}
+      # Contraseñas filtradas al registrarse (ADR-0040): on consulta Have I Been Pwned, off no sale a internet
+      BREACHED_PASSWORD_CHECK: ${BREACHED_PASSWORD_CHECK:-on}
       ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-15}
       REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
