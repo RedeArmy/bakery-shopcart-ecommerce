@@ -17,7 +17,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 |---|---|---|---|---|
 | V1 Encoding and sanitisation | 3 | 0 | 0 | 0 |
 | V2 Validation and business logic | 4 | 0 | 0 | 0 |
-| V3 Web frontend security | 2 | 2 | 0 | 0 |
+| V3 Web frontend security | 4 | 0 | 0 | 0 |
 | V4 API and web service | 4 | 0 | 0 | 0 |
 | V5 File handling | 4 | 0 | 0 | 0 |
 | V6 Authentication | 5 | 1 | 0 | 0 |
@@ -32,7 +32,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V15 Secure coding and architecture | 3 | 1 | 0 | 0 |
 | V16 Logging and error handling | 1 | 2 | 2 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 1 |
-| **Total** | **46** | **9** | **5** | **2** |
+| **Total** | **48** | **7** | **5** | **2** |
 
 ## V1 · Encoding and sanitisation
 
@@ -57,8 +57,8 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 |---|---|---|
 | Anti-clickjacking and MIME sniffing headers | Met | `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff` in nginx |
 | Referrer and permissions headers | Met | `Referrer-Policy` and a `Permissions-Policy` that switches off the features the shop never uses (ADR-0037) |
-| Content-Security-Policy | Partial | Sent as `Report-Only` with reports to a limited endpoint, and the browser tests fail on any violation. Not enforced yet (G-06, ADR-0037) |
-| Subresource integrity and third-party scripts | Partial | The storefront loads no third-party script, and `script-src 'self'` reports any that appears (the browser tests fail on it). It blocks nothing until the policy is enforced (G-06) |
+| Content-Security-Policy | Met | Enforced at the edge, with reports to a limited endpoint; every browser test fails on a violation (ADR-0041) |
+| Subresource integrity and third-party scripts | Met | The storefront loads no third-party script and the enforced `script-src 'self'` blocks any that appears (ADR-0041) |
 
 ## V4 · API and web service
 
@@ -187,7 +187,7 @@ The phase ends when the open rows that belong to it are resolved or accepted in 
 
 1. ~~The key rotation with `kid` (G-01).~~ Done in [ADR-0036](../adr/0036-access-token-key-rotation.md).
 2. ~~A second factor for staff and administrators (G-03).~~ Done in [ADR-0035](../adr/0035-second-factor-for-the-staff.md).
-3. ~~The Content-Security-Policy in report-only mode~~ Done in [ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md); enforcing it, and HSTS at the TLS terminator, remain (G-06).
+3. ~~The Content-Security-Policy in report-only mode~~ Done in [ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md); enforced since [ADR-0041](../adr/0041-content-security-policy-enforced.md). HSTS at the TLS terminator remains (G-06).
 4. ~~A redaction list in the .NET logger (G-15).~~ Done in [ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md). The breached-password check (G-17) is done in [ADR-0040](../adr/0040-breached-password-check.md). Vulnerability scans in CI (G-11) are done in [ADR-0039](../adr/0039-vulnerability-scans-in-ci.md).
 5. The mapping of each row to the requirement ids of the exact ASVS version, and a count that matches the summary table.
 

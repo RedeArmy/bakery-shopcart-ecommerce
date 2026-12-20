@@ -1,5 +1,5 @@
 // cspell:ignore personalizados
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('the shop answers through the edge and shows its name', async ({ page }) => {
   await page.goto('/');
