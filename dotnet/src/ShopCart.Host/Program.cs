@@ -2,6 +2,7 @@ using System.Reflection;
 using Asp.Versioning;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.Extensions.Logging.Console;
 using ShopCart.Audit;
 using ShopCart.Branches;
 using ShopCart.Catalogue;
@@ -23,6 +24,10 @@ if (args.Contains(HealthProbe.Argument))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Cada línea de la consola pasa por la lista de redacción: ni una credencial ni un token llegan al registro (G-15)
+builder.Logging.AddConsole(options => options.FormatterName = RedactingConsoleFormatter.FormatterName);
+builder.Logging.AddConsoleFormatter<RedactingConsoleFormatter, ConsoleFormatterOptions>();
 
 // La identidad del servicio sale del ensamblado: una sola fuente para la API, la telemetría y los registros
 var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";

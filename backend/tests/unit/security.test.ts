@@ -1,3 +1,4 @@
+// cspell:ignore Ulwx
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +17,7 @@ import {
   createRateLimiter,
 } from '../../src/platform/rate-limit/rate-limit.js';
 import type { AccessClaims } from '../../src/platform/security/tokens.js';
-import { createTokenService } from '../../src/platform/security/tokens.js';
+import { accessKeyId, createTokenService } from '../../src/platform/security/tokens.js';
 import { signAccessToken } from '../support/access-token.js';
 
 const errorCode = (response: { body: unknown }): string =>
@@ -59,6 +60,62 @@ describe('token service', () => {
       '{"sub":"1","role":"Administrator","iss":"shopcart"}',
     ).toString('base64url')}.`;
     expect(await tokens.verifyAccess(unsigned)).toBeNull();
+  });
+});
+
+describe('access key rotation', () => {
+  const PREVIOUS = 'the-retired-secret-of-enough-length';
+  const UNKNOWN = 'a-third-secret-that-nobody-configured';
+  const claims: AccessClaims = { idUser: 7, role: 'Operator' };
+  const rotating = createTokenService(
+    { accessSecret: SECRET, previousAccessSecret: PREVIOUS },
+    clock,
+  );
+  const sign = (secret: string, keyId?: string): Promise<string> =>
+    signAccessToken(secret, claims, {
+      now: clock.now(),
+      ...(keyId === undefined ? {} : { keyId }),
+    });
+
+  it('derives the same key ids as the .NET backend', () => {
+    // El mismo vector está en AccessKeyTests de .NET: si cambia uno, cambia el otro
+    expect(
+      accessKeyId(
+        'tests-only-access-secret-0123456789abcdef-tests-only-access-secret-0123456789abcdef',
+      ),
+    ).toBe('NQUg8MPh');
+    expect(accessKeyId('another-secret-that-is-long-enough-0000000')).toBe('23YdqCZp');
+    expect(accessKeyId(SECRET)).toBe('wKacUlwx');
+  });
+
+  it('accepts the current and the previous key, with the kid of each or without one', async () => {
+    expect(await rotating.verifyAccess(await sign(SECRET, accessKeyId(SECRET)))).toEqual(claims);
+    expect(await rotating.verifyAccess(await sign(SECRET))).toEqual(claims);
+    expect(await rotating.verifyAccess(await sign(PREVIOUS, accessKeyId(PREVIOUS)))).toEqual(
+      claims,
+    );
+    expect(await rotating.verifyAccess(await sign(PREVIOUS))).toEqual(claims);
+  });
+
+  it('lets the kid decide: a signature of the other key does not pass under a kid that names this one', async () => {
+    expect(await rotating.verifyAccess(await sign(PREVIOUS, accessKeyId(SECRET)))).toBeNull();
+    expect(await rotating.verifyAccess(await sign(SECRET, accessKeyId(PREVIOUS)))).toBeNull();
+    expect(await rotating.verifyAccess(await sign(SECRET, 'unknown1'))).toBeNull();
+  });
+
+  it('refuses a key that is not configured, and the previous one once it is removed', async () => {
+    expect(await rotating.verifyAccess(await sign(UNKNOWN, accessKeyId(UNKNOWN)))).toBeNull();
+    expect(await rotating.verifyAccess(await sign(UNKNOWN))).toBeNull();
+    expect(await tokens.verifyAccess(await sign(PREVIOUS, accessKeyId(PREVIOUS)))).toBeNull();
+    expect(await tokens.verifyAccess(await sign(PREVIOUS))).toBeNull();
+  });
+
+  it('does not accept an expired token because another key is still configured', async () => {
+    const token = await sign(PREVIOUS, accessKeyId(PREVIOUS));
+    const original = nowMs;
+    nowMs += 16 * 60 * 1000;
+    expect(await rotating.verifyAccess(token)).toBeNull();
+    nowMs = original;
   });
 });
 

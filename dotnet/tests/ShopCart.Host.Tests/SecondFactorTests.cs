@@ -215,10 +215,12 @@ public sealed class SecondFactorTests(ShopCartDatabaseFixture database)
     [Fact]
     public async Task The_code_used_to_confirm_the_setup_cannot_sign_in_either()
     {
-        var (_, email) = await NewAccountAsync();
+        var (id, email) = await NewAccountAsync();
         var (secret, _, _) = await EnrolAsync(email);
+        // El código de la confirmación, el del paso que quedó guardado: no depende de que el reloj cruce un paso entre dos llamadas
+        var confirmStep = Convert.ToInt64((await database.QueryAsync("SELECT LastStep FROM dbo.UserSecondFactors WHERE IDUser = @id", ("@id", id)))[0]["LastStep"]!, System.Globalization.CultureInfo.InvariantCulture);
 
-        var reply = await VerifyAsync(ChallengeOf(await SignInAsync(email)), Current(secret));
+        var reply = await VerifyAsync(ChallengeOf(await SignInAsync(email)), Totp.Compute(secret, confirmStep));
 
         reply.Status.ShouldBe(HttpStatusCode.Unauthorized);
         Code(reply).ShouldBe("SECOND_FACTOR_INVALID");

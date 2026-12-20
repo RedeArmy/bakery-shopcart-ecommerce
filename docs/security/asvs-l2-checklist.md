@@ -17,22 +17,22 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 |---|---|---|---|---|
 | V1 Encoding and sanitisation | 3 | 0 | 0 | 0 |
 | V2 Validation and business logic | 4 | 0 | 0 | 0 |
-| V3 Web frontend security | 1 | 1 | 2 | 0 |
+| V3 Web frontend security | 2 | 2 | 0 | 0 |
 | V4 API and web service | 4 | 0 | 0 | 0 |
 | V5 File handling | 4 | 0 | 0 | 0 |
 | V6 Authentication | 4 | 2 | 0 | 0 |
 | V7 Session management | 3 | 1 | 0 | 0 |
 | V8 Authorisation | 4 | 0 | 0 | 0 |
-| V9 Self-contained tokens | 2 | 1 | 1 | 0 |
+| V9 Self-contained tokens | 3 | 1 | 0 | 0 |
 | V10 OAuth and OIDC | 0 | 0 | 0 | 1 |
 | V11 Cryptography | 3 | 0 | 0 | 0 |
 | V12 Secure communication | 1 | 0 | 2 | 0 |
 | V13 Configuration | 3 | 1 | 0 | 0 |
 | V14 Data protection | 2 | 1 | 1 | 0 |
 | V15 Secure coding and architecture | 3 | 1 | 0 | 0 |
-| V16 Logging and error handling | 0 | 3 | 2 | 0 |
+| V16 Logging and error handling | 1 | 2 | 2 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 1 |
-| **Total** | **41** | **11** | **8** | **2** |
+| **Total** | **44** | **11** | **5** | **2** |
 
 ## V1 · Encoding and sanitisation
 
@@ -56,9 +56,9 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | Theme | Status | Evidence |
 |---|---|---|
 | Anti-clickjacking and MIME sniffing headers | Met | `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff` in nginx |
-| Referrer and permissions headers | Partial | `Referrer-Policy` is set; there is no `Permissions-Policy` (G-06) |
-| Content-Security-Policy | Open | Not set (G-06). Planned first as report-only |
-| Subresource integrity and third-party scripts | Open | The storefront loads no third-party script today, but nothing enforces it, which a CSP would (G-06) |
+| Referrer and permissions headers | Met | `Referrer-Policy` and a `Permissions-Policy` that switches off the features the shop never uses (ADR-0037) |
+| Content-Security-Policy | Partial | Sent as `Report-Only` with reports to a limited endpoint, and the browser tests fail on any violation. Not enforced yet (G-06, ADR-0037) |
+| Subresource integrity and third-party scripts | Partial | The storefront loads no third-party script, and `script-src 'self'` reports any that appears (the browser tests fail on it). It blocks nothing until the policy is enforced (G-06) |
 
 ## V4 · API and web service
 
@@ -113,8 +113,8 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 |---|---|---|
 | The algorithm is fixed and `none` is refused | Met | HS256 only, header checked |
 | Issuer and expiry are validated | Met | Issuer checked, no clock skew, 15 minutes |
-| The audience is validated | Partial | `ValidateAudience` is off; with one API it has no effect today (G-01) |
-| Keys can be rotated | Open | One secret and no `kid` (G-01) |
+| The audience is validated | Partial | `ValidateAudience` is off by decision: with one issuer and one API it adds no protection (ADR-0036) |
+| Keys can be rotated | Met | Every token carries a `kid` and `JWT_ACCESS_SECRET_PREVIOUS` keeps the old key verifying during a rotation (ADR-0036, runbook) |
 
 ## V10 · OAuth and OIDC
 
@@ -170,7 +170,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | Theme | Status | Evidence |
 |---|---|---|
 | Security-relevant actions are audited | Partial | Changes to accounts, branches, categories, products, bank accounts and payment methods record the actor, the previous and the new value; the review of a deposit does not (G-16) |
-| Logs do not contain secrets | Partial | Express redacts keys, tokens and passwords; the .NET backend has no redaction list (G-15) |
+| Logs do not contain secrets | Met | Express and the .NET console redact credentials, tokens and configuration secrets; the .NET one fails closed and a test keeps EF Core sensitive data logging off (ADR-0038) |
 | Log integrity | Partial | `DENY UPDATE, DELETE` for the application; no copy outside the database (G-05) |
 | Failed sign-ins, lockouts and refresh reuse are visible | Open | Not exposed as events or metrics (G-12) |
 | Alerts on suspicious activity | Open | None (G-12) |
@@ -185,10 +185,10 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 
 The phase ends when the open rows that belong to it are resolved or accepted in writing:
 
-1. The key rotation with `kid` (G-01).
+1. ~~The key rotation with `kid` (G-01).~~ Done in [ADR-0036](../adr/0036-access-token-key-rotation.md).
 2. ~~A second factor for staff and administrators (G-03).~~ Done in [ADR-0035](../adr/0035-second-factor-for-the-staff.md).
-3. The Content-Security-Policy in report-only mode, then enforced, and the other headers (G-06).
-4. A redaction list in the .NET logger (G-15), vulnerability scans in CI (G-11) and a breached-password check (G-17).
+3. ~~The Content-Security-Policy in report-only mode~~ Done in [ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md); enforcing it, and HSTS at the TLS terminator, remain (G-06).
+4. ~~A redaction list in the .NET logger (G-15).~~ Done in [ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md). Still to do: vulnerability scans in CI (G-11) and a breached-password check (G-17).
 5. The mapping of each row to the requirement ids of the exact ASVS version, and a count that matches the summary table.
 
 The rows owned by phases 4 to 7 (G-05, G-07, G-09, G-10, G-12, G-13, G-14, G-16) stay open on this list with their phase; they are not a reason to hold phase 3.

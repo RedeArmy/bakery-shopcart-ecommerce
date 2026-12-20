@@ -78,6 +78,7 @@ services:
       DB_APP_USER: ${DB_APP_USER:-shopcart_app}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_ACCESS_SECRET_PREVIOUS: ${JWT_ACCESS_SECRET_PREVIOUS:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       JOBS_ENABLED: ${JOBS_ENABLED:-}
       JOB_EXPIRE_SECONDS: ${JOB_EXPIRE_SECONDS:-}
@@ -129,6 +130,8 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       # El mismo secreto que firma los tokens en Express: mientras conviven, un token de uno lo acepta el otro
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      # Solo durante una rotación: la llave que se retira, que verifica pero ya no firma (docs/operations/runbook.md)
+      JWT_ACCESS_SECRET_PREVIOUS: ${JWT_ACCESS_SECRET_PREVIOUS:-}
       # El inicio de sesión lo sirve este servicio: mismo pepper, vidas y URL pública (para la cookie Secure) que Express
       JWT_REFRESH_PEPPER: ${JWT_REFRESH_PEPPER}
       # El segundo factor del personal: la clave que cifra sus secretos y si es obligatorio para entrar

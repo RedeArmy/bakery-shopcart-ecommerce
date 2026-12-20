@@ -36,12 +36,22 @@ public static partial class AccessTokenAuthentication
             {
                 settings.Secret = AccessTokenSettings.Read(configuration) ?? string.Empty;
                 settings.Minutes = AccessTokenSettings.ReadMinutes(configuration);
+                settings.PreviousSecret = AccessTokenSettings.ReadPrevious(configuration);
             })
             .Validate(
                 settings => settings.Secret.Length >= AccessTokenSettings.MinimumSecretLength,
                 $"JWT_ACCESS_SECRET must be set and have at least {AccessTokenSettings.MinimumSecretLength} characters.")
+            .Validate(
+                settings => string.IsNullOrEmpty(settings.PreviousSecret)
+                    || (settings.PreviousSecret.Length >= AccessTokenSettings.MinimumSecretLength && settings.PreviousSecret != settings.Secret),
+                $"JWT_ACCESS_SECRET_PREVIOUS, when set, must have at least {AccessTokenSettings.MinimumSecretLength} characters and differ from JWT_ACCESS_SECRET.")
             .ValidateOnStart();
 
+        services.AddSingleton(provider =>
+        {
+            var settings = provider.GetRequiredService<IOptions<AccessTokenSettings>>().Value;
+            return new AccessKeys(settings.Secret, settings.PreviousSecret);
+        });
         services.AddSingleton<AccessTokenIssuer>();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddSingleton<IConfigureOptions<JwtBearerOptions>, ConfigureAccessToken>();
@@ -65,7 +75,7 @@ public static partial class AccessTokenAuthentication
         where TBuilder : IEndpointConventionBuilder =>
         builder.RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireRole(roles));
 
-    private sealed class ConfigureAccessToken(IOptions<AccessTokenSettings> settings) : IConfigureNamedOptions<JwtBearerOptions>
+    private sealed class ConfigureAccessToken(AccessKeys keys) : IConfigureNamedOptions<JwtBearerOptions>
     {
         public void Configure(string? name, JwtBearerOptions options)
         {
@@ -74,12 +84,11 @@ public static partial class AccessTokenAuthentication
                 return;
             }
 
-            var secret = Encoding.UTF8.GetBytes(settings.Value.Secret);
             options.MapInboundClaims = false;
             options.TokenValidationParameters = new TokenValidationParameters
             {
-                IssuerSigningKey = new SymmetricSecurityKey(secret),
-                SignatureValidator = (token, _) => ValidateSignature(token, secret),
+                IssuerSigningKey = new SymmetricSecurityKey(keys.Current.Secret),
+                SignatureValidator = (token, _) => ValidateSignature(token, keys),
                 ValidateIssuerSigningKey = true,
                 RequireSignedTokens = true,
                 ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
@@ -132,7 +141,7 @@ public static partial class AccessTokenAuthentication
         /// o más (el que genera <c>npm run up</c> tiene 28, 224 bits): si .NET los rechazara, ningún token de Express valdría. El algoritmo
         /// queda fijado a HS256 (un token sin firma o con otro algoritmo no pasa) y la comparación es de tiempo constante.
         /// </summary>
-        private static JsonWebToken ValidateSignature(string token, byte[] secret)
+        private static JsonWebToken ValidateSignature(string token, AccessKeys keys)
         {
             var jwt = new JsonWebToken(token);
             if (jwt.Alg != SecurityAlgorithms.HmacSha256 || string.IsNullOrEmpty(jwt.EncodedSignature))
@@ -140,7 +149,6 @@ public static partial class AccessTokenAuthentication
                 throw new SecurityTokenInvalidAlgorithmException("The token is not signed with HS256.");
             }
 
-            var expected = HMACSHA256.HashData(secret, Encoding.ASCII.GetBytes($"{jwt.EncodedHeader}.{jwt.EncodedPayload}"));
             byte[] actual;
             try
             {
@@ -151,13 +159,14 @@ public static partial class AccessTokenAuthentication
                 throw new SecurityTokenInvalidSignatureException("The signature is not valid base64url.");
             }
 
-            if (!CryptographicOperations.FixedTimeEquals(expected, actual))
-            {
-                throw new SecurityTokenInvalidSignatureException("The signature does not match.");
-            }
+            // El kid dice con qué llave se firmó; si no lleva (token anterior a la rotación) se prueban las configuradas
+            var signingInput = Encoding.ASCII.GetBytes($"{jwt.EncodedHeader}.{jwt.EncodedPayload}");
+            var signer = keys.Candidates(jwt.Kid)
+                .FirstOrDefault(key => CryptographicOperations.FixedTimeEquals(HMACSHA256.HashData(key.Secret, signingInput), actual))
+                ?? throw new SecurityTokenInvalidSignatureException("The signature does not match any access key.");
 
             // La biblioteca comprueba después la clave con la que se firmó; sin esto la daría por ausente
-            jwt.SigningKey = new SymmetricSecurityKey(secret);
+            jwt.SigningKey = new SymmetricSecurityKey(signer.Secret);
             return jwt;
         }
     }

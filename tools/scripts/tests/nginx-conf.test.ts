@@ -64,6 +64,48 @@ describe('docker/nginx/nginx.conf', () => {
     expect(locations.find(({ selector }) => selector === '/api/v1/auth/')).toBeUndefined();
   });
 
+  // La política de contenido va en modo solo informe: el navegador avisa y no bloquea. Pasarla a Content-Security-Policy es una decisión
+  // aparte (ADR-0037); este test impide que ocurra por un cambio de nombre descuidado y que la política pierda sus directivas clave.
+  it('serves the content policy in report-only mode with its key directives and a report destination', () => {
+    const policy =
+      /add_header Content-Security-Policy-Report-Only "([^"]+)" always;/.exec(conf)?.[1] ?? '';
+    expect(conf).not.toMatch(/add_header Content-Security-Policy "/);
+    for (const directive of [
+      "default-src 'self'",
+      "script-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      'report-uri /api/v1/platform/csp-reports',
+      'report-to csp',
+    ]) {
+      expect(policy).toContain(directive);
+    }
+    // Un script en línea o con eval lo anularía todo: no se permite en ninguna directiva
+    expect(policy).not.toMatch(/unsafe-inline|unsafe-eval|script-src[^;]*\*/);
+    expect(conf).toMatch(
+      /add_header Reporting-Endpoints 'csp="\/api\/v1\/platform\/csp-reports"' always;/,
+    );
+    expect(conf).toMatch(/add_header Permissions-Policy "[^"]*camera=\(\)[^"]*" always;/);
+  });
+
+  it('sends the policy reports to .NET with their own small cap and body size', () => {
+    const reports = locations.find(({ selector }) => selector === '= /api/v1/platform/csp-reports');
+    expect(reports?.body).toMatch(/limit_req zone=reports burst=10 nodelay;/);
+    expect(reports?.body).toMatch(/client_max_body_size 16k;/);
+    expect(reports?.body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
+    expect(conf).toMatch(/limit_req_zone \$binary_remote_addr zone=reports:\w+ rate=60r\/m;/);
+  });
+
+  // Un add_header dentro de una ubicación anula los del servidor: solo la respuesta JSON del 429 puede quedarse sin la política
+  it('does not let a location drop the security headers of the server, except the rate-limit answer', () => {
+    const withOwn = locations
+      .filter(({ body }) => /add_header/.test(body))
+      .map(({ selector }) => selector);
+    expect(withOwn).toEqual(['@rate_limited']);
+  });
+
   // Una ubicación con otra ráfaga haría que la suite e2e (una sola IP, unas 250 llamadas en menos de 40 s) volviera a recibir 429 según la velocidad del ejecutor
   it('uses the same burst in every location of the general zone', () => {
     const general = locations.filter(({ body }) => /limit_req zone=general /.test(body));

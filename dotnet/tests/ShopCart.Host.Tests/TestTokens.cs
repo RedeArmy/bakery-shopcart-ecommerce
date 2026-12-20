@@ -23,7 +23,8 @@ internal static class TestTokens
         string secret = Secret,
         string algorithm = SecurityAlgorithms.HmacSha256,
         TimeSpan? lifetime = null,
-        bool withRole = true)
+        bool withRole = true,
+        string? keyId = null)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object> { ["sub"] = subject };
@@ -39,8 +40,9 @@ internal static class TestTokens
             IssuedAt = now.AddMinutes(-10),
             NotBefore = now.AddMinutes(-10),
             Expires = now + (lifetime ?? TimeSpan.FromMinutes(5)),
-            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)), algorithm),
+            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)) { KeyId = keyId }, algorithm),
         };
+
         return new JsonWebTokenHandler().CreateToken(descriptor);
     }
 

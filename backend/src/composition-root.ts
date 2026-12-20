@@ -80,7 +80,10 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
 
   const clock = systemClock;
   const execute = createExecutor(database);
-  const tokens = createTokenService({ accessSecret: env.JWT_ACCESS_SECRET }, clock);
+  const tokens = createTokenService(
+    { accessSecret: env.JWT_ACCESS_SECRET, previousAccessSecret: env.JWT_ACCESS_SECRET_PREVIOUS },
+    clock,
+  );
   const limiter = createRateLimiter(createMemoryRateLimitStore(), clock);
   const rateLimit: typeof limiter =
     options.disableRateLimit === true

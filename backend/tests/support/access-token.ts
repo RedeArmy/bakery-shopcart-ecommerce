@@ -8,11 +8,13 @@ import type { AccessClaims } from '../../src/platform/security/tokens.js';
 export async function signAccessToken(
   secret: string,
   claims: AccessClaims,
-  options: { now?: Date; minutes?: number } = {},
+  options: { now?: Date; minutes?: number; keyId?: string } = {},
 ): Promise<string> {
   const issuedAt = Math.floor((options.now ?? new Date()).getTime() / 1000);
   return new SignJWT({ role: claims.role })
-    .setProtectedHeader({ alg: 'HS256' })
+    .setProtectedHeader(
+      options.keyId === undefined ? { alg: 'HS256' } : { alg: 'HS256', kid: options.keyId },
+    )
     .setSubject(String(claims.idUser))
     .setIssuer('shopcart')
     .setIssuedAt(issuedAt)

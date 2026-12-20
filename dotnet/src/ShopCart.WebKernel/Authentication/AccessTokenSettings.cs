@@ -12,10 +12,19 @@ public sealed class AccessTokenSettings
 
     public string Secret { get; set; } = string.Empty;
 
+    /// <summary>
+    /// La llave que se retira en una rotación (<c>JWT_ACCESS_SECRET_PREVIOUS</c>): sigue verificando los tokens que ya salieron, pero ya no firma.
+    /// Se quita cuando pasa la vida de un token de acceso.
+    /// </summary>
+    public string? PreviousSecret { get; set; }
+
     /// <summary>Minutos de vida del token de acceso (15 si no se configura, como en Express).</summary>
     public int Minutes { get; set; } = 15;
 
     internal static string? Read(IConfiguration configuration) => configuration["JWT_ACCESS_SECRET"] ?? configuration["Jwt:AccessSecret"];
+
+    internal static string? ReadPrevious(IConfiguration configuration) =>
+        configuration["JWT_ACCESS_SECRET_PREVIOUS"] ?? configuration["Jwt:AccessSecretPrevious"];
 
     internal static int ReadMinutes(IConfiguration configuration) =>
         int.TryParse(configuration["ACCESS_TOKEN_MINUTES"] ?? configuration["Jwt:AccessMinutes"], out var minutes) && minutes > 0 ? minutes : 15;

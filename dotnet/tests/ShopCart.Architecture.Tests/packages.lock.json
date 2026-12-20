@@ -635,7 +635,8 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "ShopCart.Platform.Domain": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )"
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
         }
       },
       "shopcart.platform.domain": {

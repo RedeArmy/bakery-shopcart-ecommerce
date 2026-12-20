@@ -4,5 +4,9 @@
     <PackageReference Include="Asp.Versioning.Http" />
     <ProjectReference Include="..\ShopCart.Platform.Domain\ShopCart.Platform.Domain.csproj" />
     <ProjectReference Include="..\..\..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\ShopCart.WebKernel\ShopCart.WebKernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShopCart.Host.Tests" />
   </ItemGroup>
 </Project>

@@ -88,6 +88,7 @@ const servedByDotnet = [
   'POST /api/v1/auth/logout',
   'POST /api/v1/auth/refresh',
   'POST /api/v1/auth/register',
+  'POST /api/v1/platform/csp-reports',
   'POST /api/v1/auth/second-factor/enrolment',
   'POST /api/v1/auth/second-factor/enrolment/confirm',
   'POST /api/v1/auth/second-factor/verify',
@@ -162,6 +163,8 @@ describe('OpenAPI contract', () => {
       'POST /api/v1/cart/merge',
       // Devuelven un token: repetirlos desde un almacén de respuestas lo dejaría guardado en claro
       'POST /api/v1/auth/guest',
+      // Un informe del navegador: no lleva credenciales ni cabeceras propias y no cambia ningún dato
+      'POST /api/v1/platform/csp-reports',
       // Los pasos del segundo factor devuelven la sesión o el secreto: tampoco se guardan para repetirlos
       'POST /api/v1/auth/second-factor/verify',
       'POST /api/v1/auth/second-factor/enrolment',
