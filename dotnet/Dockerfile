@@ -2,7 +2,7 @@
 # El contexto de construcción es la raíz del repositorio, como en las demás imágenes.
 
 # --- Etapa 1: compilación ----------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Primero solo lo necesario para restaurar: mientras no cambien los proyectos ni las versiones, la capa se reutiliza.
