@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Los avisos nuevos aparecen sin que nadie cambie el código: una vez por semana se vuelve a revisar main (ADR-0039)
+  schedule:
+    - cron: '17 9 * * 1'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -148,8 +151,11 @@ jobs:
         with:
           args: -Dsonar.qualitygate.wait=true
 
-  # Construye cada imagen: un Dockerfile que deja de compilar (por ejemplo, un workspace nuevo sin copiar) no pasaba por ningún job
+  # Construye cada imagen: un Dockerfile que deja de compilar (por ejemplo, un workspace nuevo sin copiar) no pasaba por ningún job.
+  # Después la escanea: un aviso alto o crítico con corrección publicada hace fallar el job (ADR-0039)
   images:
+    # Nombre fijo por imagen: es el que exige la regla de protección de main
+    name: images (${{ matrix.name }}, ${{ matrix.dockerfile }})
     runs-on: ubuntu-latest
     needs: [sql-lint]
     strategy:
@@ -164,9 +170,14 @@ jobs:
             dockerfile: db/runner/Dockerfile
           - name: dotnet
             dockerfile: dotnet/Dockerfile
+          - name: edge
+            dockerfile: docker/nginx/Dockerfile
+            context: docker/nginx
     steps:
       - uses: actions/checkout@v7
-      - run: docker build --file ${{ matrix.dockerfile }} --tag shopcart-ci/${{ matrix.name }} .
+      - run: docker build --file ${{ matrix.dockerfile }} --tag shopcart-ci/${{ matrix.name }} ${{ matrix.context || '.' }}
+      - name: Scan the image
+        run: bash tools/scripts/scan-image.sh shopcart-ci/${{ matrix.name }}
 
   # Migra la base de pruebas, verifica el esquema y ejecuta tSQLt sobre él
   sql-tests:

@@ -28,7 +28,9 @@ COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/
 COPY tools/scripts/package.json tools/scripts/
 COPY tools/recurrente-simulator/package.json tools/recurrente-simulator/
-RUN npm ci --omit=dev --workspace=backend --ignore-scripts && npm cache clean --force
+# La aplicación no usa npm al ejecutarse: se quita con sus dependencias, que traen sus propios avisos (ADR-0039)
+RUN npm ci --omit=dev --workspace=backend --ignore-scripts && npm cache clean --force \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /app/backend/dist backend/dist
 # Directorio privado de comprobantes con el propietario correcto para el usuario no root
 RUN mkdir -p /data/payment-proofs && chown -R node:node /data

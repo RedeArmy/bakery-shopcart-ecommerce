@@ -27,12 +27,12 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V10 OAuth and OIDC | 0 | 0 | 0 | 1 |
 | V11 Cryptography | 3 | 0 | 0 | 0 |
 | V12 Secure communication | 1 | 0 | 2 | 0 |
-| V13 Configuration | 3 | 1 | 0 | 0 |
+| V13 Configuration | 4 | 0 | 0 | 0 |
 | V14 Data protection | 2 | 1 | 1 | 0 |
 | V15 Secure coding and architecture | 3 | 1 | 0 | 0 |
 | V16 Logging and error handling | 1 | 2 | 2 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 1 |
-| **Total** | **44** | **11** | **5** | **2** |
+| **Total** | **45** | **10** | **5** | **2** |
 
 ## V1 · Encoding and sanitisation
 
@@ -143,7 +143,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | Theme | Status | Evidence |
 |---|---|---|
 | No secrets in the repository | Met | `.env.example` without values, gitleaks in CI |
-| Dependencies are tracked and updated | Partial | Dependabot and `npm audit`; no scan of NuGet packages or images (G-11) |
+| Dependencies are tracked and updated | Met | Dependabot, `npm audit`, the NuGet audit at restore and a Trivy scan of the images built, also weekly (ADR-0039) |
 | Hardened runtime | Met | Non-root users, pinned images, multi-stage builds, `server_tokens off` |
 | Debug and documentation endpoints are off in production | Met | Swagger only outside production |
 
@@ -188,7 +188,7 @@ The phase ends when the open rows that belong to it are resolved or accepted in 
 1. ~~The key rotation with `kid` (G-01).~~ Done in [ADR-0036](../adr/0036-access-token-key-rotation.md).
 2. ~~A second factor for staff and administrators (G-03).~~ Done in [ADR-0035](../adr/0035-second-factor-for-the-staff.md).
 3. ~~The Content-Security-Policy in report-only mode~~ Done in [ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md); enforcing it, and HSTS at the TLS terminator, remain (G-06).
-4. ~~A redaction list in the .NET logger (G-15).~~ Done in [ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md). Still to do: vulnerability scans in CI (G-11) and a breached-password check (G-17).
+4. ~~A redaction list in the .NET logger (G-15).~~ Done in [ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md). Still to do: a breached-password check (G-17, optional). Vulnerability scans in CI (G-11) are done in [ADR-0039](../adr/0039-vulnerability-scans-in-ci.md).
 5. The mapping of each row to the requirement ids of the exact ASVS version, and a count that matches the summary table.
 
 The rows owned by phases 4 to 7 (G-05, G-07, G-09, G-10, G-12, G-13, G-14, G-16) stay open on this list with their phase; they are not a reason to hold phase 3.

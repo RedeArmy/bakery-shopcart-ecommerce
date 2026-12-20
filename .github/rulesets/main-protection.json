@@ -47,6 +47,7 @@
           { "context": "images (frontend, frontend/Dockerfile)" },
           { "context": "images (db-runner, db/runner/Dockerfile)" },
           { "context": "images (dotnet, dotnet/Dockerfile)" },
+          { "context": "images (edge, docker/nginx/Dockerfile)" },
           { "context": "dotnet" },
           { "context": "integration" },
           { "context": "e2e" }

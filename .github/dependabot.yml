@@ -33,6 +33,18 @@ updates:
     commit-message:
       prefix: 'chore(docker)'
   - package-ecosystem: docker
+    directory: /dotnet
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(docker)'
+  - package-ecosystem: docker
+    directory: /docker/nginx
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: 'chore(docker)'
+  - package-ecosystem: docker
     directory: /db/runner
     schedule:
       interval: weekly
