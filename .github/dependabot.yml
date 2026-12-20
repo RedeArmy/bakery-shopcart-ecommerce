@@ -36,6 +36,13 @@ updates:
     directory: /dotnet
     schedule:
       interval: weekly
+    # El backend se queda en .NET 10: la 11 termina su soporte el mismo día (nov. 2028) y no compensa migrar. La 12 sí se
+    # propondrá; al llegar, suben a la vez estas imágenes, global.json, TargetFramework y los paquetes
+    ignore:
+      - dependency-name: 'dotnet/sdk'
+        versions: ['>= 11, < 12']
+      - dependency-name: 'dotnet/aspnet'
+        versions: ['>= 11, < 12']
     commit-message:
       prefix: 'chore(docker)'
   - package-ecosystem: docker
