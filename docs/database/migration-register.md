@@ -88,6 +88,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0042 | `V0042__grant_coupon_administration_to_the_dotnet_role.sql` | Grant coupon administration to the .NET role | Security | Medium | Draft |
 | V0043 | `V0043__retire_the_coupon_administration_procedures.sql` | Retire the coupon administration procedures | Objects | Medium | Draft |
 | V0044 | `V0044__create_coupons_through_a_view.sql` | Create coupons through a view | Security | Medium | Draft |
+| V0045 | `V0045__grant_cart_reads_and_coupon_changes_to_the_dotnet_role.sql` | Grant cart reads and coupon changes to the .NET role | Security | Medium | Draft |
+| V0046 | `V0046__retire_the_cart_coupon_procedures.sql` | Retire the cart coupon procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -906,6 +908,44 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0045: Grant cart reads and coupon changes to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0045__grant_cart_reads_and_coupon_changes_to_the_dotnet_role.sql` |
+| SHA-256 | `46a65c5bef2f8afd85a0fb312820778d78ae3eb1e7e2c4552d15ca61593e6c54` |
+| Description | Lets the .NET backend show the cart and apply or remove its coupon |
+| Objects created, altered or dropped | `shopcart_reader` reads, by column, `Carts` (`GuestToken`, `IDCoupon`), `CartItems` (`IDCartItem`, `Inscription`), `CouponUsages` (`IDUser`, `IsVoided`); creates `VW_User_EmailKeys` (`IDUser`, `EmailKey`) and lets `shopcart_reader` read it, because granting `EmailKey` on `Users` would leave the whole table readable; `shopcart_writer` updates `Carts.LastActivityAt` (it already updated `IDCoupon`) |
+| Key rules | The cart rows, the quantities and the stock are still written only by procedures: this migration gives no way to add a line, change a quantity or move stock. The login can set the coupon of a cart and touch its last activity, nothing else |
+| Depends on | V0042 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps running procedures, so it is not affected |
+| Rollback | Revoke the same column grants |
+| Tests | `CartTests` reads and changes the cart as the application login |
+| Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0046: Retire the cart coupon procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0046__retire_the_cart_coupon_procedures.sql` |
+| SHA-256 | `afbff12c8665f98b63be4de48685f866d755a8912dac12f900ff30b4ba981a54` |
+| Description | Drops `SP_Cart_ApplyCoupon` and `SP_Cart_RemoveCoupon`, replaced by the .NET backend |
+| Objects created, altered or dropped | Drops the two procedures and marks them as no longer current in `ObjectVersions` |
+| Key rules | Applying a coupon follows the same rules in C# (`ShopCart.Pricing`): a guest account cannot, the cart must exist and have lines, and the coupon must be valid for what is in it. The procedures stay as reference under `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures` |
+| Depends on | V0045 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express no longer calls them: its cart routes for the coupon were removed in the same change and nginx sends them to .NET |
+| Rollback | Restore the two files from git history and apply them again |
+| Tests | `CartTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -1012,3 +1052,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 19 December 2026 | V0039 added: the second factor of the staff | Eder Yafeth Garcia Quiroa |
 | 20 December 2026 | V0042 and V0043 added: coupon administration for the .NET role, and its procedures retired | Eder Yafeth Garcia Quiroa |
 | 20 December 2026 | V0044 added: coupons are created through a view that has no column for the uses | Eder Yafeth Garcia Quiroa |
+| 20 December 2026 | V0045 and V0046 added: cart reads and coupon changes for the .NET role, and the cart coupon procedures retired | Eder Yafeth Garcia Quiroa |

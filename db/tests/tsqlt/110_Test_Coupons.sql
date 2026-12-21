@@ -57,7 +57,7 @@ BEGIN
     EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @A, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @B, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @C, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'welcome10';
+    UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
 
     DECLARE @Subtotal BIGINT, @Discount BIGINT, @Total BIGINT, @Vat BIGINT, @Base BIGINT;
     SELECT @Subtotal = SubtotalCents, @Discount = DiscountCents, @Total = TotalCents, @Vat = VatCents, @Base = BaseCents
@@ -245,134 +245,6 @@ GO
 
 -- Aplicar al carrito ----------------------------------------------------------------
 
-CREATE PROCEDURE Test_Coupons.[test applying a coupon sets it on the cart and the cart shows the discount]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'W-WEDDING');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'welcome10';
-    CREATE TABLE #Cart (IDCart INT, CouponCode NVARCHAR(30), CouponReason VARCHAR(20), Subtotal NVARCHAR(25), Discount NVARCHAR(25),
-                        Total NVARCHAR(25), Vat NVARCHAR(25), TaxableBase NVARCHAR(25), ItemCount INT, HasUnavailableLines BIT, Lines NVARCHAR(MAX));
-    INSERT INTO #Cart EXEC dbo.SP_Cart_Get @IDUser = @Ana;
-
-    DECLARE @Code NVARCHAR(30) = (SELECT CouponCode FROM #Cart);
-    DECLARE @Reason VARCHAR(20) = (SELECT CouponReason FROM #Cart);
-    DECLARE @Discount NVARCHAR(25) = (SELECT Discount FROM #Cart);
-    DECLARE @Total NVARCHAR(25) = (SELECT Total FROM #Cart);
-    EXEC tSQLt.AssertEqualsString @Expected = N'WELCOME10', @Actual = @Code;
-    EXEC tSQLt.AssertEqualsString @Expected = 'Valid', @Actual = @Reason;
-    EXEC tSQLt.AssertEqualsString @Expected = N'50.00', @Actual = @Discount;
-    EXEC tSQLt.AssertEqualsString @Expected = N'450.00', @Actual = @Total;   -- 500.00 - 50.00
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test applying a second coupon replaces the first and removing it clears the cart]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'W-WEDDING');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'WELCOME10';
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'FIXED10';
-    DECLARE @Second INT = (SELECT IDCoupon FROM dbo.Carts WHERE IDCart = @IDCart);
-
-    EXEC dbo.SP_Cart_RemoveCoupon @IDUser = @Ana;
-    EXEC dbo.SP_Cart_RemoveCoupon @IDUser = @Ana;
-    DECLARE @After INT = (SELECT COUNT(*) FROM dbo.Carts WHERE IDCart = @IDCart AND IDCoupon IS NOT NULL);
-
-    DECLARE @FixedCoupon INT = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'FIXED10');
-    EXEC tSQLt.AssertEquals @Expected = @FixedCoupon, @Actual = @Second;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @After;
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test a coupon below its minimum is refused with the api code]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'B-COOKIE');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;   -- 45.00 < 100.00
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'COUPON_MINIMUM_NOT_MET:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'WELCOME10';
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test an expired coupon is refused with the api code]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'W-WEDDING');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'COUPON_EXPIRED:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'EXPIRED';
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test an exhausted coupon answers a conflict]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'W-WEDDING');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    UPDATE dbo.Coupons SET TotalUsageLimit = 3, UsageCount = 3 WHERE Code = N'FIXED10';
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'COUPON_EXHAUSTED:%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'FIXED10';
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test an unknown coupon answers not found with the api code]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'W-WEDDING');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'COUPON_NOT_FOUND:%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'NOPE';
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test a category coupon is refused when no line belongs to the category]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'B-COOKIE');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'COUPON_NOT_APPLICABLE:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'CAKES25';
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test applying a coupon without a cart answers not found]
-AS
-BEGIN
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Cart not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'FIXED10';
-END;
-GO
-
-CREATE PROCEDURE Test_Coupons.[test applying a coupon to an empty cart is a business rule violation]
-AS
-BEGIN
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Cookie, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_RemoveItem @IDUser = @Ana, @IDVariant = @Cookie;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%cart is empty%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'FIXED10';
-END;
-GO
-
 -- Un cupón que vence después de aplicarse deja de descontar, pero el carrito explica por qué
 CREATE PROCEDURE Test_Coupons.[test a coupon that expires after being applied stops discounting and says why]
 AS
@@ -381,7 +253,7 @@ BEGIN
     DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
     DECLARE @IDCart INT;
     EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'WELCOME10';
+    UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
     UPDATE dbo.Coupons SET EndsAt = '2020-02-01', StartsAt = '2020-01-01' WHERE Code = N'WELCOME10';
     CREATE TABLE #Cart (IDCart INT, CouponCode NVARCHAR(30), CouponReason VARCHAR(20), Subtotal NVARCHAR(25), Discount NVARCHAR(25),
                         Total NVARCHAR(25), Vat NVARCHAR(25), TaxableBase NVARCHAR(25), ItemCount INT, HasUnavailableLines BIT, Lines NVARCHAR(MAX));
@@ -397,25 +269,6 @@ END;
 GO
 
 -- Anti-IDOR: el cupón se aplica al carrito del usuario del token; el de otra persona no se toca
-CREATE PROCEDURE Test_Coupons.[test applying a coupon never touches another customer's cart]
-AS
-BEGIN
-    DECLARE @Sku INT = Test_Shop.VariantId(N'W-WEDDING');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @Luis INT = Test_Shop.UserId(N'luis@shopcart.test');
-    DECLARE @AnaCart INT, @LuisCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @AnaCart OUTPUT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Luis, @IDVariant = @Sku, @Quantity = 1, @IDCart = @LuisCart OUTPUT;
-
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'FIXED10';
-
-    DECLARE @AnaHas INT = (SELECT COUNT(*) FROM dbo.Carts WHERE IDCart = @AnaCart AND IDCoupon IS NOT NULL);
-    DECLARE @LuisHas INT = (SELECT COUNT(*) FROM dbo.Carts WHERE IDCart = @LuisCart AND IDCoupon IS NOT NULL);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @AnaHas;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @LuisHas;
-END;
-GO
-
 -- Como en una tienda de cursos: el código se aceptó, pero entre tanto el cliente lo usó en otro pedido
 CREATE PROCEDURE Test_Coupons.[test a coupon the customer used after applying it stops discounting and says it was already used]
 AS
@@ -427,7 +280,7 @@ BEGIN
     DECLARE @Coupon INT = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10');
     DECLARE @IDCart INT;
     EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Customer, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Customer, @Code = N'WELCOME10';
+    UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Customer AND Status = N'Active';
     INSERT INTO dbo.CouponUsages (IDCoupon, IDUser, IDOrder, DiscountAmount, IsVoided) VALUES (@Coupon, @Customer, @IDOrder, 50.00, 0);
     CREATE TABLE #Cart (IDCart INT, CouponCode NVARCHAR(30), CouponReason VARCHAR(20), Subtotal NVARCHAR(25), Discount NVARCHAR(25),
                         Total NVARCHAR(25), Vat NVARCHAR(25), TaxableBase NVARCHAR(25), ItemCount INT, HasUnavailableLines BIT, Lines NVARCHAR(MAX));
@@ -445,23 +298,6 @@ END;
 GO
 
 -- Y si ya lo usó, aplicarlo otra vez se rechaza con el código COUPON_ALREADY_USED
-CREATE PROCEDURE Test_Coupons.[test applying a coupon the customer already used is refused as already used]
-AS
-BEGIN
-    EXEC Test_Fixtures.CreateBaseData;
-    DECLARE @Customer INT = Test_Shop.UserId(N'fixture.customer@shopcart.test');
-    DECLARE @Wedding INT = Test_Shop.VariantId(N'W-WEDDING');
-    DECLARE @IDOrder INT = (SELECT IDOrder FROM dbo.Orders WHERE OrderNumber = N'FIX-0001');
-    DECLARE @Coupon INT = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10');
-    DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Customer, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    INSERT INTO dbo.CouponUsages (IDCoupon, IDUser, IDOrder, DiscountAmount, IsVoided) VALUES (@Coupon, @Customer, @IDOrder, 50.00, 0);
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'COUPON_ALREADY_USED:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Customer, @Code = N'WELCOME10';
-END;
-GO
-
 -- Un cupón que se agota después de aplicarse (otro cliente se llevó el último uso) deja de descontar y lo dice
 CREATE PROCEDURE Test_Coupons.[test a coupon that sells out after being applied stops discounting and says it is exhausted]
 AS
@@ -471,7 +307,7 @@ BEGIN
     DECLARE @IDCart INT;
     UPDATE dbo.Coupons SET TotalUsageLimit = 5, UsageCount = 4 WHERE Code = N'FIXED10';
     EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'FIXED10';
+    UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'FIXED10') WHERE IDUser = @Ana AND Status = N'Active';
     UPDATE dbo.Coupons SET UsageCount = 5 WHERE Code = N'FIXED10';
     CREATE TABLE #Cart (IDCart INT, CouponCode NVARCHAR(30), CouponReason VARCHAR(20), Subtotal NVARCHAR(25), Discount NVARCHAR(25),
                         Total NVARCHAR(25), Vat NVARCHAR(25), TaxableBase NVARCHAR(25), ItemCount INT, HasUnavailableLines BIT, Lines NVARCHAR(MAX));

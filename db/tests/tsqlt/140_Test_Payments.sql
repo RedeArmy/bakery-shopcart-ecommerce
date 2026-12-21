@@ -179,7 +179,7 @@ BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Outcome VARCHAR(20), @IDReservation INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
     DECLARE @Address INT = Test_Orders.AddressId(N'ana@shopcart.test');
     EXEC Test_Orders.AddExampleLines @Email = N'ana@shopcart.test';
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'WELCOME10', @Now = '2030-06-01T12:00:00';
+    UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
     EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
     EXEC dbo.SP_Orders_CreateOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-20',
          @IDPaymentMethod = 1, @IdempotencyKey = N'key-1', @Now = '2030-06-01T12:05:00',
@@ -642,7 +642,7 @@ BEGIN
     DECLARE @Address INT = Test_Orders.AddressId(N'ana@shopcart.test'), @Bank INT = Test_Orders.BankId(N'Test Bank');
     DECLARE @IDOrder INT, @First INT, @Second INT, @Third INT, @Expires DATETIME2(3), @Outcome VARCHAR(30), @IDReservation INT, @Number NVARCHAR(20), @Expires2 DATETIME2(3);
     EXEC Test_Orders.AddExampleLines @Email = N'ana@shopcart.test';
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'WELCOME10', @Now = '2030-06-01T12:00:00';
+    UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
     EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
     EXEC dbo.SP_Orders_CreateOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-20',
          @IDPaymentMethod = 2, @IdempotencyKey = N'key-1', @IDBankAccount = @Bank, @Now = '2030-06-01T12:05:00',
