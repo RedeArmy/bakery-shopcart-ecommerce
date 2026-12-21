@@ -63,7 +63,7 @@ CREATE PROCEDURE Test_Orders.AddLine @Email NVARCHAR(256), @SKU NVARCHAR(40), @Q
 AS
 BEGIN
     DECLARE @IDUser INT = Test_Shop.UserId(@Email), @IDVariant INT = Test_Shop.VariantId(@SKU), @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @IDUser, @IDVariant = @IDVariant, @Quantity = @Quantity, @Now = '2030-06-01T12:00:00', @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @IDUser, @IDVariant = @IDVariant, @Quantity = @Quantity, @Now = '2030-06-01T12:00:00', @IDCart = @IDCart OUTPUT;
 END;
 GO
 

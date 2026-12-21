@@ -54,9 +54,9 @@ BEGIN
     DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
     DECLARE @A INT = Test_Shop.VariantId(N'A-CAKE'), @B INT = Test_Shop.VariantId(N'B-COOKIE'), @C INT = Test_Shop.VariantId(N'C-CUPCAKE');
     DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @A, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @B, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @C, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @A, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @B, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @C, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
 
     DECLARE @Subtotal BIGINT, @Discount BIGINT, @Total BIGINT, @Vat BIGINT, @Base BIGINT;
@@ -128,7 +128,7 @@ BEGIN
     DECLARE @Sku INT = Test_Shop.VariantId(N'B-COOKIE');
     DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
     DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     INSERT INTO dbo.Coupons (Code, Type, Value, MinimumAmount, StartsAt, EndsAt) VALUES (N'BIG', N'FixedAmount', 500.00, 0, '2020-01-01', '2099-12-31');
     DECLARE @Coupon INT = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'BIG');
 
@@ -144,9 +144,9 @@ BEGIN
     DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
     DECLARE @IDCart INT;
     DECLARE @Cake INT = Test_Shop.VariantId(N'A-CAKE'), @Cookie INT = Test_Shop.VariantId(N'B-COOKIE'), @Wedding INT = Test_Shop.VariantId(N'W-WEDDING');
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Cake, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Cookie, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @Cake, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @Cookie, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     DECLARE @Coupon INT = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'CAKES25');
 
     DECLARE @CakeShare BIGINT = (SELECT DiscountCents FROM dbo.FU_Coupons_DiscountCalculation(@IDCart, @Coupon) WHERE IDVariant = @Cake);
@@ -252,7 +252,7 @@ BEGIN
     DECLARE @Sku INT = Test_Shop.VariantId(N'W-WEDDING');
     DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
     DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @Sku, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
     UPDATE dbo.Coupons SET EndsAt = '2020-02-01', StartsAt = '2020-01-01' WHERE Code = N'WELCOME10';
     CREATE TABLE #Cart (IDCart INT, CouponCode NVARCHAR(30), CouponReason VARCHAR(20), Subtotal NVARCHAR(25), Discount NVARCHAR(25),
@@ -279,7 +279,7 @@ BEGIN
     DECLARE @IDOrder INT = (SELECT IDOrder FROM dbo.Orders WHERE OrderNumber = N'FIX-0001');
     DECLARE @Coupon INT = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10');
     DECLARE @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Customer, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Customer, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Customer AND Status = N'Active';
     INSERT INTO dbo.CouponUsages (IDCoupon, IDUser, IDOrder, DiscountAmount, IsVoided) VALUES (@Coupon, @Customer, @IDOrder, 50.00, 0);
     CREATE TABLE #Cart (IDCart INT, CouponCode NVARCHAR(30), CouponReason VARCHAR(20), Subtotal NVARCHAR(25), Discount NVARCHAR(25),
@@ -306,7 +306,7 @@ BEGIN
     DECLARE @Wedding INT = Test_Shop.VariantId(N'W-WEDDING');
     DECLARE @IDCart INT;
     UPDATE dbo.Coupons SET TotalUsageLimit = 5, UsageCount = 4 WHERE Code = N'FIXED10';
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @Ana, @IDVariant = @Wedding, @Quantity = 1, @IDCart = @IDCart OUTPUT;
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'FIXED10') WHERE IDUser = @Ana AND Status = N'Active';
     UPDATE dbo.Coupons SET UsageCount = 5 WHERE Code = N'FIXED10';
     CREATE TABLE #Cart (IDCart INT, CouponCode NVARCHAR(30), CouponReason VARCHAR(20), Subtotal NVARCHAR(25), Discount NVARCHAR(25),
