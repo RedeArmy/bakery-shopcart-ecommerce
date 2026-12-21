@@ -15,6 +15,7 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="YamlDotNet" />
     <ProjectReference Include="..\..\src\ShopCart.Host\ShopCart.Host.csproj" />
+    <ProjectReference Include="..\..\src\Contexts\Pricing\ShopCart.Pricing\ShopCart.Pricing.csproj" />
     <ProjectReference Include="..\..\src\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
   </ItemGroup>
 </Project>

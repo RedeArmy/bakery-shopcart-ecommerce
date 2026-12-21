@@ -70,6 +70,10 @@ Errors on a migrated route keep the body of the contract, `{ "error": { "code", 
 
 The connection comes from the same `DB_*` variables as the Express backend, or from `ConnectionStrings:ShopCart` when it is set.
 
+## Pricing
+
+`ShopCart.Pricing` is the one context with no web or data layer: the rules of the cart amounts as pure code. The discount of a coupon split between the lines with the largest remainder method, the status of a coupon, the reason it is rejected with and the VAT that a price already includes. Money stays in whole cents and rounds half to even once (ADR-0019). Nothing serves it yet: the cart moves to .NET next and calls it. Until the order creation moves too, the SQL functions (`FU_Cart_Totals`, `FU_Coupons_*`, `FU_Money_VatIncluded`) stay as the reference, and `PricingParityTests` compares both to the cent on 400 random carts, every coupon status and rejection, and the VAT of many totals and rates.
+
 ## Contract
 
 A migrated route has to answer what the stored procedure and `docs/api/openapi/openapi.yaml` say. Its acceptance test checks three things against a real SQL Server with the full schema: the body fulfils the OpenAPI schema (`OpenApiContract`), it equals the answer of the procedure it replaces on the same data (the oracle; when a procedure is retired its script moves to `tests/ShopCart.Host.Tests/ReferenceProcedures`, which only the test database receives), and the permissions of the application account. See `ListBranchesTests` and the catalogue tests (`SearchProductsTests` runs 22 combinations of criteria against the reference `SP_Products_Search`).
