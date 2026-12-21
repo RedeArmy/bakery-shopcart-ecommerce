@@ -48,17 +48,6 @@ export function createSqlCartRepository(execute: ProcedureExecutor): CartReposit
       ]);
     },
 
-    async applyCoupon(idUser: number, code: string): Promise<void> {
-      await execute('dbo.SP_Cart_ApplyCoupon', [
-        { name: 'IDUser', type: sql.Int, value: idUser },
-        { name: 'Code', type: sql.NVarChar(30), value: code },
-      ]);
-    },
-
-    async removeCoupon(idUser: number): Promise<void> {
-      await execute('dbo.SP_Cart_RemoveCoupon', [{ name: 'IDUser', type: sql.Int, value: idUser }]);
-    },
-
     async mergeGuest(idUser: number, guestToken: string): Promise<void> {
       await execute(
         'dbo.SP_Cart_MergeGuest',

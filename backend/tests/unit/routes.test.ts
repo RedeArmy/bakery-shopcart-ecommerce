@@ -196,25 +196,6 @@ describe('serialisation helpers', () => {
 describe('cart routes', () => {
   const token = '6f1c2a34-8e0b-4a6e-9a3a-0b1f7c9d2e11';
 
-  it('answers an empty cart without touching the database when there is no identity', async () => {
-    const { repository, calls } = fake();
-    const response = await request(appWith(createCartRouter(kit, repository))).get('/cart');
-    expect(response.body).toMatchObject({ idCart: null, total: '0.00', lines: [] });
-    expect(calls).toHaveLength(0);
-  });
-
-  it('uses the visitor token, prefers the account when there is a session and rejects a bad token', async () => {
-    const { repository, calls } = fake({ get: { idCart: 1 } });
-    const app = appWith(createCartRouter(kit, repository));
-    await request(app).get('/cart').set('X-Cart-Token', token);
-    expect(calls.at(-1)).toEqual({ method: 'get', args: [{ guestToken: token }] });
-    await request(app).get('/cart').set('X-Cart-Token', token).set(as('7:Customer'));
-    expect(calls.at(-1)).toEqual({ method: 'get', args: [{ userId: 7 }] });
-    const bad = await request(app).get('/cart').set('X-Cart-Token', 'not-a-uuid');
-    expect(bad.status).toBe(400);
-    expect(codeOf(bad)).toBe('CART_TOKEN_INVALID');
-  });
-
   it('needs an identity to change the cart and validates the quantity', async () => {
     const { repository, calls } = fake({ get: { idCart: 1 } });
     const app = appWith(createCartRouter(kit, repository));
@@ -247,14 +228,10 @@ describe('cart routes', () => {
     );
   });
 
-  it('keeps the coupon and the merge for a signed-in customer, with the id from the token', async () => {
+  it('keeps the merge for a signed-in customer, with the id from the token', async () => {
     const { repository, calls } = fake({ get: { idCart: 1 } });
     const app = appWith(createCartRouter(kit, repository));
-    expect((await request(app).post('/cart/coupon').send({ code: 'X' })).status).toBe(401);
-    await request(app).post('/cart/coupon').set(as('7:Customer')).send({ code: 'WELCOME10' });
-    expect(calls.find((call) => call.method === 'applyCoupon')?.args).toEqual([7, 'WELCOME10']);
-    await request(app).delete('/cart/coupon').set(as('7:Customer'));
-    expect(calls.some((call) => call.method === 'removeCoupon')).toBe(true);
+    expect((await request(app).post('/cart/merge').send({ guestToken: token })).status).toBe(401);
     await request(app).post('/cart/merge').set(as('7:Customer')).send({ guestToken: token });
     expect(calls.find((call) => call.method === 'mergeGuest')?.args).toEqual([7, token]);
     expect(

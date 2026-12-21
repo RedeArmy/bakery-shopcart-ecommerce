@@ -25,8 +25,6 @@ public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture databas
     [Theory]
     [InlineData("SELECT Inscription FROM dbo.OrderLines")]
     [InlineData("SELECT Reason FROM dbo.Returns")]
-    [InlineData("SELECT GuestToken FROM dbo.Carts")]
-    [InlineData("SELECT Inscription FROM dbo.CartItems")]
     [InlineData("SELECT IdempotencyKey FROM dbo.Payments")]
     [InlineData("SELECT ExternalPaymentUrl FROM dbo.Payments")]
     [InlineData("SELECT ExternalReference FROM dbo.Payments")]

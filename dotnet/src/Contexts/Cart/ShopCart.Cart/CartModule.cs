@@ -1,0 +1,49 @@
+using Asp.Versioning;
+using Asp.Versioning.Builder;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using ShopCart.Cart.Domain;
+using ShopCart.Cart.Features;
+using ShopCart.Cart.Features.ApplyCoupon;
+using ShopCart.Cart.Features.GetCart;
+using ShopCart.Cart.Features.RemoveCoupon;
+using ShopCart.Cart.Infrastructure;
+using ShopCart.SharedKernel;
+using ShopCart.WebKernel.RateLimiting;
+
+namespace ShopCart.Cart;
+
+/// <summary>Punto de entrada público del contexto: el Host solo conoce estos dos métodos.</summary>
+public static class CartModule
+{
+    /// <summary>Los carritos de cuenta y de visitante comparten límite: 60 por minuto, por cuenta o por token del visitante.</summary>
+    public static readonly RateLimitPolicy Policy = new("cart", 60, TimeSpan.FromMinutes(1), PerAccount: true, VisitorHeader: CartView.TokenHeader);
+
+    /// <param name="connectionString">Cadena de la base de ShopCart, resuelta al primer uso.</param>
+    public static IServiceCollection AddCart(this IServiceCollection services, Func<IServiceProvider, string> connectionString)
+    {
+        services.AddDbContext<CartDbContext>((provider, options) => options
+            .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        return services
+            .AddScoped<CartReader>()
+            .AddScoped<CartWriter>()
+            .AddScoped<IQueryHandler<GetCartQuery, CartResponse>, GetCartHandler>()
+            .AddScoped<ICommandHandler<ApplyCouponCommand, CartResponse>, ApplyCouponHandler>()
+            .AddScoped<ICommandHandler<RemoveCouponCommand, CartResponse>, RemoveCouponHandler>();
+    }
+
+    public static IEndpointRouteBuilder MapCart(this IEndpointRouteBuilder routes)
+    {
+        var cart = routes
+            .NewVersionedApi("Cart")
+            .MapGroup("/api/v{version:apiVersion}")
+            .HasApiVersion(new ApiVersion(1, 0));
+        GetCartEndpoint.Map(cart, Policy);
+        ApplyCouponEndpoint.Map(cart, Policy);
+        RemoveCouponEndpoint.Map(cart, Policy);
+        return routes;
+    }
+}

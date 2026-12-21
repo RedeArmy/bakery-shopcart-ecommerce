@@ -13,7 +13,6 @@ const itemBody = z.object({
   quantity: z.number().int().min(1).max(99),
   inscription: z.string().trim().max(60).nullish(),
 });
-const couponBody = z.object({ code: z.string().trim().min(1).max(30) });
 const mergeBody = z.object({ guestToken: z.uuid() });
 
 const CART_TOKEN_HEADER = 'X-Cart-Token';
@@ -39,21 +38,6 @@ function requireIdentity(req: Request): CartIdentity {
   return identity;
 }
 
-/** Carrito vacío de quien todavía no tiene token ni cuenta: no se toca la base de datos. */
-const EMPTY_CART = {
-  idCart: null,
-  couponCode: null,
-  couponReason: null,
-  subtotal: '0.00',
-  discount: '0.00',
-  total: '0.00',
-  vat: '0.00',
-  taxableBase: '0.00',
-  itemCount: 0,
-  hasUnavailableLines: false,
-  lines: [],
-};
-
 export function createCartRouter(kit: RouteKit, repository: CartRepository): Router {
   const router = Router();
   // Visitante o cuenta: ambos pasan, un token inválido no
@@ -71,11 +55,7 @@ export function createCartRouter(kit: RouteKit, repository: CartRepository): Rou
     },
   });
   const optional = kit.idempotent({ required: false });
-
-  router.get('/cart', identify, guestOrUser, async (req, res) => {
-    const identity = identityOf(req);
-    res.json(identity === undefined ? EMPTY_CART : await repository.get(identity));
-  });
+  // GET /cart y los cupones del carrito los sirve el backend en .NET (nginx los enruta por ruta)
 
   router.put('/cart/items/:variantId', identify, guestOrUser, optional, async (req, res) => {
     const identity = requireIdentity(req);
@@ -90,26 +70,6 @@ export function createCartRouter(kit: RouteKit, repository: CartRepository): Rou
     const { variantId } = variantParam.parse(req.params);
     await repository.removeItem(identity, variantId);
     res.json(await repository.get(identity));
-  });
-
-  // Los cupones son de la cuenta: un visitante no tiene a quién cobrarle el uso
-  router.post(
-    '/cart/coupon',
-    kit.authenticate,
-    guestOrUser,
-    kit.idempotent({ required: true }),
-    async (req, res) => {
-      const user = requireUser(req);
-      const body = couponBody.parse(req.body);
-      await repository.applyCoupon(user.idUser, body.code);
-      res.json(await repository.get({ userId: user.idUser }));
-    },
-  );
-
-  router.delete('/cart/coupon', kit.authenticate, guestOrUser, optional, async (req, res) => {
-    const user = requireUser(req);
-    await repository.removeCoupon(user.idUser);
-    res.json(await repository.get({ userId: user.idUser }));
   });
 
   // Al iniciar sesión el panel entrega el carrito del visitante a la cuenta; repetirlo no cambia nada

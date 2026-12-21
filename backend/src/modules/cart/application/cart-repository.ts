@@ -13,7 +13,5 @@ export interface CartRepository {
     inscription: string | null,
   ): Promise<void>;
   removeItem(identity: CartIdentity, idVariant: number): Promise<void>;
-  applyCoupon(idUser: number, code: string): Promise<void>;
-  removeCoupon(idUser: number): Promise<void>;
   mergeGuest(idUser: number, guestToken: string): Promise<void>;
 }

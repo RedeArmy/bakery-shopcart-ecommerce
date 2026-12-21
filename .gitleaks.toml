@@ -18,6 +18,8 @@ regexes = [
   '''key-12345678''',
   # Token de carrito de visitante ficticio de una prueba de integración; ya no está en el árbol, pero sigue en el historial del PR #56
   '''9d3f1c52-7a41-4a3e-9d1b-2f6c0b1e4a77''',
+  # Token de carrito de visitante ficticio de las pruebas del carrito de .NET (un UUID cualquiera): no abre nada
+  '''7c9e6679-7425-40de-944b-e07fc1f90ae7''',
   # Vectores de prueba de AdminListBranchesTests: JWT emitidos con el código de Express y un secreto de prueba que está en el mismo archivo,
   # con caducidad en 2100. Se permiten uno a uno (la firma los hace únicos) y no la forma del token, para que un token real siga detectándose.
   '''eyJhbGciOiJIUzI1NiJ9\.eyJyb2xlIjoiQWRtaW5pc3RyYXRvciIsInN1YiI6IjciLCJpc3MiOiJzaG9wY2FydCIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ\.D9Nip-WpyHXs9xcGCf97GMfrAIe68D6bVViWAZHeE-A''',

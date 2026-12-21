@@ -142,26 +142,3 @@ BEGIN
 END;
 GO
 
--- Con el flujo completo: la cuenta alias ya no puede aplicar el cupón que la cuenta original gastó en un pedido
-CREATE PROCEDURE Test_EmailKey.[test an alias account cannot apply the coupon that the original account spent in an order]
-AS
-BEGIN
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Address INT = Test_Orders.AddressId(N'ana@shopcart.test');
-    DECLARE @IDReservation INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    EXEC Test_Orders.AddExampleLines @Email = N'ana@shopcart.test';
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'WELCOME10', @Now = '2030-06-01T12:00:00';
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-10',
-         @IDPaymentMethod = 1, @IdempotencyKey = N'key-alias-1', @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-
-    -- La misma persona con otra cuenta: la etiqueta +alias no cambia quién es
-    INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (1, N'ana+alias@shopcart.test', N'not-a-real-hash', N'Ana alias');
-    DECLARE @Alias INT = Test_Shop.UserId(N'ana+alias@shopcart.test');
-    EXEC Test_Orders.AddLine @Email = N'ana+alias@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1;
-    EXEC Test_Orders.AddLine @Email = N'ana+alias@shopcart.test', @SKU = N'B-COOKIE', @Quantity = 1;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'COUPON_ALREADY_USED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Alias, @Code = N'WELCOME10', @Now = '2030-06-01T12:10:00';
-END;
-GO

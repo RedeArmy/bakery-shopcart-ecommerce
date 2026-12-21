@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\src\Contexts\Branches\ShopCart.Branches\ShopCart.Branches.csproj" />
     <ProjectReference Include="..\..\src\Contexts\Catalogue\ShopCart.Catalogue\ShopCart.Catalogue.csproj" />
     <ProjectReference Include="..\..\src\Contexts\Inventory\ShopCart.Inventory\ShopCart.Inventory.csproj" />
+    <ProjectReference Include="..\..\src\Contexts\Cart\ShopCart.Cart\ShopCart.Cart.csproj" />
     <ProjectReference Include="..\..\src\Contexts\Coupons\ShopCart.Coupons\ShopCart.Coupons.csproj" />
     <ProjectReference Include="..\..\src\Contexts\Pricing\ShopCart.Pricing\ShopCart.Pricing.csproj" />
     <ProjectReference Include="..\..\src\Contexts\Audit\ShopCart.Audit\ShopCart.Audit.csproj" />

@@ -193,33 +193,6 @@ GO
 
 -- Cupones: solo cuentas registradas -----------------------------------------------------------
 
-CREATE PROCEDURE Test_Guests.[test a guest account cannot apply a coupon]
-AS
-BEGIN
-    INSERT INTO dbo.Coupons (Code, Type, Value, MinimumAmount, StartsAt, EndsAt)
-    VALUES (N'GUEST10', N'Percentage', 10.00, 0.00, '2020-01-01', '2099-12-31');
-    DECLARE @Guest INT, @IDCart INT, @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
-    EXEC Test_Shop.NewGuest @IDUser = @Guest OUTPUT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Guest, @IDVariant = @Cookie, @Quantity = 3, @IDCart = @IDCart OUTPUT;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Guest, @Code = N'GUEST10';
-END;
-GO
-
-CREATE PROCEDURE Test_Guests.[test a registered account still applies the same coupon]
-AS
-BEGIN
-    INSERT INTO dbo.Coupons (Code, Type, Value, MinimumAmount, StartsAt, EndsAt)
-    VALUES (N'GUEST10', N'Percentage', 10.00, 0.00, '2020-01-01', '2099-12-31');
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @IDCart INT, @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Cookie, @Quantity = 3, @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Cart_ApplyCoupon @IDUser = @Ana, @Code = N'GUEST10';
-    DECLARE @Applied INT = (SELECT COUNT(*) FROM dbo.Carts WHERE IDCart = @IDCart AND IDCoupon IS NOT NULL);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Applied;
-END;
-GO
-
 -- Pedido y reserva ---------------------------------------------------------------------------
 
 EXEC tSQLt.NewTestClass 'Test_GuestOrders';
@@ -301,7 +274,7 @@ BEGIN
     EXEC Test_GuestOrders.NewGuestWithCart @IDUser = @Guest OUTPUT, @IDAddress = @Address OUTPUT;
     UPDATE dbo.Users SET Email = N'coupon.guest@example.test' WHERE IDUser = @Guest;
     DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
-    -- Un cupón que llegara al carrito por otro camino (no por SP_Cart_ApplyCoupon, que lo rechaza)
+    -- Un cupón que llegara al carrito por otro camino (no por la aplicación de cupones, que lo rechaza)
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'ONCE10') WHERE IDCart = @IDCart;
     EXEC dbo.SP_Inventory_ReserveStock @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
     DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');

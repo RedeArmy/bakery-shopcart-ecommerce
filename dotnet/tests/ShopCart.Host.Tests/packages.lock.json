@@ -837,6 +837,17 @@
           "ShopCart.WebKernel": "[1.0.0, )"
         }
       },
+      "shopcart.cart": {
+        "type": "Project",
+        "dependencies": {
+          "Asp.Versioning.Http": "[10.2.3, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.PersistenceKernel": "[1.0.0, )",
+          "ShopCart.Pricing": "[1.0.0, )",
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
+        }
+      },
       "shopcart.catalogue": {
         "type": "Project",
         "dependencies": {
@@ -879,6 +890,7 @@
           "OpenTelemetry.Instrumentation.Http": "[1.21.0, )",
           "ShopCart.Audit": "[1.0.0, )",
           "ShopCart.Branches": "[1.0.0, )",
+          "ShopCart.Cart": "[1.0.0, )",
           "ShopCart.Catalogue": "[1.0.0, )",
           "ShopCart.Coupons": "[1.0.0, )",
           "ShopCart.Dashboard": "[1.0.0, )",
