@@ -19,15 +19,15 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
     private const string Visitor = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
     // Lo que crean estas pruebas se llama PRUEBACAR, "Prueba carrito" o termina en @carrito.test
-    private const string Cleanup = """
+    private const string Cleanup = $$"""
         DECLARE @coupons TABLE (IDCoupon INT PRIMARY KEY);
         INSERT @coupons SELECT IDCoupon FROM dbo.Coupons WHERE Code LIKE N'PRUEBACAR%';
         DELETE FROM dbo.CouponUsages WHERE IDCoupon IN (SELECT IDCoupon FROM @coupons);
         DELETE FROM dbo.Orders WHERE OrderNumber LIKE N'PRUEBACAR-%';
         UPDATE dbo.Carts SET IDCoupon = NULL WHERE IDCoupon IN (SELECT IDCoupon FROM @coupons);
-        DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM dbo.Carts WHERE GuestToken = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+        DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM dbo.Carts WHERE GuestToken = '{{Visitor}}'
             OR IDUser IN (SELECT IDUser FROM dbo.Users WHERE Email LIKE N'%@carrito.test'));
-        DELETE FROM dbo.Carts WHERE GuestToken = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+        DELETE FROM dbo.Carts WHERE GuestToken = '{{Visitor}}'
             OR IDUser IN (SELECT IDUser FROM dbo.Users WHERE Email LIKE N'%@carrito.test');
         DELETE FROM dbo.Coupons WHERE IDCoupon IN (SELECT IDCoupon FROM @coupons);
         DELETE FROM dbo.Variants WHERE SKU LIKE N'PRUEBACAR%';
