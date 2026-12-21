@@ -1,7 +1,7 @@
 /* =====================================================================
    Objeto   : Test_Guests y Test_GuestOrders (clases de pruebas tSQLt)
    Version  : 1.2.0
-   Cambio   : Cuentas de invitado: la vista de alta y contacto (V0036), reglas del carrito, cupones por correo y pedido
+   Cambio   : Cuentas de invitado: la vista de alta y contacto (V0036), cupones por correo y pedido
    Autor    : Equipo ShopCart   Fecha: 2026-11-06
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
    ===================================================================== */
@@ -119,78 +119,6 @@ BEGIN
 END;
 GO
 
--- Carrito: personalización y productos por encargo ------------------------------------------
-
-CREATE PROCEDURE Test_Guests.[test a visitor cart accepts a same day product and refuses a personalisation]
-AS
-BEGIN
-    DECLARE @Cookie INT = Test_Shop.VariantId(N'B-COOKIE'), @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @GuestToken = '11111111-1111-1111-1111-111111111111', @IDVariant = @Cookie, @Quantity = 2, @IDCart = @IDCart OUTPUT;
-    DECLARE @Lines INT = (SELECT COUNT(*) FROM dbo.CartItems WHERE IDCart = @IDCart);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Lines;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_SetItemQuantity @GuestToken = '11111111-1111-1111-1111-111111111111', @IDVariant = @Cookie, @Quantity = 2,
-         @Inscription = N'Happy birthday', @IDCart = @IDCart OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Guests.[test a visitor cart refuses a made to order product]
-AS
-BEGIN
-    UPDATE dbo.Products SET LeadTimeDays = 2 WHERE Name = N'Milk cake';
-    DECLARE @Cake INT = Test_Shop.VariantId(N'A-CAKE'), @IDCart INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_SetItemQuantity @GuestToken = '11111111-1111-1111-1111-111111111111', @IDVariant = @Cake, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Guests.[test a guest account takes a same day product]
-AS
-BEGIN
-    DECLARE @Guest INT, @IDCart INT;
-    EXEC Test_Shop.NewGuest @IDUser = @Guest OUTPUT;
-    DECLARE @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Guest, @IDVariant = @Cookie, @Quantity = 3, @IDCart = @IDCart OUTPUT;
-    DECLARE @Quantity INT = (SELECT Quantity FROM dbo.CartItems WHERE IDCart = @IDCart AND IDVariant = @Cookie);
-    EXEC tSQLt.AssertEquals @Expected = 3, @Actual = @Quantity;
-END;
-GO
-
-CREATE PROCEDURE Test_Guests.[test a guest account refuses a personalisation]
-AS
-BEGIN
-    DECLARE @Guest INT, @IDCart INT;
-    EXEC Test_Shop.NewGuest @IDUser = @Guest OUTPUT;
-    DECLARE @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Guest, @IDVariant = @Cookie, @Quantity = 3, @Inscription = N'Hi', @IDCart = @IDCart OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Guests.[test a guest account refuses a made to order product]
-AS
-BEGIN
-    UPDATE dbo.Products SET LeadTimeDays = 2 WHERE Name = N'Milk cake';
-    DECLARE @Guest INT, @IDCart INT;
-    EXEC Test_Shop.NewGuest @IDUser = @Guest OUTPUT;
-    DECLARE @Cake INT = Test_Shop.VariantId(N'A-CAKE');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Guest, @IDVariant = @Cake, @Quantity = 1, @IDCart = @IDCart OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Guests.[test a registered account can still personalise and order a made to order product]
-AS
-BEGIN
-    UPDATE dbo.Products SET LeadTimeDays = 2 WHERE Name = N'Milk cake';
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Cake INT = Test_Shop.VariantId(N'A-CAKE'), @IDCart INT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @Ana, @IDVariant = @Cake, @Quantity = 1, @Inscription = N'Happy birthday', @IDCart = @IDCart OUTPUT;
-    DECLARE @Saved NVARCHAR(60) = (SELECT Inscription FROM dbo.CartItems WHERE IDCart = @IDCart);
-    EXEC tSQLt.AssertEqualsString @Expected = N'Happy birthday', @Actual = @Saved;
-END;
-GO
-
 -- Cupones: solo cuentas registradas -----------------------------------------------------------
 
 -- Pedido y reserva ---------------------------------------------------------------------------
@@ -211,7 +139,7 @@ AS
 BEGIN
     DECLARE @IDCart INT, @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
     EXEC Test_Shop.NewGuest @IDUser = @IDUser OUTPUT;
-    EXEC dbo.SP_Cart_SetItemQuantity @IDUser = @IDUser, @IDVariant = @Cookie, @Quantity = 2, @Now = '2030-06-01T12:00:00', @IDCart = @IDCart OUTPUT;
+    EXEC Test_Shop.PutLine @IDUser = @IDUser, @IDVariant = @Cookie, @Quantity = 2, @Now = '2030-06-01T12:00:00', @IDCart = @IDCart OUTPUT;
     INSERT INTO dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
     VALUES (@IDUser, N'Home', N'Guest', N'55550000', N'5th Avenue 10-20', N'Guatemala', N'Guatemala');
     SET @IDAddress = SCOPE_IDENTITY();

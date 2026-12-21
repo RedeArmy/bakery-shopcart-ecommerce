@@ -30,6 +30,28 @@ BEGIN
 END;
 GO
 
+-- Pone una línea en el carrito de una cuenta o de un visitante, sin ninguna de las reglas del backend (existencia, personalización): el
+-- carrito lo escribe .NET y estas pruebas solo necesitan que el estado exista para probar lo que lee el cobro
+CREATE PROCEDURE Test_Shop.PutLine
+  @IDUser INT = NULL, @GuestToken UNIQUEIDENTIFIER = NULL, @IDVariant INT, @Quantity INT, @Inscription NVARCHAR(60) = NULL,
+  @Now DATETIME2(3) = NULL, @IDCart INT = NULL OUTPUT
+AS
+BEGIN
+    SET @Now = ISNULL(@Now, SYSUTCDATETIME());
+    SET @IDCart = (SELECT TOP (1) IDCart FROM dbo.Carts
+                   WHERE Status = N'Active' AND ((@IDUser IS NOT NULL AND IDUser = @IDUser) OR (@IDUser IS NULL AND GuestToken = @GuestToken)));
+    IF @IDCart IS NULL
+    BEGIN
+        INSERT INTO dbo.Carts (IDUser, GuestToken, Status, CreatedAt, LastActivityAt) VALUES (@IDUser, @GuestToken, N'Active', @Now, @Now);
+        SET @IDCart = SCOPE_IDENTITY();
+    END;
+    UPDATE dbo.CartItems SET Quantity = @Quantity, Inscription = @Inscription WHERE IDCart = @IDCart AND IDVariant = @IDVariant;
+    IF @@ROWCOUNT = 0
+        INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity, Inscription) VALUES (@IDCart, @IDVariant, @Quantity, @Inscription);
+    UPDATE dbo.Carts SET LastActivityAt = @Now WHERE IDCart = @IDCart;
+END;
+GO
+
 CREATE FUNCTION Test_Shop.CartIdOf (@Email NVARCHAR(256)) RETURNS INT
 AS
 BEGIN

@@ -5,7 +5,6 @@ import request from 'supertest';
 import type { Response } from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createAuditRouter } from '../../src/modules/audit/index.js';
-import { createCartRouter } from '../../src/modules/cart/index.js';
 import {
   CheckoutService,
   createCheckoutRouter,
@@ -190,54 +189,6 @@ describe('serialisation helpers', () => {
     expect(safeFileName('../../etc/passwd')).toBe('passwd');
     expect(safeFileName('a"b\r\n.png')).toBe('a_b__.png');
     expect(safeFileName('...')).toBe('proof');
-  });
-});
-
-describe('cart routes', () => {
-  const token = '6f1c2a34-8e0b-4a6e-9a3a-0b1f7c9d2e11';
-
-  it('needs an identity to change the cart and validates the quantity', async () => {
-    const { repository, calls } = fake({ get: { idCart: 1 } });
-    const app = appWith(createCartRouter(kit, repository));
-    const none = await request(app).put('/cart/items/3').send({ quantity: 1 });
-    expect(codeOf(none)).toBe('CART_TOKEN_REQUIRED');
-    expect(
-      (await request(app).put('/cart/items/3').set('X-Cart-Token', token).send({ quantity: 0 }))
-        .status,
-    ).toBe(400);
-    expect(
-      (await request(app).put('/cart/items/3').set('X-Cart-Token', token).send({ quantity: 100 }))
-        .status,
-    ).toBe(400);
-    expect(
-      (
-        await request(app)
-          .put('/cart/items/3')
-          .set('X-Cart-Token', token)
-          .send({ quantity: 2, inscription: 'Happy' })
-      ).status,
-    ).toBe(200);
-    expect(calls.find((call) => call.method === 'setItem')?.args).toEqual([
-      { guestToken: token },
-      3,
-      2,
-      'Happy',
-    ]);
-    expect((await request(app).delete('/cart/items/3').set('X-Cart-Token', token)).status).toBe(
-      200,
-    );
-  });
-
-  it('keeps the merge for a signed-in customer, with the id from the token', async () => {
-    const { repository, calls } = fake({ get: { idCart: 1 } });
-    const app = appWith(createCartRouter(kit, repository));
-    expect((await request(app).post('/cart/merge').send({ guestToken: token })).status).toBe(401);
-    await request(app).post('/cart/merge').set(as('7:Customer')).send({ guestToken: token });
-    expect(calls.find((call) => call.method === 'mergeGuest')?.args).toEqual([7, token]);
-    expect(
-      (await request(app).post('/cart/merge').set(as('7:Customer')).send({ guestToken: 'x' }))
-        .status,
-    ).toBe(400);
   });
 });
 

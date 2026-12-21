@@ -90,6 +90,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0044 | `V0044__create_coupons_through_a_view.sql` | Create coupons through a view | Security | Medium | Draft |
 | V0045 | `V0045__grant_cart_reads_and_coupon_changes_to_the_dotnet_role.sql` | Grant cart reads and coupon changes to the .NET role | Security | Medium | Draft |
 | V0046 | `V0046__retire_the_cart_coupon_procedures.sql` | Retire the cart coupon procedures | Objects | Medium | Draft |
+| V0047 | `V0047__grant_cart_lines_and_merge_to_the_dotnet_role.sql` | Grant cart lines and merge to the .NET role | Security | Medium | Draft |
+| V0048 | `V0048__retire_the_cart_line_procedures.sql` | Retire the cart line procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -962,6 +964,44 @@ Seeds are idempotent `MERGE` scripts applied after the migrations. They are regi
 
 Tests: `Test_Seeds` compares every table with the expected rows and checks that Cancelled and Returned orders have no way out, that a dispatched order cannot be cancelled and that a payment under review cannot expire.
 
+### V0047: Grant cart lines and merge to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0047__grant_cart_lines_and_merge_to_the_dotnet_role.sql` |
+| SHA-256 | `8b7bfd00b869b6a2deaf1369465077826c7b48a5a12adbb0349fcab053d4e2e6` |
+| Description | Lets the .NET backend add, change and remove cart lines and merge the visitor cart into an account |
+| Objects created, altered or dropped | `shopcart_reader` reads, by column, `Reservations` (`IDReservation`, `IDCart`, `Status`) and `ReservationLines` (`IDReservation`, `IDVariant`, `Quantity`); `shopcart_writer` can insert carts, update `Carts` (`IDUser`, `GuestToken`, `Status`), insert and delete `CartItems` and update their `Quantity` and `Inscription` |
+| Key rules | The stock held by reservations (`ReservedStock`) still cannot be written: when a cart changes, .NET runs `SP_Inventory_ReleaseCartReservation`, which returns the units. The reservation itself is only readable (who holds what is not), so the available stock of a cart can count its own reservation |
+| Depends on | V0045 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps running procedures, so it is not affected |
+| Rollback | Revoke the same grants |
+| Tests | `CartLinesTests` and the permission cases of `CartTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 21 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0048: Retire the cart line procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0048__retire_the_cart_line_procedures.sql` |
+| SHA-256 | `1ee53cebe3ba9de4897c4854eb4f4c5e9eb7d931cd17ea2e50492d99ab14dc60` |
+| Description | Drops `SP_Cart_SetItemQuantity`, `SP_Cart_RemoveItem`, `SP_Cart_MergeGuest` and `FU_Cart_AvailableStock`, replaced by the .NET backend |
+| Objects created, altered or dropped | Drops the three procedures and the function, and marks them as no longer current in `ObjectVersions` |
+| Key rules | The rules are the same in C# (`CartStock`, `CartMerge`): packs rounded down on the shared stock, never more than the stock, merging that adjusts and never raises, made to order and personalisation only with an account. The objects stay as reference under `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures`, where `CartLinesTests` compares the result with them |
+| Depends on | V0047 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express no longer calls them: its cart module was removed in the same change and nginx sends the cart routes to .NET. Only these procedures used the function |
+| Rollback | Restore the four files from git history and apply them again |
+| Tests | `CartLinesTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 21 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1053,3 +1093,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 20 December 2026 | V0042 and V0043 added: coupon administration for the .NET role, and its procedures retired | Eder Yafeth Garcia Quiroa |
 | 20 December 2026 | V0044 added: coupons are created through a view that has no column for the uses | Eder Yafeth Garcia Quiroa |
 | 20 December 2026 | V0045 and V0046 added: cart reads and coupon changes for the .NET role, and the cart coupon procedures retired | Eder Yafeth Garcia Quiroa |
+| 21 December 2026 | V0047 and V0048 added: cart lines and merge for the .NET role, and the cart line procedures retired | Eder Yafeth Garcia Quiroa |

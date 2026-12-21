@@ -160,29 +160,6 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_Packaging.[test a cart cannot hold more bags than the units allow]
-AS
-BEGIN
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INSUFFICIENT_STOCK: Only 9 units are available.', @ExpectedErrorNumber = 50409;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 10;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test the availability of a cart counts what the cart itself already holds in units]
-AS
-BEGIN
-    DECLARE @IDReservation INT;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 3;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-
-    DECLARE @Dozen INT = Test_Shop.VariantId(N'CHAMP-DOZEN');
-    -- Ana reservó 18 de 54: para ella siguen siendo 4 docenas; para otra persona, 36 unidades, o sea 3
-    DECLARE @ForAna INT = (SELECT Available FROM dbo.FU_Cart_AvailableStock(Test_Shop.CartIdOf(N'ana@shopcart.test'), @Dozen));
-    DECLARE @ForOthers INT = (SELECT Available FROM dbo.FU_Cart_AvailableStock(NULL, @Dozen));
-    EXEC tSQLt.AssertEquals @Expected = 4, @Actual = @ForAna;
-    EXEC tSQLt.AssertEquals @Expected = 3, @Actual = @ForOthers;
-END;
-GO
 
 -- Reserva -------------------------------------------------------------------------------------
 

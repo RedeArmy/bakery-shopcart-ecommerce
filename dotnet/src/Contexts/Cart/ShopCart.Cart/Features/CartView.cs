@@ -116,6 +116,9 @@ internal static class CartView
             : (null, ApiResults.Failure(context, StatusCodes.Status400BadRequest, "CART_TOKEN_INVALID", "The X-Cart-Token header must be a UUID"));
     }
 
+    public static IResult TokenRequired(HttpContext context) =>
+        ApiResults.Failure(context, StatusCodes.Status400BadRequest, "CART_TOKEN_REQUIRED", "Send a bearer token or an X-Cart-Token header");
+
     public static IResult Failed(HttpContext context, DomainError error) =>
         ApiResults.Failure(context, StatusOf(error.Code), error.Code, error.Message);
 
@@ -126,6 +129,11 @@ internal static class CartView
             return status;
         }
 
-        return code == CartRules.CartNotFound.Code ? StatusCodes.Status404NotFound : StatusCodes.Status422UnprocessableEntity;
+        return code switch
+        {
+            "NOT_FOUND" => StatusCodes.Status404NotFound,
+            "INSUFFICIENT_STOCK" or "CONFLICT" => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status422UnprocessableEntity,
+        };
     }
 }
