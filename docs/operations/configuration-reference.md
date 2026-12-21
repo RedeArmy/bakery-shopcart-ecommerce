@@ -22,6 +22,8 @@ All configuration comes from environment variables, validated with zod at start-
 | `DB_TRUST_SERVER_CERTIFICATE` | blank | Whether to trust the server certificate. Blank trusts the self-signed development certificate everywhere except `NODE_ENV=production`; set `false` against a server with a real certificate. The migration runner reads the same variable (default `true`) |
 | `DB_APP_USER` | `shopcart_app` | Application login: `EXECUTE` only |
 | `DB_APP_PASSWORD` | generated | Application login password |
+| `DB_MAX_POOL_SIZE` | `50` | Connections the .NET API may open (Express keeps its own pool of 10). The server receives the sum over every replica: with two .NET replicas, 100 plus 10 per Express replica, which must stay under the SQL Server connection limit |
+| `DB_COMMAND_TIMEOUT_SECONDS` | `15` | How long a .NET query may run before it fails. A deadlock, a lock timeout or this timeout answers 503 `SERVICE_BUSY` with `Retry-After` |
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
 | `PORT` | `3000` | API port inside the container |
 | `LOG_LEVEL` | `info` | pino level |

@@ -24,11 +24,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-02 | **Reserved stock is written only by a procedure, and the cart code calls it by `EXEC`.** Correct today (ownership chaining), but it is the last place where C# depends on a stored procedure to change state. | M | `CartLinesWriter.ReleaseReservation` | Phase 5: give `Reservations` and `ReservationLines` to the .NET role and write the stock inside the same EF transaction with the existing ordered locks. |
 | TD-03 | **Express still owns the money path** (`checkout`, `orders`, `payments`). Order creation is a 315-line procedure (`SP_Orders_CreateOrder`) with its own `sp_getapplock`. This is the largest untested-by-unit-tests piece of logic in the system. | H | `backend/src/modules/checkout`, `R0300__SP_Orders_CreateOrder.sql` | Phases 5 and 6. Add golden cases before touching it. |
 | TD-04 | **Rate limiting is per process.** `MemoryRateLimitStore` is a dictionary behind one `lock`. Two replicas double every limit, and a restart resets them. Already recorded as risk 10. | M | `WebKernel/RateLimiting/MemoryRateLimitStore.cs` | Phase 7: shared store (see section 5.2). |
-| TD-05 | **The visitor limit key is a header the client chooses.** For the cart policy the key is `visitor:<X-Cart-Token>`, so sending a new token on every request gives a fresh bucket each time. nginx caps this at 300 requests per minute per IP, which bounds it, but the application limit is not doing its job for visitors. | M | `RateLimitFilter.ClientKey`, `CartModule.Policy` | Count the visitor bucket **and** the IP bucket (both must pass); keep the token only to make the visitor's own limit fairer. |
 | TD-06 | **Anonymous writes create rows.** Every new visitor token that sets a line creates a `Carts` row (and a `CartItems` row). Purge exists (`SP_Retention_Purge`) but there is no cap per IP on carts created, and no metric on the purge result. **[inferred]** from the code path. | M | `CartLinesWriter.CreateCart`, `R0344__SP_Retention_Purge.sql` | Cap creations per IP per hour; export the purge counters as metrics and alert on growth. |
-| TD-07 | **No readiness probe.** Only `/health/live` exists. A replica whose database is unreachable still receives traffic. | M | `Program.cs` (`MapHealthChecks("/health/live")` only) | Add `/health/ready` that opens a connection and runs `SELECT 1` with a 2 s timeout; point nginx and the orchestrator at it. |
-| TD-08 | **No explicit database resilience settings.** No `CommandTimeout`, no connection retry, no `EnableRetryOnFailure` found in `dotnet/src`. A failover or a long lock wait shows up as a 500 after the driver default. | M | grep over `dotnet/src` | Set `Connect Retry Count`, a 15 s command timeout, and use the execution strategy everywhere (the cart writer already does). Map lock timeouts (error 1222) and deadlocks (1205) to a retry then a 503. |
-| TD-09 | **One pool setting per process, three clients.** Express uses `max: 10`; .NET uses the driver default of 100 per connection string; the job runner and the migrator connect separately. Nothing states the total the server must accept. | M | `backend/src/platform/db/pool.ts` | Set `Max Pool Size` in the .NET string, write the budget (replicas times pool) next to the SQL Server limits in `docker/README.md`. |
 | TD-10 | **Test data cleanup is by hand.** Each test class deletes its own rows with `DELETE ... WHERE Email = ...`. A missed table leaves rows that break a later class; the suite shares one database, so it cannot run in parallel. | M | `CouponAdministrationTests`, `CartLinesTests` (`Cleanup`) | Move to a per-class schema snapshot or `Respawn` (already in the plan, section 3.12), then allow collection parallelism. |
 | TD-11 | **Secret scanner noise.** Two PRs in a row failed `secrets` on dummy literals in tests (a UUID, an idempotency key), and each fix grew the allowlist in `.gitleaks.toml`. | L | `.gitleaks.toml` | Build such values from a helper (`Guid.NewGuid()` at run time, or a prefix concatenated in code) so no literal is ever committed; keep the allowlist for historical commits only. |
 | TD-12 | **A flaky Windows job.** `windows-smoke` failed once on a dashboard-pages test and passed on re-run. Flakiness teaches people to re-run instead of read. | L | PR 141 history | Find the timing dependency (probably a fixed wait) and replace it with a condition wait; quarantine rule: a test that flakes twice is fixed or removed within a week. |
@@ -70,12 +66,10 @@ Checked against the code. What is already good is listed first so it is not "fix
 
 | Id | Finding | Sev | Fix |
 |---|---|---|---|
-| SEC-01 | Visitor rate-limit bucket chosen by the client (TD-05). | M | Combine with the IP bucket. |
 | SEC-02 | No `Strict-Transport-Security` found in `nginx.conf` or `Program.cs`. TLS probably ends in front of the stack, so check where it is set. **[inferred]** | M | Add HSTS (`max-age=31536000; includeSubDomains`) at the TLS terminator; test it in the e2e suite. |
 | SEC-03 | Access tokens cannot be revoked before they expire (stateless HMAC). A stolen token works for its whole lifetime, even after sign-out or deactivation. | M | Keep the lifetime short (5 to 10 minutes), and check `IsActive` and a per-user `TokenVersion` on sensitive routes (orders, payments, staff writes), not on every read. |
 | SEC-04 | One shared HMAC secret signs tokens in Express and .NET until Express is gone. | L | Fine while both exist; once Express stops issuing or verifying, move to asymmetric keys (ES256) so only the identity slice holds the private key. |
 | SEC-05 | `X-Cart-Token` is a bearer secret for an anonymous cart. It travels in a header, which is fine, but it is also logged if a proxy logs headers. **[inferred]** | L | Confirm nginx `log_format` does not print it; add it to the redaction list. |
-| SEC-06 | Idempotent replays return the stored response body. If the body contains personal data and the key scope is wrong, one user could read another's response. The scope is `U:` or `G:`, which is right; add a test where two accounts reuse the same key. | L | Add that test (cheap, high value). |
 | SEC-07 | Dependency posture: NuGet audit is pinned and images are scanned. Dependabot groups minor and patch updates. | L | Add a weekly job that fails on a high-severity advisory in `npm audit` and `dotnet list package --vulnerable` (the `audit` check exists; confirm it covers .NET). |
 | SEC-08 | Money endpoints (phase 6) will need replay protection on webhooks (signature, timestamp window, event-id table). The table exists in the purge job (`Webhooks`); the verification code is part of the pending work. | M | Treat as phase 6 acceptance criteria, with a test that replays a captured webhook. |
 | SEC-09 | Staff endpoints have rate limits by account; deactivated accounts are rejected at sign-in. Confirm that a deactivated staff account's **existing** access token stops working (see SEC-03). | M | Same fix as SEC-03. |
@@ -132,9 +126,9 @@ All writers of one product's stock hit one `Variants` row (the stock holder), by
 
 ## 6. Optimisations and improvements, in order of value
 
-1. **Readiness probe, connection settings and lock-timeout mapping** (TD-07, TD-08, TD-09). A day of work, removes the most likely production surprises.
-2. **Combine IP and visitor in the rate limit** (TD-05, SEC-01). A few lines and one test.
-3. **Two-account idempotency test, token-version check on sensitive routes** (SEC-03, SEC-06).
+1. ~~Readiness probe, connection settings and lock-timeout mapping~~ (done, see section 9).
+2. ~~Combine IP and visitor in the rate limit~~ (done, see section 9).
+3. **Token-version check on sensitive routes** (SEC-03). The two-account idempotency test is done.
 4. **Respawn-style cleanup and parallel test collections** (TD-10). Cuts the suite time and ends manual `DELETE` blocks. The full suite takes long enough today that it runs in the background.
 5. **Build dummy secrets at run time** (TD-11) so the allowlist stops growing.
 6. **Shard the in-memory limiter** (5.2, step 1).
@@ -149,7 +143,7 @@ The refactor plan has the phases; this is the order that retires the most debt p
 
 | Step | Phase | Why now | Debt it closes |
 |---|---|---|---|
-| 1 | Hardening PR (no phase) | Cheap, independent, protects every later step | TD-05, TD-07, TD-08, TD-09, TD-11, SEC-01, SEC-06 |
+| 1 | Hardening PR (no phase), **done** except TD-11 | Cheap, independent, protects every later step | TD-05, TD-07, TD-08, TD-09, SEC-01, SEC-06 (closed); TD-11 open |
 | 2 | **5 · Orders and prices** (`SP_Cart_Get`, `FU_Cart_Totals`, reservation, `PlaceOrder`) | The cart is already in .NET; the checkout is the next hop and the biggest remaining procedure | TD-01, TD-02, TD-03, FD-01, FD-02, FD-03 |
 | 3 | **6 · Payments** | Needs the outbox and the money rules from step 2 | SEC-08, FD-02 |
 | 4 | **7 · Platform and scale** | Jobs and the shared limiter must exist before Express goes | TD-04, TD-06, FD-04 |
@@ -164,3 +158,13 @@ The single most valuable next phase is **5**. It removes the double rule set (TD
 - Each item has an id; PRs that fix one mention it in the description.
 - Measurements marked **[inferred]** must be turned into numbers or deleted at the next review.
 - Review at the start of every phase: close what is done, re-rate what changed, add what the phase created.
+
+## 9. Closed items
+
+| Id | What was done | Where |
+|---|---|---|
+| TD-05, SEC-01 | A visitor now counts against its own token **and** against its address, with three times the limit of one visitor so several people behind one network do not block each other. A client that sends a new token on every request reaches that ceiling and gets 429. | `RateLimitFilter`, `RateLimitTests` |
+| TD-07 | `GET /health/ready` runs `SELECT 1` with a 2 s limit and answers 200 or 503 with no detail. `GET /health/live` no longer runs any check. | `DatabaseReadyCheck`, `HealthEndpointsTests` |
+| TD-08 | The original finding was partly wrong: every context already used `EnableRetryOnFailure`, which retries deadlocks. What was missing and is now set: connection retry (3 tries, 3 s apart), a 15 s connect timeout, a 15 s command timeout, and a 503 with `Retry-After` and code `SERVICE_BUSY` when a deadlock, a lock timeout or a command timeout survives the retries. | `DatabaseSettings`, `DatabaseBusyExceptionHandler` |
+| TD-09 | `Max Pool Size` is set (default 50, `DB_MAX_POOL_SIZE`) and the budget is written down in the configuration reference. | `DatabaseSettings`, `docs/operations/configuration-reference.md` |
+| SEC-06 | Two accounts sending the same `Idempotency-Key` each get their own answer. | `CartLinesTests` |

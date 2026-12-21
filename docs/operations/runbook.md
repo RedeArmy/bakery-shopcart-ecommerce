@@ -26,6 +26,8 @@ docker compose --profile observability up -d
 | `GET /health/live` | The process answers; it does not check dependencies |
 | `GET /health/ready` | The database is reachable (and, from Stage 2, the schema version is current). Answers 503 otherwise |
 
+The .NET API answers the same two paths. Its `ready` runs `SELECT 1` with a limit of 2 seconds and answers `ok` or `unavailable` with 200 or 503; it does not check the schema version. Its container health check uses `live`, so a database outage takes the replica out of rotation without restarting it.
+
 ## Reset everything
 
 ```bash
