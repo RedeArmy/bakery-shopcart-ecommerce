@@ -12,7 +12,6 @@ import {
   storedKeyOf,
 } from '../../src/modules/checkout/index.js';
 import type { CheckoutRepositoryPort } from '../../src/modules/checkout/index.js';
-import { createCouponsRouter } from '../../src/modules/coupons/index.js';
 import { createDashboardRouter } from '../../src/modules/dashboard/index.js';
 import { createOrdersRouter } from '../../src/modules/orders/index.js';
 import {
@@ -266,93 +265,6 @@ describe('cart routes', () => {
 });
 
 describe('administration routes', () => {
-  it('parses coupons: the code is upper-cased and the dates become instants', async () => {
-    const { repository, calls } = fake({
-      create: 5,
-      list: { items: [], page: 1, size: 20, total: 0 },
-    });
-    const app = appWith(createCouponsRouter(kit, repository));
-    const body = {
-      code: 'spring25',
-      type: 'Percentage',
-      value: '25.00',
-      startsAt: '2030-01-01T00:00:00Z',
-      endsAt: '2030-12-31T00:00:00Z',
-    };
-    expect(
-      (await request(app).post('/admin/coupons').set(as('1:Administrator')).send(body)).status,
-    ).toBe(201);
-    const [actor, code, input] = calls.at(-1)?.args as [
-      number,
-      string,
-      { startsAt: Date; minimumAmount: string },
-    ];
-    expect([actor, code, input.minimumAmount]).toEqual([1, 'SPRING25', '0.00']);
-    expect(input.startsAt).toBeInstanceOf(Date);
-    expect(
-      (
-        await request(app)
-          .post('/admin/coupons')
-          .set(as('1:Administrator'))
-          .send({ ...body, value: 25 })
-      ).status,
-    ).toBe(400);
-    expect(
-      (await request(app).get('/admin/coupons?includeInactive=true').set(as('1:Administrator')))
-        .status,
-    ).toBe(200);
-    expect((await request(app).get('/admin/coupons').set(as('2:Operator'))).status).toBe(403);
-  });
-
-  it('lists the coupons by state, and keeps the old flag when no state is asked for', async () => {
-    const { repository, calls } = fake({ list: { items: [], page: 1, size: 20, total: 0 } });
-    const app = appWith(createCouponsRouter(kit, repository));
-    const get = (query: string) =>
-      request(app).get(`/admin/coupons${query}`).set(as('1:Administrator'));
-
-    expect((await get('?status=Active')).status).toBe(200);
-    expect(calls.at(-1)).toEqual({ method: 'list', args: [false, 'Active', 1, 20] });
-    expect((await get('?status=Inactive&includeInactive=true')).status).toBe(200);
-    expect(calls.at(-1)?.args.slice(0, 2)).toEqual([true, 'Inactive']);
-    expect((await get('?includeInactive=true')).status).toBe(200);
-    expect(calls.at(-1)?.args.slice(0, 2)).toEqual([true, null]);
-    expect((await get('?status=Bogus')).status).toBe(400);
-    expect((await get('?status=Expired')).status).toBe(200);
-  });
-
-  it('reactivates a coupon and deletes one for good, only for an administrator', async () => {
-    const { repository, calls } = fake({ reactivate: undefined, delete: undefined });
-    const app = appWith(createCouponsRouter(kit, repository));
-
-    const reactivated = await request(app)
-      .post('/admin/coupons/5/reactivate')
-      .set(as('1:Administrator'));
-    expect(reactivated.status).toBe(200);
-    expect(reactivated.body).toEqual({ idCoupon: 5, isActive: true });
-    expect(calls.at(-1)).toEqual({ method: 'reactivate', args: [1, 5] });
-
-    const deleted = await request(app)
-      .delete('/admin/coupons/5/permanent')
-      .set(as('1:Administrator'));
-    expect(deleted.status).toBe(200);
-    expect(deleted.body).toEqual({ idCoupon: 5, deleted: true });
-    expect(calls.at(-1)).toEqual({ method: 'delete', args: [1, 5] });
-
-    // El borrado definitivo no se confunde con la desactivación de siempre
-    await request(app).delete('/admin/coupons/5').set(as('1:Administrator'));
-    expect(calls.at(-1)?.method).toBe('deactivate');
-
-    expect(
-      (await request(app).post('/admin/coupons/5/reactivate').set(as('2:Operator'))).status,
-    ).toBe(403);
-    expect(
-      (await request(app).delete('/admin/coupons/5/permanent').set(as('2:Operator'))).status,
-    ).toBe(403);
-    expect(
-      (await request(app).delete('/admin/coupons/abc/permanent').set(as('1:Administrator'))).status,
-    ).toBe(400);
-  });
-
   it('serves the system version to an administrator only', async () => {
     const { repository } = fake({
       systemVersion: { schemaVersion: 11, objects: [] },

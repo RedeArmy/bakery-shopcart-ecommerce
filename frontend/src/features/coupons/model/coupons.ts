@@ -48,7 +48,7 @@ export const API_STATUS = {
   inactive: 'Inactive',
 } as const;
 
-// Los mensajes son claves de i18n; las reglas repiten las del servidor (SP_Coupons_Create): el servidor sigue decidiendo.
+// Los mensajes son claves de i18n; las reglas repiten las del servidor (el alta de cupones): el servidor sigue decidiendo.
 const limit = z
   .string()
   .trim()

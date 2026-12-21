@@ -85,6 +85,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0039 | `V0039__add_the_staff_second_factor.sql` | Add the staff second factor | Schema | Medium | Draft |
 | V0040 | `V0040__grant_stock_movements_to_the_dotnet_role.sql` | Grant stock movements to the .NET role | Security | Medium | Draft |
 | V0041 | `V0041__retire_the_inventory_procedures.sql` | Retire the inventory procedures | Objects | Medium | Draft |
+| V0042 | `V0042__grant_coupon_administration_to_the_dotnet_role.sql` | Grant coupon administration to the .NET role | Security | Medium | Draft |
+| V0043 | `V0043__retire_the_coupon_administration_procedures.sql` | Retire the coupon administration procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -846,6 +848,44 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0042: Grant coupon administration to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0042__grant_coupon_administration_to_the_dotnet_role.sql` |
+| SHA-256 | `8d25b9f486684a26ea33e95b5ccac66185f61f26d80fdd2ff10796868a2e3cf9` |
+| Description | Lets the .NET backend list, create, edit, deactivate, reactivate and delete coupons |
+| Objects created, altered or dropped | `shopcart_reader` reads `Coupons` and, by the one column it looks up, `CouponUsages` and `Carts`; `shopcart_writer` inserts, updates (never `Code` or `UsageCount`) and deletes `Coupons`, and clears `Carts.IDCoupon` |
+| Key rules | The code identifies the coupon and the order creation moves the uses, so the login cannot update either. SQL Server has no column-level `INSERT`: a new coupon leaves the uses at their default of zero |
+| Depends on | V0041 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps running procedures, so it is not affected |
+| Rollback | Revoke the grants |
+| Tests | `CouponAdministrationTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0043: Retire the coupon administration procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0043__retire_the_coupon_administration_procedures.sql` |
+| SHA-256 | `bb457395837317f83e8f2618ba7d3abf87ed270b941354e425c95ceb7223254a` |
+| Description | Drops the six procedures of the coupon administration, served by the .NET backend |
+| Objects created, altered or dropped | Drops `SP_Coupons_Create`, `SP_Coupons_Update`, `SP_Coupons_Deactivate`, `SP_Coupons_List`, `SP_Coupons_Reactivate` and `SP_Coupons_Delete`, and marks them as not current in `ObjectVersions` |
+| Key rules | No table or data is touched. The pricing functions and the cart procedures stay |
+| Depends on | V0042 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | The six move to the .NET tests as the reference of the parity tests |
+| Rollback | Restore the files of `db/objects/procedures` from git history and apply them again |
+| Tests | `CouponAdministrationTests`; the tSQLt tests of the six procedures are removed |
+| Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ### Reference seeds
 
 Seeds are idempotent `MERGE` scripts applied after the migrations. They are registered because the code, the API and the tests assume exactly these values. The common fields are the same as above, except the pull request, which is the one that adds them (see the revision history), and the rollback, which is to correct the seed and let the runner apply the new version.
@@ -950,3 +990,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 18 December 2026 | V0037 added: the session and guest procedures are retired | Eder Yafeth Garcia Quiroa |
 | 18 December 2026 | V0038 added: the two unused reads are retired | Eder Yafeth Garcia Quiroa |
 | 19 December 2026 | V0039 added: the second factor of the staff | Eder Yafeth Garcia Quiroa |
+| 20 December 2026 | V0042 and V0043 added: coupon administration for the .NET role, and its procedures retired | Eder Yafeth Garcia Quiroa |

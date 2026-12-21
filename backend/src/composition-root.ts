@@ -2,7 +2,6 @@ import type { Express } from 'express';
 import { createAuditModule } from './modules/audit/index.js';
 import { createCartModule } from './modules/cart/index.js';
 import { createCheckoutModule } from './modules/checkout/index.js';
-import { createCouponsModule } from './modules/coupons/index.js';
 import { createDashboardModule } from './modules/dashboard/index.js';
 import { createOrdersModule } from './modules/orders/index.js';
 import { createPaymentsModule } from './modules/payments/index.js';
@@ -118,7 +117,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     createCheckoutModule(kit, { cardAvailable: false }).router,
     createOrdersModule(kit).router,
     createPaymentsModule(kit, createLocalDiskStorage(env.PAYMENT_PROOFS_DIR)).router,
-    createCouponsModule(kit).router,
     createDashboardModule(kit).router,
     createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown', () => jobs.status())
       .router,

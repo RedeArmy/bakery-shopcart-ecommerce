@@ -65,12 +65,10 @@ class MemoryStore implements DemoStore {
     return Promise.resolve(this.coupons.has(code) ? 1 : null);
   }
   createCoupon(
-    actor: number,
     coupon: DemoCoupon,
     window: { startsAt: Date; endsAt: Date },
     idCategory: number | null,
   ) {
-    this.actors.add(actor);
     this.coupons.set(coupon.code, { coupon, ...window, idCategory });
     return Promise.resolve(this.next());
   }
