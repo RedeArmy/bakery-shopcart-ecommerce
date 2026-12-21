@@ -13,21 +13,38 @@ namespace ShopCart.WebKernel.RateLimiting;
 /// </summary>
 public static class RateLimitFilter
 {
+    /// <summary>Cuántas veces el límite de un visitante puede sumar la dirección de la que llegan todos sus tokens.</summary>
+    private const int VisitorAddressFactor = 3;
+
     public static TBuilder RequireRateLimit<TBuilder>(this TBuilder builder, RateLimitPolicy policy)
         where TBuilder : IEndpointConventionBuilder =>
         builder.AddEndpointFilter(async (invocation, next) =>
         {
             var context = invocation.HttpContext;
             var now = context.RequestServices.GetRequiredService<IClock>().UtcNow;
-            var key = $"{policy.Name}:{ClientKey(context, policy)}";
-            var hit = context.RequestServices.GetRequiredService<IRateLimitStore>().Hit(key, policy.Window, now);
+            var store = context.RequestServices.GetRequiredService<IRateLimitStore>();
+            var client = ClientKey(context, policy);
+            var hit = store.Hit($"{policy.Name}:{client}", policy.Window, now);
+
+            // El token del visitante lo elige el cliente: con uno nuevo en cada solicitud tendría un cupo nuevo cada vez. Por eso
+            // además cuenta su dirección, con un margen para que varios visitantes tras una misma red no se estorben entre sí
+            var addressExceeded = false;
+            if (client.StartsWith("visitor:", StringComparison.Ordinal))
+            {
+                var address = store.Hit($"{policy.Name}:ip-of-visitors:{Address(context)}", policy.Window, now);
+                addressExceeded = address.Count > policy.Limit * VisitorAddressFactor;
+                if (addressExceeded)
+                {
+                    hit = address;
+                }
+            }
 
             var resetSeconds = Math.Max(1, (int)Math.Ceiling((hit.ResetAt - now).TotalSeconds));
             context.Response.Headers["RateLimit-Limit"] = policy.Limit.ToString(CultureInfo.InvariantCulture);
             context.Response.Headers["RateLimit-Remaining"] = Math.Max(0, policy.Limit - hit.Count).ToString(CultureInfo.InvariantCulture);
             context.Response.Headers["RateLimit-Reset"] = resetSeconds.ToString(CultureInfo.InvariantCulture);
 
-            if (hit.Count <= policy.Limit)
+            if (!addressExceeded && hit.Count <= policy.Limit)
             {
                 return await next(invocation);
             }
@@ -49,8 +66,10 @@ public static class RateLimitFilter
             return $"visitor:{visitor}";
         }
 
-        return $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+        return $"ip:{Address(context)}";
     }
+
+    private static string Address(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
     /// <summary>Registra el almacén de contadores; el Host lo llama una vez.</summary>
     public static IServiceCollection AddRateLimiting(this IServiceCollection services)
