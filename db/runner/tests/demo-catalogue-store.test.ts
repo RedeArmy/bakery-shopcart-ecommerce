@@ -200,9 +200,9 @@ describe('createSqlDemoStore: creation', () => {
 
   it('creates a coupon with text amounts converted in SQL and the limits as null when there are none', async () => {
     const { pool, calls } = fakePool(() => ({ recordset: [{ Id: 3 }] }));
-    expect(await createSqlDemoStore(pool).createCoupon(1, coupon, window, null)).toBe(3);
+    expect(await createSqlDemoStore(pool).createCoupon(coupon, window, null)).toBe(3);
     const call = calls[0];
-    expect(call?.text).toContain('dbo.SP_Coupons_Create');
+    expect(call?.text).toContain('INSERT INTO dbo.Coupons');
     expect(call?.text).toContain('CAST(@ValueText AS DECIMAL(18,2))');
     expect(call?.text).toContain('CAST(@MinimumText AS DECIMAL(18,2))');
     expect(call?.inputs).toMatchObject({

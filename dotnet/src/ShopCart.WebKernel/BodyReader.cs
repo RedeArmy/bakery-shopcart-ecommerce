@@ -218,6 +218,53 @@ public sealed partial class BodyReader
         return "0.00";
     }
 
+    /// <summary>Un importe que, si falta, vale <paramref name="fallback"/>. No admite nulo, como <c>money.default(...)</c> de Zod.</summary>
+    public string OptionalMoney(string name, string fallback) => TryGet(name, out _) ? RequiredMoney(name) : fallback;
+
+    /// <summary>
+    /// Un entero positivo que puede faltar o ser nulo. A diferencia de <see cref="OptionalId"/> no admite el número escrito como texto,
+    /// como <c>z.number().int().positive().nullish()</c>.
+    /// </summary>
+    public int? OptionalPositive(string name)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number > 0)
+        {
+            return number;
+        }
+
+        Fail(name, $"{name} must be a positive integer");
+        return null;
+    }
+
+    /// <summary>Un instante ISO 8601 con zona obligatorio, en UTC (véase <see cref="IsoInstants"/>).</summary>
+    public DateTime RequiredInstant(string name)
+    {
+        if (TryGet(name, out var value) && value.ValueKind == JsonValueKind.String && IsoInstants.TryParse(value.GetString()!, out var instant))
+        {
+            return instant;
+        }
+
+        FailField(name, "Invalid ISO datetime");
+        return default;
+    }
+
+    /// <summary>Una de las opciones permitidas, como el <c>z.enum</c> de Express. Distingue mayúsculas.</summary>
+    public string RequiredChoice(string name, IReadOnlyList<string> allowed)
+    {
+        if (TryGet(name, out var value) && value.ValueKind == JsonValueKind.String && allowed.Contains(value.GetString()!, StringComparer.Ordinal))
+        {
+            return value.GetString()!;
+        }
+
+        FailField(name, $"Expected one of: {string.Join(", ", allowed)}");
+        return allowed[0];
+    }
+
     /// <summary>Una lista que puede faltar o ser nula, con un lector por elemento.</summary>
     public IReadOnlyList<BodyReader>? OptionalList(string name, int maxItems)
     {

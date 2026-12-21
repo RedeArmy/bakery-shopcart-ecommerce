@@ -122,6 +122,22 @@ test('the catalogue of the administrator asks for a token', async ({ request }) 
   }
 });
 
+test('the coupons of the administrator ask for a token in every method', async ({ request }) => {
+  const calls = [
+    request.get('/api/v1/admin/coupons'),
+    request.post('/api/v1/admin/coupons', { data: {} }),
+    request.put('/api/v1/admin/coupons/1', { data: {} }),
+    request.delete('/api/v1/admin/coupons/1'),
+    request.post('/api/v1/admin/coupons/1/reactivate'),
+    request.delete('/api/v1/admin/coupons/1/permanent'),
+  ];
+  for (const response of await Promise.all(calls)) {
+    expect(response.status(), response.url()).toBe(401);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code, response.url()).toBe('UNAUTHENTICATED');
+  }
+});
+
 test('the accounts and the audit log of the administrator ask for a token', async ({ request }) => {
   for (const path of ['/api/v1/admin/users', '/api/v1/admin/audit-log']) {
     const response = await request.get(path);

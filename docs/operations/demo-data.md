@@ -12,7 +12,7 @@
 | Coupons | `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED` (see below) |
 | Bank accounts | Two fictitious accounts, one checking and one savings, of "Banco de Ejemplo", marked in their instructions as not real | <!-- spelling-ignore -->
 
-All names and descriptions are Spanish data. The stock goes in with its ledger movement and the coupons through `SP_Coupons_Create`, signed by the administrator, so both reconciliation views return zero rows. The categories, products, variants, branches and bank accounts are written by the .NET backend and have no procedure: the runner inserts them into their tables, so they leave no entry in the audit log.
+All names and descriptions are Spanish data. The stock goes in with its ledger movement so the reconciliation views return zero rows. The coupons, categories, products, variants, branches and bank accounts are written by the .NET backend and have no procedure: the runner inserts them into their tables, so they leave no entry in the audit log.
 
 ## The coupons and the message each one shows
 

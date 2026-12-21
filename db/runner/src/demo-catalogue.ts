@@ -35,7 +35,6 @@ export interface DemoStore {
   registerStock(actor: number, idVariant: number, quantity: number, reason: string): Promise<void>;
   findCoupon(code: string): Promise<number | null>;
   createCoupon(
-    actor: number,
     coupon: DemoCoupon,
     window: { startsAt: Date; endsAt: Date },
     idCategory: number | null,
@@ -116,7 +115,7 @@ export async function seedDemoCatalogue(store: DemoStore, now: Date): Promise<De
       };
       const idCategory =
         coupon.category === null ? null : (categoryIds.get(coupon.category) ?? null);
-      await store.createCoupon(actor, coupon, window, idCategory);
+      await store.createCoupon(coupon, window, idCategory);
       summary.coupons += 1;
     }
   });
@@ -256,10 +255,10 @@ export function createSqlDemoStore(pool: sql.ConnectionPool): DemoStore {
       lookup('SELECT IDCoupon AS Id FROM dbo.Coupons WHERE Code = @code;', (r) =>
         r.input('code', sql.NVarChar(30), code),
       ),
-    async createCoupon(actor, coupon, window, idCategory) {
+    // El cupón lo administra el backend .NET; la semilla lo inserta en la base con los importes convertidos aquí
+    async createCoupon(coupon, window, idCategory) {
       const result = await pool
         .request()
-        .input('IDActor', sql.Int, actor)
         .input('Code', sql.NVarChar(30), coupon.code)
         .input('Type', sql.NVarChar(12), coupon.type)
         .input('ValueText', sql.VarChar(20), coupon.value)
@@ -269,13 +268,10 @@ export function createSqlDemoStore(pool: sql.ConnectionPool): DemoStore {
         .input('TotalUsageLimit', sql.Int, coupon.totalUsageLimit)
         .input('PerCustomerUsageLimit', sql.Int, coupon.perCustomerUsageLimit)
         .input('IDCategory', sql.Int, idCategory).query<{ Id: number }>(`
-          DECLARE @IDCoupon INT, @Value DECIMAL(18,2) = CAST(@ValueText AS DECIMAL(18,2)),
-                  @Minimum DECIMAL(18,2) = CAST(@MinimumText AS DECIMAL(18,2));
-          EXEC dbo.SP_Coupons_Create @IDActor = @IDActor, @Code = @Code, @Type = @Type, @Value = @Value,
-                                     @MinimumAmount = @Minimum, @StartsAt = @StartsAt, @EndsAt = @EndsAt,
-                                     @TotalUsageLimit = @TotalUsageLimit, @PerCustomerUsageLimit = @PerCustomerUsageLimit,
-                                     @IDCategory = @IDCategory, @IDCoupon = @IDCoupon OUTPUT;
-          SELECT @IDCoupon AS Id;`);
+          INSERT INTO dbo.Coupons (Code, Type, Value, MinimumAmount, StartsAt, EndsAt, TotalUsageLimit, PerCustomerUsageLimit, IDCategory)
+          OUTPUT INSERTED.IDCoupon AS Id
+          VALUES (@Code, @Type, CAST(@ValueText AS DECIMAL(18,2)), CAST(@MinimumText AS DECIMAL(18,2)), @StartsAt, @EndsAt,
+                  @TotalUsageLimit, @PerCustomerUsageLimit, @IDCategory);`);
       return result.recordset[0]?.Id as number;
     },
     findBankAccount: (bankName, accountNumber) =>

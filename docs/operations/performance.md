@@ -65,7 +65,7 @@ A change that cannot be shown to help is not shipped.
 | Change | Result | Decision |
 |---|---|---|
 | Same rewrite on `SP_Products_Search` | Reads fell from 10,852 to 358, but time rose from 49 to 54 ms (and from 26 to 42 ms with filters): the total needs the products and variants aggregated twice, and `RECOMPILE` adds compilation | Left as it was |
-| Same rewrite on `SP_Coupons_List` | Tiny table, no gain | Left as it was |
+| Same rewrite on the coupon list | Tiny table, no gain | Left as it was (now served by .NET) |
 | `RECOMPILE` on `SP_Payments_ListPendingDeposits` | The queue under review, the operators' frequent query, went from 25 to 70 ms because compiling eight tables costs more than running the query | Removed; the history still went from 281 to 26 ms |
 | Constant UTC offset instead of `AT TIME ZONE` per row in `FU_Dashboard_SalesByPeriod` | In isolation 403 ms became 19 ms, but inside the function the plan got worse: 2,208 ms of CPU | Reverted |
 

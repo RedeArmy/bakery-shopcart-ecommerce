@@ -160,6 +160,8 @@ describe('docker/nginx/nginx.conf', () => {
     '= /api/v1/auth/register',
     '= /api/v1/admin/categories',
     '~ ^/api/v1/admin/categories/[^/]+$',
+    '= /api/v1/admin/coupons',
+    '~ ^/api/v1/admin/coupons/[^/]+(?:/reactivate|/permanent)?$',
     '~ ^/api/v1/admin/inventory/(?:ledger|entries|adjustments)$',
     '= /api/v1/admin/products',
     '~ ^/api/v1/admin/products/[^/]+$',

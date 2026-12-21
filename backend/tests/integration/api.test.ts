@@ -201,6 +201,13 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
   };
 
+  // Los cupones los administra el backend .NET: aquí se siembran en la base, vigentes desde 2020 hasta 2099
+  const seedCoupon = async (code: string, type: string, value: string): Promise<void> => {
+    await admin.query(
+      `INSERT INTO dbo.Coupons (Code, Type, Value, StartsAt, EndsAt) VALUES (N'${code}', N'${type}', ${value}, '2020-01-01', '2099-12-31');`,
+    );
+  };
+
   // Las variantes las escribe el backend .NET: aquí se siembran en la base
   const seedVariant = async (variant: {
     productId: number;
@@ -701,80 +708,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   // --- Administración ----------------------------------------------------------------------
 
-  it('lists the coupons by state, reactivates one and deletes a deactivated one for good, but never an active one', async () => {
-    const code = `IT${runId}K`.toUpperCase();
-    const created = await post(administrator, '/admin/coupons', {
-      code,
-      type: 'FixedAmount',
-      value: '5.00',
-      startsAt: '2020-01-01T00:00:00Z',
-      endsAt: '2099-12-31T00:00:00Z',
-    });
-    expect(created.status).toBe(201);
-    const idCoupon = num(created.body, 'idCoupon');
-    const codes = async (status: string): Promise<unknown[]> => {
-      const listed = await get(administrator, `/admin/coupons?status=${status}&size=100`);
-      expect(listed.status).toBe(200);
-      return list(listed.body, 'items').map((row) => row['code']);
-    };
-
-    // Vigente: aparece entre los vigentes y entre todos, no entre los desactivados
-    expect(await codes('Active')).toContain(code);
-    expect(await codes('All')).toContain(code);
-    expect(await codes('Inactive')).not.toContain(code);
-
-    // Un cupón activo no se borra
-    const active = await as(
-      administrator,
-      api().delete(`/api/v1/admin/coupons/${idCoupon}/permanent`),
-    );
-    expect(active.status).toBe(422);
-
-    // Desactivado: cambia de lista
-    const off = await as(administrator, api().delete(`/api/v1/admin/coupons/${idCoupon}`));
-    expect(off.status).toBe(200);
-    expect(await codes('Inactive')).toContain(code);
-    expect(await codes('Active')).not.toContain(code);
-
-    // Reactivado: vuelve a ser vigente. Solo un administrador puede.
-    expect((await post(operator, `/admin/coupons/${idCoupon}/reactivate`)).status).toBe(403);
-    const on = await post(administrator, `/admin/coupons/${idCoupon}/reactivate`);
-    expect(on.status).toBe(200);
-    expect(on.body).toEqual({ idCoupon, isActive: true });
-    expect(await codes('Active')).toContain(code);
-
-    // Desactivado otra vez, sí se borra por completo: ya no está en ninguna lista y no se puede borrar dos veces
-    await as(administrator, api().delete(`/api/v1/admin/coupons/${idCoupon}`));
-    expect(
-      (await as(operator, api().delete(`/api/v1/admin/coupons/${idCoupon}/permanent`))).status,
-    ).toBe(403);
-    const gone = await as(
-      administrator,
-      api().delete(`/api/v1/admin/coupons/${idCoupon}/permanent`),
-    );
-    expect(gone.status).toBe(200);
-    expect(gone.body).toEqual({ idCoupon, deleted: true });
-    expect(await codes('All')).not.toContain(code);
-    const again = await as(
-      administrator,
-      api().delete(`/api/v1/admin/coupons/${idCoupon}/permanent`),
-    );
-    expect(again.status).toBe(404);
-
-    // Un estado que no existe se rechaza
-    expect((await get(administrator, '/admin/coupons?status=Bogus')).status).toBe(400);
-    expect((await get(administrator, '/admin/coupons?status=Expired')).status).toBe(200);
-  });
-
-  it('lets the administrator manage coupons, accounts and read the audit log and the system version', async () => {
-    const coupon = await post(administrator, '/admin/coupons', {
-      code: `IT${runId}`,
-      type: 'Percentage',
-      value: '10.00',
-      startsAt: '2020-01-01T00:00:00Z',
-      endsAt: '2099-12-31T00:00:00Z',
-    });
-    expect(coupon.status).toBe(201);
+  it('applies a coupon, counts the accounts and reads the system version', async () => {
+    await seedCoupon(`IT${runId}`, 'Percentage', '10.00');
     // El carrito de Ana se convirtió en pedido: se arma uno nuevo para poder aplicar el cupón
     await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({ quantity: 1 });
     const applied = await post(customerA.token, '/cart/coupon', {
@@ -787,10 +722,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       `SELECT COUNT(*) AS Total FROM dbo.Users WHERE Email LIKE N'%${runId}%'`,
     );
     expect(num(users[0], 'Total')).toBeGreaterThanOrEqual(4);
-    const audit = await rowsOf(
-      `SELECT COUNT(*) AS Total FROM dbo.AuditLog WHERE Module = N'Coupons'`,
-    );
-    expect(num(audit[0], 'Total')).toBeGreaterThan(0);
     const version = await get(administrator, '/admin/system/version');
     expect(num(version.body, 'schemaVersion')).toBeGreaterThan(0);
     expect(list(version.body, 'objects').length).toBeGreaterThan(50);
@@ -983,14 +914,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
     await seedStock(idCustomVariant, 5);
     const couponCode = `GUEST${runId}`.toUpperCase();
-    const coupon = await post(administrator, '/admin/coupons', {
-      code: couponCode,
-      type: 'Percentage',
-      value: '10.00',
-      startsAt: '2020-01-01T00:00:00Z',
-      endsAt: '2099-12-31T00:00:00Z',
-    });
-    expect(coupon.status).toBe(201);
+    await seedCoupon(couponCode, 'Percentage', '10.00');
 
     // La cuenta de invitado y su sesión las abre el backend .NET (su propia suite las prueba): aquí se siembra la cuenta y se firma su token
     const startGuest = async (): Promise<{ token: string; idUser: number }> => {

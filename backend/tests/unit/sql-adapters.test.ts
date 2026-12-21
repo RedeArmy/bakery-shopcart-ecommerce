@@ -3,7 +3,6 @@ import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure
 import { createSqlCartRepository } from '../../src/modules/cart/infrastructure/sql-cart-repository.js';
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
-import { createSqlCouponsRepository } from '../../src/modules/coupons/infrastructure/sql-coupons-repository.js';
 import { createSqlOrdersRepository } from '../../src/modules/orders/infrastructure/sql-orders-repository.js';
 import { createSqlPaymentsRepository } from '../../src/modules/payments/infrastructure/sql-payments-repository.js';
 import { createSqlIdempotencyStore } from '../../src/platform/db/idempotency-store.js';
@@ -56,17 +55,6 @@ type Case = [
   outputs?: string[],
 ];
 
-const date = new Date('2030-06-01T00:00:00Z');
-const coupon = {
-  type: 'Percentage' as const,
-  value: '10.00',
-  minimumAmount: '0.00',
-  startsAt: date,
-  endsAt: date,
-  totalUsageLimit: null,
-  perCustomerUsageLimit: null,
-  categoryId: null,
-};
 const guest = { guestToken: 'x' };
 
 const cases: Case[] = [
@@ -108,66 +96,6 @@ const cases: Case[] = [
     'dbo.SP_Cart_MergeGuest',
     ['IDUser', 'GuestToken'],
     ['IDCart'],
-  ],
-  // Cupones
-  [
-    'coupons list',
-    (e) => createSqlCouponsRepository(e).list(false, 'Active', 1, 20),
-    'dbo.SP_Coupons_List',
-    ['IncludeInactive', 'Status', 'PageNumber', 'PageSize'],
-  ],
-  [
-    'coupons reactivate',
-    (e) => createSqlCouponsRepository(e).reactivate(1, 2),
-    'dbo.SP_Coupons_Reactivate',
-    ['IDActor', 'IDCoupon'],
-  ],
-  [
-    'coupons delete',
-    (e) => createSqlCouponsRepository(e).delete(1, 2),
-    'dbo.SP_Coupons_Delete',
-    ['IDActor', 'IDCoupon'],
-  ],
-  [
-    'coupons create',
-    (e) => createSqlCouponsRepository(e).create(1, 'X', coupon),
-    'dbo.SP_Coupons_Create',
-    [
-      'IDActor',
-      'Code',
-      'Type',
-      'Value',
-      'MinimumAmount',
-      'StartsAt',
-      'EndsAt',
-      'TotalUsageLimit',
-      'PerCustomerUsageLimit',
-      'IDCategory',
-    ],
-    ['IDCoupon'],
-  ],
-  [
-    'coupons update',
-    (e) => createSqlCouponsRepository(e).update(1, 2, coupon),
-    'dbo.SP_Coupons_Update',
-    [
-      'IDActor',
-      'IDCoupon',
-      'Type',
-      'Value',
-      'MinimumAmount',
-      'StartsAt',
-      'EndsAt',
-      'TotalUsageLimit',
-      'PerCustomerUsageLimit',
-      'IDCategory',
-    ],
-  ],
-  [
-    'coupons deactivate',
-    (e) => createSqlCouponsRepository(e).deactivate(1, 2),
-    'dbo.SP_Coupons_Deactivate',
-    ['IDActor', 'IDCoupon'],
   ],
   // Inventario
   // Auditoría
