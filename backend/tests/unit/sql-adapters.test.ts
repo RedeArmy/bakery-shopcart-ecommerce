@@ -79,18 +79,6 @@ const cases: Case[] = [
     ['IDUser', 'GuestToken', 'IDVariant'],
   ],
   [
-    'applyCoupon',
-    (e) => createSqlCartRepository(e).applyCoupon(1, 'X'),
-    'dbo.SP_Cart_ApplyCoupon',
-    ['IDUser', 'Code'],
-  ],
-  [
-    'removeCoupon',
-    (e) => createSqlCartRepository(e).removeCoupon(1),
-    'dbo.SP_Cart_RemoveCoupon',
-    ['IDUser'],
-  ],
-  [
     'mergeGuest',
     (e) => createSqlCartRepository(e).mergeGuest(1, 'x'),
     'dbo.SP_Cart_MergeGuest',

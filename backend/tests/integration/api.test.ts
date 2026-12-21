@@ -201,13 +201,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
   };
 
-  // Los cupones los administra el backend .NET: aquí se siembran en la base, vigentes desde 2020 hasta 2099
-  const seedCoupon = async (code: string, type: string, value: string): Promise<void> => {
-    await admin.query(
-      `INSERT INTO dbo.Coupons (Code, Type, Value, StartsAt, EndsAt) VALUES (N'${code}', N'${type}', ${value}, '2020-01-01', '2099-12-31');`,
-    );
-  };
-
   // Las variantes las escribe el backend .NET: aquí se siembran en la base
   const seedVariant = async (variant: {
     productId: number;
@@ -708,16 +701,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   // --- Administración ----------------------------------------------------------------------
 
-  it('applies a coupon, counts the accounts and reads the system version', async () => {
-    await seedCoupon(`IT${runId}`, 'Percentage', '10.00');
-    // El carrito de Ana se convirtió en pedido: se arma uno nuevo para poder aplicar el cupón
-    await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({ quantity: 1 });
-    const applied = await post(customerA.token, '/cart/coupon', {
-      code: `IT${runId}`.toLowerCase(),
-    });
-    expect(applied.status).toBe(200);
-    expect(str(applied.body, 'couponReason')).toBeDefined();
-
+  it('counts the accounts and reads the system version', async () => {
     const users = await rowsOf(
       `SELECT COUNT(*) AS Total FROM dbo.Users WHERE Email LIKE N'%${runId}%'`,
     );
@@ -902,7 +886,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(await names()).not.toContain('renamed');
   });
 
-  it('lets a guest check out with a deposit and recover the order, while coupons, made-to-order products and personalisation need an account', async () => {
+  it('lets a guest check out with a deposit and recover the order, while made-to-order products and personalisation need an account', async () => {
     // Un producto por encargo (pide dos días) y uno del mismo día (el de los demás flujos)
     const idCustomCategory = await seedCategory(`IT Custom ${runId}`);
     const idCustomProduct = await seedProduct(idCustomCategory, `IT Custom cake ${runId}`, 2);
@@ -913,8 +897,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       attributes: [{ name: 'Size', value: 'L' }],
     });
     await seedStock(idCustomVariant, 5);
-    const couponCode = `GUEST${runId}`.toUpperCase();
-    await seedCoupon(couponCode, 'Percentage', '10.00');
 
     // La cuenta de invitado y su sesión las abre el backend .NET (su propia suite las prueba): aquí se siembra la cuenta y se firma su token
     const startGuest = async (): Promise<{ token: string; idUser: number }> => {
@@ -953,16 +935,11 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(visitor.status).toBe(422);
     expect(str(visitor.body, 'error.code')).toBe('ACCOUNT_REQUIRED');
 
-    // Un producto del mismo día sí; el cupón no: es de las cuentas registradas
+    // Un producto del mismo día sí (el cupón, que es de las cuentas registradas, lo prueba la suite de .NET)
     const cart = await as(guest.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
       quantity: 2,
     });
     expect(cart.status).toBe(200);
-    const refusedCoupon = await post(guest.token, '/cart/coupon', { code: couponCode });
-    expect(refusedCoupon.status).toBe(422);
-    expect(str(refusedCoupon.body, 'error.code')).toBe('ACCOUNT_REQUIRED');
-    expect(str((await get(guest.token, '/cart')).body, 'discount')).toBe('0.00');
-
     // Sin correo de contacto no se crea el pedido
     const idAddress = await seedAddress(guest.token, 'Guest Buyer');
     const started = await post(guest.token, '/checkout/start');
