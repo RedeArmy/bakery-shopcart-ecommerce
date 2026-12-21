@@ -571,6 +571,16 @@
           "ShopCart.WebKernel": "[1.0.0, )"
         }
       },
+      "shopcart.coupons": {
+        "type": "Project",
+        "dependencies": {
+          "Asp.Versioning.Http": "[10.2.3, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.PersistenceKernel": "[1.0.0, )",
+          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.WebKernel": "[1.0.0, )"
+        }
+      },
       "shopcart.dashboard": {
         "type": "Project",
         "dependencies": {
@@ -594,6 +604,7 @@
           "ShopCart.Audit": "[1.0.0, )",
           "ShopCart.Branches": "[1.0.0, )",
           "ShopCart.Catalogue": "[1.0.0, )",
+          "ShopCart.Coupons": "[1.0.0, )",
           "ShopCart.Dashboard": "[1.0.0, )",
           "ShopCart.Identity": "[1.0.0, )",
           "ShopCart.Inventory": "[1.0.0, )",

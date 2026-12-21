@@ -76,11 +76,9 @@ public static partial class QueryReader
             return null;
         }
 
-        var text = raw.ToString();
-        if (IsoInstant().IsMatch(text) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var value))
+        if (IsoInstants.TryParse(raw.ToString(), out var instant))
         {
-            var utc = value.UtcDateTime;
-            return new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
+            return instant;
         }
 
         issues.Add(new ValidationIssue(name, "Expected an ISO 8601 date and time with its zone, such as 2026-03-01T10:00:00Z"));
@@ -125,7 +123,4 @@ public static partial class QueryReader
 
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex IsoDay();
-
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex IsoInstant();
 }
