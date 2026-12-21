@@ -21,6 +21,7 @@ namespace ShopCart.WebKernel.Idempotency;
 public static partial class IdempotencyFilter
 {
     private const string KeyHeader = "Idempotency-Key";
+    private const string VisitorHeader = "X-Cart-Token";
     private const int MaxRouteLength = 200;
 
     [GeneratedRegex(@"^[\w-]{8,64}$", RegexOptions.ECMAScript)]
@@ -28,6 +29,17 @@ public static partial class IdempotencyFilter
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not store the idempotent response of {Scope}")]
     private static partial void CouldNotStore(ILogger logger, Exception exception, string scope);
+
+    /// <summary>El ámbito aísla las llaves entre personas: <c>U:id</c> para una cuenta y <c>G:token</c> para un visitante con su token de carrito.</summary>
+    private static string? ScopeOf(HttpContext context)
+    {
+        if (context.User.FindFirst("sub")?.Value is { Length: > 0 } account)
+        {
+            return $"U:{account}";
+        }
+
+        return context.Request.Headers[VisitorHeader].ToString() is { Length: > 0 } visitor ? $"G:{visitor}" : null;
+    }
 
     /// <param name="required">Con <c>true</c> la llave es obligatoria; si no, solo se respeta cuando el cliente la envía.</param>
     public static TBuilder RequireIdempotency<TBuilder>(this TBuilder builder, bool required)
@@ -48,13 +60,14 @@ public static partial class IdempotencyFilter
                 return Refuse(context, StatusCodes.Status400BadRequest, "IDEMPOTENCY_KEY_INVALID", "The Idempotency-Key must have 8 to 64 letters, digits, hyphens or underscores");
             }
 
-            if (context.User.FindFirst("sub")?.Value is not { Length: > 0 } account)
+            var scope = ScopeOf(context);
+            if (scope is null)
             {
                 return Refuse(context, StatusCodes.Status400BadRequest, "IDEMPOTENCY_SCOPE_MISSING", "An idempotent request needs a session or a cart token");
             }
 
             var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? context.Request.Path.Value ?? "/";
-            var identity = new IdempotencyIdentity($"U:{account}", context.Request.Method, route.Length > MaxRouteLength ? route[..MaxRouteLength] : route, key);
+            var identity = new IdempotencyIdentity(scope, context.Request.Method, route.Length > MaxRouteLength ? route[..MaxRouteLength] : route, key);
             var store = context.RequestServices.GetRequiredService<IIdempotencyStore>();
             var begun = await store.BeginAsync(identity, await HashAsync(context.Request), context.RequestAborted);
 

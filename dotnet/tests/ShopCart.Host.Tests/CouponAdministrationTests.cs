@@ -600,7 +600,7 @@ public sealed class CouponAdministrationTests(ShopCartDatabaseFixture database) 
     [InlineData("UPDATE dbo.Coupons SET UsageCount = UsageCount WHERE Code = N'PRUEBACUPNADA'", false)]
     [InlineData("DELETE FROM dbo.Coupons WHERE Code = N'PRUEBACUPNADA'", true)]
     [InlineData("UPDATE dbo.Carts SET IDCoupon = NULL WHERE IDCoupon = -1", true)]
-    [InlineData("UPDATE dbo.Carts SET Status = Status WHERE IDCoupon = -1", false)]
+    [InlineData("UPDATE dbo.Carts SET CreatedAt = CreatedAt WHERE IDCoupon = -1", false)]
     [InlineData("DELETE FROM dbo.CouponUsages", false)]
     [InlineData("INSERT INTO dbo.CouponUsages (IDCoupon, IDUser, IDOrder, DiscountAmount) VALUES (1, 1, 1, 1)", false)]
     public async Task The_application_account_writes_only_what_the_administration_needs(string statement, bool allowed)

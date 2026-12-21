@@ -186,6 +186,18 @@ public sealed partial class BodyReader
         return minimum;
     }
 
+    /// <summary>Un entero obligatorio entre los límites. No admite nulo ni texto, como <c>z.number().int().min().max()</c>.</summary>
+    public int RequiredWhole(string name, int minimum, int maximum)
+    {
+        if (TryGet(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number >= minimum && number <= maximum)
+        {
+            return number;
+        }
+
+        FailField(name, $"{name} must be an integer between {minimum} and {maximum}");
+        return minimum;
+    }
+
     /// <summary>Un entero entre los límites que, si falta, vale <paramref name="fallback"/>. No admite nulo ni texto.</summary>
     public int Whole(string name, int minimum, int maximum, int fallback)
     {

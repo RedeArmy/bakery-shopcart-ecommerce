@@ -435,15 +435,24 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
     [InlineData("SELECT IDUser, EmailKey FROM dbo.VW_User_EmailKeys")]
     [InlineData("SELECT IDUser, IsVoided FROM dbo.CouponUsages")]
     [InlineData("UPDATE dbo.Carts SET IDCoupon = NULL, LastActivityAt = SYSUTCDATETIME() WHERE 1 = 0")]
+    [InlineData("UPDATE dbo.Carts SET IDUser = NULL, GuestToken = NULL, Status = N'Active' WHERE 1 = 0")]
+    [InlineData("INSERT dbo.Carts (IDUser, Status) SELECT 1, N'Active' WHERE 1 = 0")]
+    [InlineData("UPDATE dbo.CartItems SET Quantity = 1, Inscription = NULL WHERE 1 = 0")]
+    [InlineData("INSERT dbo.CartItems (IDCart, IDVariant, Quantity) SELECT 1, 1, 1 WHERE 1 = 0")]
+    [InlineData("DELETE FROM dbo.CartItems WHERE 1 = 0")]
+    [InlineData("SELECT IDReservation, IDCart, Status FROM dbo.Reservations")]
+    [InlineData("SELECT IDReservation, IDVariant, Quantity FROM dbo.ReservationLines")]
     public async Task The_application_account_reads_and_changes_only_what_the_cart_needs(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
     [Theory]
-    [InlineData("UPDATE dbo.CartItems SET Quantity = 99")]
-    [InlineData("INSERT dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (1, 1, 1)")]
-    [InlineData("UPDATE dbo.Carts SET IDUser = 1")]
+    [InlineData("UPDATE dbo.CartItems SET IDCart = 1")]
+    [InlineData("UPDATE dbo.Carts SET CreatedAt = SYSUTCDATETIME()")]
     [InlineData("UPDATE dbo.Variants SET ReservedStock = 0")]
+    [InlineData("SELECT IDUser FROM dbo.Reservations")]
+    [InlineData("INSERT dbo.Reservations (IDCart, IDUser, Status, ExpiresAt) VALUES (1, 1, N'Active', SYSUTCDATETIME())")]
+    [InlineData("UPDATE dbo.Reservations SET Status = N'Released'")]
     [InlineData("SELECT EmailKey FROM dbo.Users")]
-    public async Task The_application_account_cannot_change_lines_or_stock_nor_read_the_email_key_of_the_table(string statement) =>
+    public async Task The_application_account_cannot_move_a_line_between_carts_nor_touch_the_stock_or_the_reservations_nor_read_the_email_key_of_the_table(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 }

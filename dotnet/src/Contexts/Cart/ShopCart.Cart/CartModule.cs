@@ -8,7 +8,10 @@ using ShopCart.Cart.Domain;
 using ShopCart.Cart.Features;
 using ShopCart.Cart.Features.ApplyCoupon;
 using ShopCart.Cart.Features.GetCart;
+using ShopCart.Cart.Features.MergeCart;
 using ShopCart.Cart.Features.RemoveCoupon;
+using ShopCart.Cart.Features.RemoveItem;
+using ShopCart.Cart.Features.SetItem;
 using ShopCart.Cart.Infrastructure;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel.RateLimiting;
@@ -30,9 +33,13 @@ public static class CartModule
         return services
             .AddScoped<CartReader>()
             .AddScoped<CartWriter>()
+            .AddScoped<CartLinesWriter>()
             .AddScoped<IQueryHandler<GetCartQuery, CartResponse>, GetCartHandler>()
             .AddScoped<ICommandHandler<ApplyCouponCommand, CartResponse>, ApplyCouponHandler>()
-            .AddScoped<ICommandHandler<RemoveCouponCommand, CartResponse>, RemoveCouponHandler>();
+            .AddScoped<ICommandHandler<RemoveCouponCommand, CartResponse>, RemoveCouponHandler>()
+            .AddScoped<ICommandHandler<SetItemCommand, CartResponse>, SetItemHandler>()
+            .AddScoped<ICommandHandler<RemoveItemCommand, CartResponse>, RemoveItemHandler>()
+            .AddScoped<ICommandHandler<MergeCartCommand, CartResponse>, MergeCartHandler>();
     }
 
     public static IEndpointRouteBuilder MapCart(this IEndpointRouteBuilder routes)
@@ -44,6 +51,9 @@ public static class CartModule
         GetCartEndpoint.Map(cart, Policy);
         ApplyCouponEndpoint.Map(cart, Policy);
         RemoveCouponEndpoint.Map(cart, Policy);
+        SetItemEndpoint.Map(cart, Policy);
+        RemoveItemEndpoint.Map(cart, Policy);
+        MergeCartEndpoint.Map(cart, Policy);
         return routes;
     }
 }
