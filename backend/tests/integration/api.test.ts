@@ -122,6 +122,18 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ).sub,
     );
 
+  // El carrito lo sirve el backend .NET (su suite prueba las líneas y la fusión): aquí se siembra el de una cuenta para probar el cobro
+  async function putInCart(token: string, idVariantToAdd: number, quantity: number): Promise<void> {
+    const idUser = userOf(token);
+    await admin.query(
+      `IF NOT EXISTS (SELECT 1 FROM dbo.Carts WHERE IDUser = ${idUser} AND Status = N'Active')
+         INSERT INTO dbo.Carts (IDUser, Status) VALUES (${idUser}, N'Active');
+       DECLARE @cart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = ${idUser} AND Status = N'Active');
+       UPDATE dbo.CartItems SET Quantity = ${quantity} WHERE IDCart = @cart AND IDVariant = ${idVariantToAdd};
+       IF @@ROWCOUNT = 0 INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (@cart, ${idVariantToAdd}, ${quantity});`,
+    );
+  }
+
   const seedAddress = async (token: string, recipient: string): Promise<number> =>
     num(
       (
@@ -241,10 +253,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     customer: { token: string; idAddress: number },
     quantity: number,
   ): Promise<{ idOrder: number; idPayment: number }> {
-    const cart = await as(customer.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity,
-    });
-    expect(cart.status).toBe(200);
+    await putInCart(customer.token, idVariant, quantity);
     const started = await post(customer.token, '/checkout/start');
     expect(started.status).toBe(201);
     const confirmed = await post(customer.token, '/checkout/confirm', {
@@ -342,11 +351,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const noKey = await as(customerA.token, api().post('/api/v1/checkout/start')).send({});
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
-    const invalid = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 'x',
-    });
-    expect(invalid.status).toBe(400);
-    expect(str(invalid.body, 'error.code')).toBe('VALIDATION_ERROR');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
   });
 
@@ -354,21 +358,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   let first: { idOrder: number; idPayment: number };
   let idOrderLine: number;
-
-  it('refuses to put more units in the cart than the stock available', async () => {
-    const above = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 21,
-    });
-    expect(above.status).toBe(409);
-    const error = above.body as { error: { code: string; message: string } };
-    expect(error.error.code).toBe('INSUFFICIENT_STOCK');
-    expect(error.error.message).toBe('Only 20 units are available.');
-
-    const exact = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 20,
-    });
-    expect(exact.status).toBe(200);
-  });
 
   it('sells a product in packs that share one stock: 54 units are 9 bags of 6 and 4 dozens, and 50 are 8 bags', async () => {
     const idPackCategory = await seedCategory(`IT Packs ${runId}`);
@@ -437,29 +426,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       looseUnits: 2,
       available: 8,
     });
-
-    // El carrito cuenta paquetes: 8 bolsas caben, 9 no
-    const tooMany = await as(customerB.token, api().put(`/api/v1/cart/items/${idBag}`)).send({
-      quantity: 9,
-    });
-    expect(tooMany.status).toBe(409);
-    expect((tooMany.body as { error: { message: string } }).error.message).toBe(
-      'Only 8 units are available.',
-    );
-    const fits = await as(customerB.token, api().put(`/api/v1/cart/items/${idBag}`)).send({
-      quantity: 8,
-    });
-    expect(fits.status).toBe(200);
-    await as(customerB.token, api().delete(`/api/v1/cart/items/${idBag}`));
   });
 
   it('prices the cart in the database and offers the deposit with the bank accounts', async () => {
-    const cart = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 2,
-    });
-    expect(cart.status).toBe(200);
-    expect(str(cart.body, 'total')).toBe('200.00');
-    expect(num(cart.body, 'itemCount')).toBe(2);
+    await putInCart(customerA.token, idVariant, 2);
 
     const methods = await get(
       customerA.token,
@@ -886,18 +856,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(await names()).not.toContain('renamed');
   });
 
-  it('lets a guest check out with a deposit and recover the order, while made-to-order products and personalisation need an account', async () => {
-    // Un producto por encargo (pide dos días) y uno del mismo día (el de los demás flujos)
-    const idCustomCategory = await seedCategory(`IT Custom ${runId}`);
-    const idCustomProduct = await seedProduct(idCustomCategory, `IT Custom cake ${runId}`, 2);
-    const idCustomVariant = await seedVariant({
-      productId: idCustomProduct,
-      sku: `ITC${runId}`.toUpperCase(),
-      price: '300.00',
-      attributes: [{ name: 'Size', value: 'L' }],
-    });
-    await seedStock(idCustomVariant, 5);
-
+  it('lets a guest check out with a deposit and recover the order', async () => {
     // La cuenta de invitado y su sesión las abre el backend .NET (su propia suite las prueba): aquí se siembra la cuenta y se firma su token
     const startGuest = async (): Promise<{ token: string; idUser: number }> => {
       const [created] = await rowsOf(
@@ -913,33 +872,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     };
     const guest = await startGuest();
 
-    // Una cuenta de invitado no pide productos por encargo ni personalización; un visitante con token tampoco
-    const tooCustom = await as(
-      guest.token,
-      api().put(`/api/v1/cart/items/${idCustomVariant}`),
-    ).send({
-      quantity: 1,
-    });
-    expect(tooCustom.status).toBe(422);
-    expect(str(tooCustom.body, 'error.code')).toBe('ACCOUNT_REQUIRED');
-    const personalised = await as(guest.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 1,
-      inscription: 'Happy birthday',
-    });
-    expect(personalised.status).toBe(422);
-    expect(str(personalised.body, 'error.code')).toBe('ACCOUNT_REQUIRED');
-    const visitor = await api()
-      .put(`/api/v1/cart/items/${idCustomVariant}`)
-      .set('X-Cart-Token', '11111111-1111-4111-8111-111111111111')
-      .send({ quantity: 1 });
-    expect(visitor.status).toBe(422);
-    expect(str(visitor.body, 'error.code')).toBe('ACCOUNT_REQUIRED');
-
-    // Un producto del mismo día sí (el cupón, que es de las cuentas registradas, lo prueba la suite de .NET)
-    const cart = await as(guest.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 2,
-    });
-    expect(cart.status).toBe(200);
+    // Que una cuenta de invitado no pida productos por encargo ni personalización lo prueba la suite de .NET
+    // Un producto del mismo día sí (el cupón, que es de las cuentas registradas, también)
+    await putInCart(guest.token, idVariant, 2);
     // Sin correo de contacto no se crea el pedido
     const idAddress = await seedAddress(guest.token, 'Guest Buyer');
     const started = await post(guest.token, '/checkout/start');
@@ -978,10 +913,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const idBranch = await seedBranch(branchName);
 
     // La fecha ya no se elige: el sistema la estima y el depósito está disponible para ella
-    const cart = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 1,
-    });
-    expect(cart.status).toBe(200);
+    await putInCart(customerA.token, idVariant, 1);
     const methods = await get(customerA.token, '/checkout/payment-methods');
     expect(methods.status).toBe(200);
     expect(str(methods.body, 'estimatedDeliveryDate')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -1042,10 +974,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((await api().get('/api/v1/bank-accounts')).status).toBe(401);
 
     // Un cliente con carrito: para una entrega no hay efectivo; para una recogida sí
-    const cart = await as(customerA.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({
-      quantity: 1,
-    });
-    expect(cart.status).toBe(200);
+    await putInCart(customerA.token, idVariant, 1);
     const forDelivery = await get(customerA.token, '/checkout/payment-methods?fulfilment=Delivery');
     expect(JSON.stringify(forDelivery.body)).not.toContain(title);
     const forPickup = await get(customerA.token, '/checkout/payment-methods?fulfilment=Pickup');
@@ -1112,12 +1041,14 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       rowsOf(
         `UPDATE dbo.PaymentMethods SET IsActive = ${active} WHERE IDPaymentMethod = ${idCash}; SELECT 1 AS Done;`,
       );
-    await as(customerB.token, api().put(`/api/v1/cart/items/${idVariant}`)).send({ quantity: 1 });
+    await putInCart(customerB.token, idVariant, 1);
     await activate(0);
     expect(await offered()).not.toContain(title);
     await activate(1);
     expect(await offered()).toContain(title);
-    await as(customerB.token, api().delete(`/api/v1/cart/items/${idVariant}`));
+    await admin.query(
+      `DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM dbo.Carts WHERE IDUser = ${userOf(customerB.token)})`,
+    );
   });
 
   it('lets anyone follow an order with its number and email, and nobody else', async () => {

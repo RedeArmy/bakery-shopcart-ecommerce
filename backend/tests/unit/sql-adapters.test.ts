@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
-import { createSqlCartRepository } from '../../src/modules/cart/infrastructure/sql-cart-repository.js';
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
 import { createSqlOrdersRepository } from '../../src/modules/orders/infrastructure/sql-orders-repository.js';
@@ -55,36 +54,7 @@ type Case = [
   outputs?: string[],
 ];
 
-const guest = { guestToken: 'x' };
-
 const cases: Case[] = [
-  // Carrito
-  [
-    'cart get (guest)',
-    (e) => createSqlCartRepository(e).get(guest),
-    'dbo.SP_Cart_Get',
-    ['IDUser', 'GuestToken'],
-  ],
-  [
-    'cart setItem',
-    (e) => createSqlCartRepository(e).setItem({ userId: 1 }, 2, 3, null),
-    'dbo.SP_Cart_SetItemQuantity',
-    ['IDUser', 'GuestToken', 'IDVariant', 'Quantity', 'Inscription'],
-    ['IDCart'],
-  ],
-  [
-    'cart removeItem',
-    (e) => createSqlCartRepository(e).removeItem(guest, 2),
-    'dbo.SP_Cart_RemoveItem',
-    ['IDUser', 'GuestToken', 'IDVariant'],
-  ],
-  [
-    'mergeGuest',
-    (e) => createSqlCartRepository(e).mergeGuest(1, 'x'),
-    'dbo.SP_Cart_MergeGuest',
-    ['IDUser', 'GuestToken'],
-    ['IDCart'],
-  ],
   // Inventario
   // Auditoría
   [

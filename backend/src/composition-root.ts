@@ -1,6 +1,5 @@
 import type { Express } from 'express';
 import { createAuditModule } from './modules/audit/index.js';
-import { createCartModule } from './modules/cart/index.js';
 import { createCheckoutModule } from './modules/checkout/index.js';
 import { createDashboardModule } from './modules/dashboard/index.js';
 import { createOrdersModule } from './modules/orders/index.js';
@@ -112,7 +111,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
   });
 
   const routers = [
-    createCartModule(kit).router,
     // Fase 1: sin pasarela de tarjeta; la Fase 2 la activa con las credenciales de Recurrente
     createCheckoutModule(kit, { cardAvailable: false }).router,
     createOrdersModule(kit).router,
