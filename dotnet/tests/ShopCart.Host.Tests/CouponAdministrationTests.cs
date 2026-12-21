@@ -592,7 +592,9 @@ public sealed class CouponAdministrationTests(ShopCartDatabaseFixture database) 
     }
 
     [Theory]
-    [InlineData("INSERT INTO dbo.Coupons (Code, Type, Value, StartsAt, EndsAt) VALUES (N'PRUEBACUPAPP', N'FixedAmount', 1.00, '2030-01-01', '2030-02-01')", true)]
+    [InlineData("INSERT INTO dbo.VW_Coupon_Creations (Code, Type, Value, StartsAt, EndsAt) VALUES (N'PRUEBACUPAPP', N'FixedAmount', 1.00, '2030-01-01', '2030-02-01')", true)]
+    [InlineData("INSERT INTO dbo.Coupons (Code, Type, Value, StartsAt, EndsAt) VALUES (N'PRUEBACUPAPP2', N'FixedAmount', 1.00, '2030-01-01', '2030-02-01')", false)]
+    [InlineData("INSERT INTO dbo.Coupons (Code, Type, Value, StartsAt, EndsAt, UsageCount) VALUES (N'PRUEBACUPAPP3', N'FixedAmount', 1.00, '2030-01-01', '2030-02-01', 3)", false)]
     [InlineData("UPDATE dbo.Coupons SET IsActive = IsActive WHERE Code = N'PRUEBACUPNADA'", true)]
     [InlineData("UPDATE dbo.Coupons SET Code = Code WHERE Code = N'PRUEBACUPNADA'", false)]
     [InlineData("UPDATE dbo.Coupons SET UsageCount = UsageCount WHERE Code = N'PRUEBACUPNADA'", false)]
@@ -613,5 +615,14 @@ public sealed class CouponAdministrationTests(ShopCartDatabaseFixture database) 
         {
             error.ShouldNotBeNull().ShouldContain("denied");
         }
+    }
+
+    [Fact]
+    public async Task A_coupon_is_created_through_a_view_that_has_no_column_for_the_uses()
+    {
+        var error = await database.AsApplicationAsync(
+            "INSERT INTO dbo.VW_Coupon_Creations (Code, Type, Value, StartsAt, EndsAt, UsageCount) VALUES (N'PRUEBACUPAPP4', N'FixedAmount', 1.00, '2030-01-01', '2030-02-01', 3)");
+
+        error.ShouldNotBeNull().ShouldContain("UsageCount");
     }
 }

@@ -87,6 +87,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0041 | `V0041__retire_the_inventory_procedures.sql` | Retire the inventory procedures | Objects | Medium | Draft |
 | V0042 | `V0042__grant_coupon_administration_to_the_dotnet_role.sql` | Grant coupon administration to the .NET role | Security | Medium | Draft |
 | V0043 | `V0043__retire_the_coupon_administration_procedures.sql` | Retire the coupon administration procedures | Objects | Medium | Draft |
+| V0044 | `V0044__create_coupons_through_a_view.sql` | Create coupons through a view | Security | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -856,7 +857,7 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | SHA-256 | `8d25b9f486684a26ea33e95b5ccac66185f61f26d80fdd2ff10796868a2e3cf9` |
 | Description | Lets the .NET backend list, create, edit, deactivate, reactivate and delete coupons |
 | Objects created, altered or dropped | `shopcart_reader` reads `Coupons` and, by the one column it looks up, `CouponUsages` and `Carts`; `shopcart_writer` inserts, updates (never `Code` or `UsageCount`) and deletes `Coupons`, and clears `Carts.IDCoupon` |
-| Key rules | The code identifies the coupon and the order creation moves the uses, so the login cannot update either. SQL Server has no column-level `INSERT`: a new coupon leaves the uses at their default of zero |
+| Key rules | The code identifies the coupon and the order creation moves the uses, so the login cannot update either. SQL Server has no column-level `INSERT`, so V0044 moves the creation to a view without the uses |
 | Depends on | V0041 |
 | Data migration | None |
 | Online impact | Metadata only |
@@ -882,6 +883,25 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Compatibility | The six move to the .NET tests as the reference of the parity tests |
 | Rollback | Restore the files of `db/objects/procedures` from git history and apply them again |
 | Tests | `CouponAdministrationTests`; the tSQLt tests of the six procedures are removed |
+| Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0044: Create coupons through a view
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0044__create_coupons_through_a_view.sql` |
+| SHA-256 | `a00e562762557a0e7967ed42ac9e7c510c616f1d866d00e9434291cb1061a19a` |
+| Description | Closes the one gap of V0042: the application login could create a coupon with any number of uses |
+| Objects created, altered or dropped | Creates `VW_Coupon_Creations`, the columns of `Coupons` without `UsageCount`; grants `shopcart_writer` `INSERT` on it and `SELECT (IDCoupon)`; revokes `INSERT` on `Coupons` |
+| Key rules | SQL Server has no column-level `INSERT`, so the restriction is a view that does not have the column: the insert cannot write the uses and the table gives them their default of zero. It is a constraint of the database, not logic in a procedure |
+| Depends on | V0042 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps running procedures, so it is not affected |
+| Rollback | `GRANT INSERT ON dbo.Coupons TO shopcart_writer;` and `DROP VIEW dbo.VW_Coupon_Creations;` |
+| Tests | `CouponAdministrationTests` checks that the account can create through the view and cannot insert into the table or write the uses |
 | Author, date | Eder Yafeth Garcia Quiroa, 20 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
@@ -991,3 +1011,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 18 December 2026 | V0038 added: the two unused reads are retired | Eder Yafeth Garcia Quiroa |
 | 19 December 2026 | V0039 added: the second factor of the staff | Eder Yafeth Garcia Quiroa |
 | 20 December 2026 | V0042 and V0043 added: coupon administration for the .NET role, and its procedures retired | Eder Yafeth Garcia Quiroa |
+| 20 December 2026 | V0044 added: coupons are created through a view that has no column for the uses | Eder Yafeth Garcia Quiroa |

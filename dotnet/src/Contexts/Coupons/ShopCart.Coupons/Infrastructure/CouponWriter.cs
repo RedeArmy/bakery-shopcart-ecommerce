@@ -69,6 +69,23 @@ internal sealed class CouponWriter(CouponsDbContext database)
         return fields.Where(field => withNulls || field.Value is not null).ToDictionary(field => field.Key, field => field.Value);
     }
 
+    /// <summary>La foto de un cupón recién creado: sus usos son cero.</summary>
+    public static IReadOnlyDictionary<string, object?> Snapshot(CouponCreationRow row) =>
+        Snapshot(new CouponRow
+        {
+            Id = row.Id,
+            Code = row.Code,
+            Type = row.Type,
+            Value = row.Value,
+            MinimumAmount = row.MinimumAmount,
+            StartsAt = row.StartsAt,
+            EndsAt = row.EndsAt,
+            TotalUsageLimit = row.TotalUsageLimit,
+            PerCustomerUsageLimit = row.PerCustomerUsageLimit,
+            CategoryId = row.CategoryId,
+            IsActive = row.IsActive,
+        });
+
     // FOR JSON omite la fracción cuando los milisegundos son cero y, si no, escribe los tres dígitos
     private static string Instant(DateTime value) =>
         value.ToString(value.Millisecond == 0 ? "yyyy-MM-dd'T'HH:mm:ss" : "yyyy-MM-dd'T'HH:mm:ss.fff", CultureInfo.InvariantCulture);

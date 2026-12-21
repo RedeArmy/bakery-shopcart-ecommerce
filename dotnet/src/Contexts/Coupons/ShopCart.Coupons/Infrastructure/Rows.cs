@@ -28,6 +28,34 @@ internal sealed class CouponRow
     public bool IsActive { get; set; }
 }
 
+/// <summary>
+/// El alta de un cupón, por la vista que no tiene los usos (V0044): la cuenta de la aplicación no puede escribirlos al crear.
+/// </summary>
+internal sealed class CouponCreationRow
+{
+    public int Id { get; set; }
+
+    public string Code { get; init; } = string.Empty;
+
+    public string Type { get; init; } = string.Empty;
+
+    public decimal Value { get; init; }
+
+    public decimal MinimumAmount { get; init; }
+
+    public DateTime StartsAt { get; init; }
+
+    public DateTime EndsAt { get; init; }
+
+    public int? TotalUsageLimit { get; init; }
+
+    public int? PerCustomerUsageLimit { get; init; }
+
+    public int? CategoryId { get; init; }
+
+    public bool IsActive { get; init; }
+}
+
 /// <summary>De una categoría, solo si existe y está activa.</summary>
 internal sealed class CategoryRef
 {
