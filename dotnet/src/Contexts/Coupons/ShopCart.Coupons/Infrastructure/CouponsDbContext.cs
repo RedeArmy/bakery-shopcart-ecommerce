@@ -5,11 +5,13 @@ namespace ShopCart.Coupons.Infrastructure;
 
 /// <summary>
 /// Los cupones. El esquema lo crean los scripts V* (no hay migraciones de EF, ADR-0032) y la cuenta de la aplicación solo puede
-/// cambiar lo que la administración edita: ni el código ni los usos (V0042).
+/// cambiar lo que la administración edita: ni el código ni los usos (V0042). Un cupón nuevo entra por una vista sin los usos (V0044).
 /// </summary>
 internal sealed class CouponsDbContext(DbContextOptions<CouponsDbContext> options) : DbContext(options)
 {
     public DbSet<CouponRow> Coupons => Set<CouponRow>();
+
+    public DbSet<CouponCreationRow> Creations => Set<CouponCreationRow>();
 
     public DbSet<CategoryRef> Categories => Set<CategoryRef>();
 
@@ -24,8 +26,15 @@ internal sealed class CouponsDbContext(DbContextOptions<CouponsDbContext> option
             coupon.Property(row => row.CategoryId).HasColumnName("IDCategory");
             coupon.Property(row => row.Value).HasPrecision(18, 2);
             coupon.Property(row => row.MinimumAmount).HasPrecision(18, 2);
-            // La base pone los usos en cero al crear: el INSERT no los menciona
-            coupon.Property(row => row.UsageCount).HasDefaultValue(0);
+        });
+        modelBuilder.Entity<CouponCreationRow>(creation =>
+        {
+            creation.ToTable("VW_Coupon_Creations", "dbo", table => table.ExcludeFromMigrations());
+            creation.HasKey(row => row.Id);
+            creation.Property(row => row.Id).HasColumnName("IDCoupon").ValueGeneratedOnAdd();
+            creation.Property(row => row.CategoryId).HasColumnName("IDCategory");
+            creation.Property(row => row.Value).HasPrecision(18, 2);
+            creation.Property(row => row.MinimumAmount).HasPrecision(18, 2);
         });
         modelBuilder.Entity<CategoryRef>(category =>
         {

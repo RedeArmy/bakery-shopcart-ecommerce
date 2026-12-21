@@ -31,7 +31,7 @@ internal sealed class CreateCouponHandler(CouponsDbContext database, CouponWrite
                 return Result.Failure<CouponIdResponse>(CouponRules.CategoryNotFound);
             }
 
-            var row = new CouponRow
+            var row = new CouponCreationRow
             {
                 Code = command.Code,
                 Type = details.Type,
@@ -44,7 +44,7 @@ internal sealed class CreateCouponHandler(CouponsDbContext database, CouponWrite
                 CategoryId = details.CategoryId,
                 IsActive = true,
             };
-            database.Coupons.Add(row);
+            database.Creations.Add(row);
             // Se guarda ya para conocer el identificador que anota la bitácora. Un código repetido, también uno que solo se
             // distingue por mayúsculas (la colación), lo rechaza el índice único
             if (!await writer.TrySaveAsync(token))
