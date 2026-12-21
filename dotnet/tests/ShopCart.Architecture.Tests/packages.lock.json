@@ -667,6 +667,12 @@
           "ShopCart.SharedKernel": "[1.0.0, )"
         }
       },
+      "shopcart.pricing": {
+        "type": "Project",
+        "dependencies": {
+          "ShopCart.SharedKernel": "[1.0.0, )"
+        }
+      },
       "shopcart.sharedkernel": {
         "type": "Project"
       },

@@ -11,6 +11,7 @@ using ShopCart.Payments;
 using ShopCart.PersistenceKernel;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
+using ShopCart.Pricing.Domain;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 using Shouldly;
@@ -31,12 +32,13 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Payments = typeof(PaymentsModule).Assembly;
     private static readonly Assembly Inventory = typeof(InventoryModule).Assembly;
     private static readonly Assembly Coupons = typeof(CouponsModule).Assembly;
+    private static readonly Assembly Pricing = typeof(CartPricing).Assembly;
     private static readonly Assembly WebKernel = typeof(ApiResults).Assembly;
     private static readonly Assembly PersistenceKernel = typeof(AuditRow).Assembly;
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
-    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments", "Inventory", "Coupons"];
+    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments", "Inventory", "Coupons", "Pricing"];
 
     public static TheoryData<string> ContextNames => new(AllContexts);
 
@@ -51,6 +53,7 @@ public sealed class DependencyRulesTests
         "Payments" => Payments,
         "Inventory" => Inventory,
         "Coupons" => Coupons,
+        "Pricing" => Pricing,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -62,6 +65,17 @@ public sealed class DependencyRulesTests
         "Asp.Versioning",
         "OpenTelemetry",
     ];
+
+    [Fact]
+    public void The_pricing_rules_are_pure_they_depend_on_no_framework_and_no_other_context()
+    {
+        var result = Types.InAssembly(Pricing)
+            .ShouldNot()
+            .HaveDependencyOnAny([.. Frameworks, "ShopCart.Platform", "ShopCart.WebKernel", "ShopCart.PersistenceKernel", "ShopCart.Host"])
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue(Describe(result));
+    }
 
     [Fact]
     public void The_shared_kernel_depends_on_nothing_of_the_system_or_a_framework()
@@ -184,7 +198,7 @@ public sealed class DependencyRulesTests
     {
         var result = Types.InAssembly(WebKernel)
             .ShouldNot()
-            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Dashboard", "ShopCart.Inventory", "ShopCart.Coupons", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
+            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Dashboard", "ShopCart.Inventory", "ShopCart.Coupons", "ShopCart.Pricing", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Los precios son reglas puras: sin E/S, sin framework web ni de datos. Solo el núcleo compartido -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ShopCart.SharedKernel\ShopCart.SharedKernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShopCart.Host.Tests" />
+  </ItemGroup>
+</Project>
