@@ -109,6 +109,35 @@ public sealed class RateLimitTests(ShopCartDatabaseFixture database) : IAsyncLif
         (await Get("/health/live", client: "10.0.0.6")).Status.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task A_visitor_who_changes_the_cart_token_on_every_request_is_stopped_by_the_address()
+    {
+        // 60 por minuto cada token, pero la dirección suma como mucho el triple
+        for (var count = 0; count < 180; count++)
+        {
+            (await Get("/api/v1/cart", "10.0.1.1", visitor: Guid.NewGuid().ToString())).Status.ShouldNotBe(HttpStatusCode.TooManyRequests);
+        }
+
+        var rejected = await Get("/api/v1/cart", "10.0.1.1", visitor: Guid.NewGuid().ToString());
+
+        rejected.Status.ShouldBe(HttpStatusCode.TooManyRequests);
+        rejected.Body!["error"]!["code"]!.GetValue<string>().ShouldBe("RATE_LIMITED");
+    }
+
+    [Fact]
+    public async Task Two_visitors_on_the_same_address_keep_a_limit_of_their_own()
+    {
+        var first = Guid.NewGuid().ToString();
+        var second = Guid.NewGuid().ToString();
+        for (var count = 0; count < 60; count++)
+        {
+            (await Get("/api/v1/cart", "10.0.1.2", visitor: first)).Status.ShouldNotBe(HttpStatusCode.TooManyRequests);
+        }
+
+        (await Get("/api/v1/cart", "10.0.1.2", visitor: first)).Status.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await Get("/api/v1/cart", "10.0.1.2", visitor: second)).Status.ShouldNotBe(HttpStatusCode.TooManyRequests);
+    }
+
     private async Task Exhaust(string client)
     {
         for (var count = 0; count < Limit; count++)
@@ -117,11 +146,16 @@ public sealed class RateLimitTests(ShopCartDatabaseFixture database) : IAsyncLif
         }
     }
 
-    private async Task<Reply> Get(string path, string client)
+    private async Task<Reply> Get(string path, string client, string? visitor = null)
     {
         using var http = _factory!.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Add("X-Forwarded-For", client);
+        if (visitor is not null)
+        {
+            request.Headers.Add("X-Cart-Token", visitor);
+        }
+
         using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var headers = response.Headers.Concat(response.Content.Headers).ToDictionary(pair => pair.Key, pair => pair.Value.FirstOrDefault(), StringComparer.OrdinalIgnoreCase);

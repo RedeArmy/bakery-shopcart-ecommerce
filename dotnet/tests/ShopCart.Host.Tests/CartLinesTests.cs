@@ -259,6 +259,23 @@ public sealed class CartLinesTests(ShopCartDatabaseFixture database) : IAsyncLif
     }
 
     [Fact]
+    public async Task Two_accounts_using_the_same_idempotency_key_never_see_each_others_answer()
+    {
+        // La llave se arma al correr: ningún literal con forma de secreto entra en el repositorio
+        var key = $"prueba-lin-{Guid.NewGuid():N}";
+        var twinToken = TestTokens.Sign(subject: _twin.ToString(CultureInfo.InvariantCulture));
+
+        var mine = await SendAsync(database, HttpMethod.Put, $"{Path}/items/{_cookie}", Token, """{"quantity":2}""", null, key);
+        var theirs = await SendAsync(database, HttpMethod.Put, $"{Path}/items/{_cookie}", twinToken, """{"quantity":5}""", null, key);
+
+        mine.Status.ShouldBe(HttpStatusCode.OK);
+        theirs.Status.ShouldBe(HttpStatusCode.OK);
+        theirs.Replayed.ShouldBeFalse();
+        (await LinesOfAsync(_customer)).ShouldBe($"{_cookie}:2:-");
+        (await LinesOfAsync(_twin)).ShouldBe($"{_cookie}:5:-");
+    }
+
+    [Fact]
     public async Task More_than_the_stock_is_refused_with_the_units_left_and_exactly_the_stock_is_accepted()
     {
         var above = await SetAsync(_cake, 11);
