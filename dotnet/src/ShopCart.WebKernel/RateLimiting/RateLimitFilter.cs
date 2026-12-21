@@ -37,10 +37,20 @@ public static class RateLimitFilter
         });
 
     // La cuenta que presentó el token (su sub) si la política cuenta por cuenta y hay sesión; en cualquier otro caso, la dirección del cliente
-    private static string ClientKey(HttpContext context, RateLimitPolicy policy) =>
-        policy.PerAccount && context.User.FindFirst("sub")?.Value is { Length: > 0 } account
-            ? $"user:{account}"
-            : $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+    private static string ClientKey(HttpContext context, RateLimitPolicy policy)
+    {
+        if (policy.PerAccount && context.User.FindFirst("sub")?.Value is { Length: > 0 } account)
+        {
+            return $"user:{account}";
+        }
+
+        if (policy.VisitorHeader is { } header && context.Request.Headers[header].ToString() is { Length: > 0 } visitor)
+        {
+            return $"visitor:{visitor}";
+        }
+
+        return $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+    }
 
     /// <summary>Registra el almacén de contadores; el Host lo llama una vez.</summary>
     public static IServiceCollection AddRateLimiting(this IServiceCollection services)

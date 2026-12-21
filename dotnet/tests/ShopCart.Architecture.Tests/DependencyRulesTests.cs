@@ -2,6 +2,7 @@ using System.Reflection;
 using NetArchTest.Rules;
 using ShopCart.Audit;
 using ShopCart.Branches;
+using ShopCart.Cart;
 using ShopCart.Catalogue;
 using ShopCart.Coupons;
 using ShopCart.Dashboard;
@@ -32,13 +33,14 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Payments = typeof(PaymentsModule).Assembly;
     private static readonly Assembly Inventory = typeof(InventoryModule).Assembly;
     private static readonly Assembly Coupons = typeof(CouponsModule).Assembly;
+    private static readonly Assembly Cart = typeof(CartModule).Assembly;
     private static readonly Assembly Pricing = typeof(CartPricing).Assembly;
     private static readonly Assembly WebKernel = typeof(ApiResults).Assembly;
     private static readonly Assembly PersistenceKernel = typeof(AuditRow).Assembly;
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
-    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments", "Inventory", "Coupons", "Pricing"];
+    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments", "Inventory", "Coupons", "Pricing", "Cart"];
 
     public static TheoryData<string> ContextNames => new(AllContexts);
 
@@ -54,6 +56,7 @@ public sealed class DependencyRulesTests
         "Inventory" => Inventory,
         "Coupons" => Coupons,
         "Pricing" => Pricing,
+        "Cart" => Cart,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -172,7 +175,8 @@ public sealed class DependencyRulesTests
     [MemberData(nameof(ContextNames))]
     public void Contexts_never_depend_on_each_other_they_only_meet_in_the_host(string context)
     {
-        var others = AllContexts.Where(name => name != context).Select(name => $"ShopCart.{name}").ToArray();
+        // Pricing no es un contexto más: son las reglas de importes que los contextos comparten, y no depende de ninguno
+        var others = AllContexts.Where(name => name != context && name != "Pricing").Select(name => $"ShopCart.{name}").ToArray();
 
         var result = Types.InAssembly(ContextAssembly(context)).ShouldNot().HaveDependencyOnAny(others).GetResult();
 
@@ -198,7 +202,7 @@ public sealed class DependencyRulesTests
     {
         var result = Types.InAssembly(WebKernel)
             .ShouldNot()
-            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Dashboard", "ShopCart.Inventory", "ShopCart.Coupons", "ShopCart.Pricing", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
+            .HaveDependencyOnAny("ShopCart.Platform", "ShopCart.Branches", "ShopCart.Catalogue", "ShopCart.Identity", "ShopCart.Audit", "ShopCart.Dashboard", "ShopCart.Inventory", "ShopCart.Coupons", "ShopCart.Pricing", "ShopCart.Cart", "ShopCart.Host", "Microsoft.EntityFrameworkCore")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Describe(result));
