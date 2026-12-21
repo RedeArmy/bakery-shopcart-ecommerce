@@ -39,7 +39,7 @@ The nine modules of the brief are built end to end: the database, the backend an
 | RF-08 Dashboard and reports | Complete, with its charts in the frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Audit log | Complete | [Data model](docs/database/er-diagram.md) |
 
-The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 483 for the database (tSQLt), 16 concurrency scenarios with real connections, 22 HTTP flows against SQL Server and more than 550 unit tests.
+The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 447 for the database (tSQLt), 16 concurrency scenarios with real connections, 21 HTTP flows against SQL Server and more than 550 unit tests.
 
 ## 3. Architecture
 
@@ -64,7 +64,7 @@ flowchart LR
 | Domain | `domain/` | Pure rules, with no Express and no SQL |
 | Infrastructure | `infrastructure/sql-*-repository.ts` | The only place that calls a stored procedure, with typed parameters |
 
-Example, `PUT /api/v1/cart/items/{id}`: `cart.routes.ts` validates the quantity (1 to 99) and takes the user from the token, calls `CartRepository.setItem`, and `sql-cart-repository.ts` runs `SP_Cart_SetItemQuantity`, which is the one that checks the stock. Everything is wired in a single place, `backend/src/composition-root.ts`. The logic that has to be atomic lives in the stored procedures ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)); the backend orchestrates and never calculates amounts.
+Example, `POST /api/v1/checkout/start`: `checkout.routes.ts` takes the user from the token, `CheckoutService.start` checks that the cart is not empty and has no line that can no longer be bought, and `sql-checkout-repository.ts` runs `SP_Inventory_ReserveStock`, which is the one that holds the stock. Everything is wired in a single place, `backend/src/composition-root.ts`. The logic that has to be atomic lives in the stored procedures ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)); the backend orchestrates and never calculates amounts.
 
 The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **95 operations**:
 
@@ -117,7 +117,7 @@ The brief leaves some decisions open on purpose. These are the positions taken; 
 
 ## 6. Data model and lifecycle
 
-The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 41 tables, 51 stored procedures, 22 table functions, 6 views and 11 triggers. Summary of the main relationships:
+The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 41 tables, 48 stored procedures, 21 table functions, 6 views and 11 triggers. Summary of the main relationships:
 
 ```mermaid
 erDiagram
@@ -270,10 +270,10 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 | What is tested | Command |
 |---|---|
 | Unit tests of the backend, the runner and the scripts | `npm test` |
-| 483 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
+| 447 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
 | 16 concurrency scenarios with real connections | `npm run sql:concurrency` |
-| HTTP flows against SQL Server (22) | `npm run test:integration -w backend`, with the test server migrated ([commands](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
-| Procedure coverage by tests (51 of 51) | `npm run sql:coverage` |
+| HTTP flows against SQL Server (21) | `npm run test:integration -w backend`, with the test server migrated ([commands](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
+| Procedure coverage by tests (48 of 48) | `npm run sql:coverage` |
 | Timings of lists and reports with 50,000 orders | `npm run sql:bench` |
 
 ## 9. Commands
@@ -334,7 +334,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Delivery status
 
-**Phase 1, database and backend: complete.** 46 migrations, 51 procedures, the 95-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
+**Phase 1, database and backend: complete.** 48 migrations, 48 procedures, the 95-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. The runner creates them, the stock and the coupons through their procedures, and repeating the step duplicates nothing ([details and how to see each coupon message](docs/operations/demo-data.md)). The Postman collection still creates its own data.
 
