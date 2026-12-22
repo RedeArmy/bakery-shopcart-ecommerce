@@ -17,6 +17,8 @@ The order number is consecutive (`PED-AAAA-NNNNNN`), so a lookup by the number a
 - **It is rate limited by IP** (10 per minute, `orderTracking`) because it has no session to count on, and the email is compared in the database (`SP_Orders_Track`), case-insensitively.
 - **The recovery code section is removed from the checkout and the payment page.** The route `/recover` and the API that issue and redeem the code remain for now: nothing in the interface feeds them, and removing them is a separate decision.
 
+Since V0050 the .NET backend serves this route with the same rules and `SP_Orders_Track` is retired.
+
 ## Consequences
 
 - One new procedure (`SP_Orders_Track`, `R0307`), one operation (89) and one section on the home page; no migration.

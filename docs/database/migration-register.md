@@ -92,6 +92,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0046 | `V0046__retire_the_cart_coupon_procedures.sql` | Retire the cart coupon procedures | Objects | Medium | Draft |
 | V0047 | `V0047__grant_cart_lines_and_merge_to_the_dotnet_role.sql` | Grant cart lines and merge to the .NET role | Security | Medium | Draft |
 | V0048 | `V0048__retire_the_cart_line_procedures.sql` | Retire the cart line procedures | Objects | Medium | Draft |
+| V0049 | `V0049__grant_order_reads_to_the_dotnet_role.sql` | Grant order reads to the .NET role | Security | Low | Draft |
+| V0050 | `V0050__retire_the_order_list_and_tracking_procedures.sql` | Retire the order list and tracking procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1002,6 +1004,44 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0049: Grant order reads to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0049__grant_order_reads_to_the_dotnet_role.sql` |
+| SHA-256 | `695fabc1ea208be07860702b6e7e321032fb92c3e84e4482017cf2e26539ef63` |
+| Description | Lets the .NET backend list, show and track orders |
+| Objects created, altered or dropped | `shopcart_reader` reads the remaining columns of `OrderLines` that an order shows, `OrderStatuses`, `OrderStatusHistory`, `PaymentStatuses`, `Payments.IDOrder` and four columns of `PaymentStatusHistory` |
+| Key rules | Read only. Amounts, proofs and provider data of a payment stay unreadable |
+| Depends on | V0020 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps running procedures, so it is not affected |
+| Rollback | Revoke the same grants |
+| Tests | `OrderReadsTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 21 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0050: Retire the order list and tracking procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0050__retire_the_order_list_and_tracking_procedures.sql` |
+| SHA-256 | `e229aaa702f52e136518a0115f1f7f195d68ff97b0fb79469c58737455be3ec2` |
+| Description | Drops `SP_Orders_List` and `SP_Orders_Track`, replaced by the .NET backend |
+| Objects created, altered or dropped | Drops the two procedures and marks them as no longer current in `ObjectVersions` |
+| Key rules | The same filters, ownership and answers in C#. The procedures stay as reference under `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures`. `SP_Orders_GetDetail` stays: Express answers with it after cancelling, changing a status and returning |
+| Depends on | V0049 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express no longer calls them and nginx sends the order reads to .NET |
+| Rollback | Restore the two files from git history and apply them again |
+| Tests | `OrderReadsTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 21 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1094,3 +1134,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 20 December 2026 | V0044 added: coupons are created through a view that has no column for the uses | Eder Yafeth Garcia Quiroa |
 | 20 December 2026 | V0045 and V0046 added: cart reads and coupon changes for the .NET role, and the cart coupon procedures retired | Eder Yafeth Garcia Quiroa |
 | 21 December 2026 | V0047 and V0048 added: cart lines and merge for the .NET role, and the cart line procedures retired | Eder Yafeth Garcia Quiroa |
+| 21 December 2026 | V0049 and V0050 added: order reads for the .NET role, and the order list and tracking procedures retired | Eder Yafeth Garcia Quiroa |
