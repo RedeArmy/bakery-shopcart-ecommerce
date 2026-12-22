@@ -10,6 +10,7 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <ProjectReference Include="..\Contexts\Audit\ShopCart.Audit\ShopCart.Audit.csproj" />
+    <ProjectReference Include="..\Contexts\Orders\ShopCart.Orders\ShopCart.Orders.csproj" />
     <ProjectReference Include="..\Contexts\Dashboard\ShopCart.Dashboard\ShopCart.Dashboard.csproj" />
     <ProjectReference Include="..\Contexts\Branches\ShopCart.Branches\ShopCart.Branches.csproj" />
     <ProjectReference Include="..\Contexts\Catalogue\ShopCart.Catalogue\ShopCart.Catalogue.csproj" />

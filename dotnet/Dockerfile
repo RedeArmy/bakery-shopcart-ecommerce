@@ -23,6 +23,7 @@ COPY dotnet/src/Contexts/Cart/ShopCart.Cart/ShopCart.Cart.csproj dotnet/src/Cont
 COPY dotnet/src/Contexts/Branches/ShopCart.Branches/ShopCart.Branches.csproj dotnet/src/Contexts/Branches/ShopCart.Branches/packages.lock.json src/Contexts/Branches/ShopCart.Branches/
 COPY dotnet/src/Contexts/Platform/ShopCart.Platform.Domain/ShopCart.Platform.Domain.csproj dotnet/src/Contexts/Platform/ShopCart.Platform.Domain/packages.lock.json src/Contexts/Platform/ShopCart.Platform.Domain/
 COPY dotnet/src/Contexts/Platform/ShopCart.Platform/ShopCart.Platform.csproj dotnet/src/Contexts/Platform/ShopCart.Platform/packages.lock.json src/Contexts/Platform/ShopCart.Platform/
+COPY dotnet/src/Contexts/Orders/ShopCart.Orders/ShopCart.Orders.csproj dotnet/src/Contexts/Orders/ShopCart.Orders/packages.lock.json src/Contexts/Orders/ShopCart.Orders/
 COPY dotnet/src/ShopCart.Host/ShopCart.Host.csproj dotnet/src/ShopCart.Host/packages.lock.json src/ShopCart.Host/
 RUN dotnet restore src/ShopCart.Host/ShopCart.Host.csproj --locked-mode
 

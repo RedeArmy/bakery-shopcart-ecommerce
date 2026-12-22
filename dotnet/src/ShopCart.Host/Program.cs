@@ -14,6 +14,7 @@ using ShopCart.Dashboard;
 using ShopCart.Host.Infrastructure;
 using ShopCart.Identity;
 using ShopCart.Inventory;
+using ShopCart.Orders;
 using ShopCart.Payments;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
@@ -99,6 +100,7 @@ builder.Services.AddCatalogue(_ => DatabaseSettings.ConnectionString(builder.Con
 builder.Services.AddAudit(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 builder.Services.AddDashboard(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 builder.Services.AddIdentity(_ => DatabaseSettings.ConnectionString(builder.Configuration));
+builder.Services.AddOrders(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 builder.Services.AddPayments(_ => DatabaseSettings.ConnectionString(builder.Configuration));
 
 var app = builder.Build();
@@ -137,6 +139,7 @@ app.MapCart();
 app.MapIdentity();
 app.MapAudit();
 app.MapDashboard();
+app.MapOrders();
 app.MapPayments();
 
 await app.RunAsync();

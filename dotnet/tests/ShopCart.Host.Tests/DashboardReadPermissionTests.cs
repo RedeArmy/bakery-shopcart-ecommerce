@@ -23,12 +23,12 @@ public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture databas
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
     [Theory]
-    [InlineData("SELECT Inscription FROM dbo.OrderLines")]
+    [InlineData("SELECT Amount FROM dbo.Payments")]
     [InlineData("SELECT Reason FROM dbo.Returns")]
     [InlineData("SELECT IdempotencyKey FROM dbo.Payments")]
     [InlineData("SELECT ExternalPaymentUrl FROM dbo.Payments")]
     [InlineData("SELECT ExternalReference FROM dbo.Payments")]
-    [InlineData("SELECT * FROM dbo.OrderLines")]
+    [InlineData("SELECT Source FROM dbo.PaymentStatusHistory")]
     [InlineData("SELECT * FROM dbo.Carts")]
     [InlineData("SELECT * FROM dbo.Payments")]
     public async Task Cannot_read_the_free_text_the_tokens_and_the_payment_data(string statement) =>

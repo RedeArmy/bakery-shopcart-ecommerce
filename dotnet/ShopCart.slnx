@@ -6,6 +6,9 @@
     <Project Path="src/ShopCart.WebKernel/ShopCart.WebKernel.csproj" />
   </Folder>
   <Folder Name="/src/Contexts/" />
+  <Folder Name="/src/Contexts/Orders/">
+    <Project Path="src/Contexts/Orders/ShopCart.Orders/ShopCart.Orders.csproj" />
+  </Folder>
   <Folder Name="/src/Contexts/Audit/">
     <Project Path="src/Contexts/Audit/ShopCart.Audit/ShopCart.Audit.csproj" />
   </Folder>

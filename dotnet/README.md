@@ -14,6 +14,7 @@ dotnet/
     Contexts/Catalogue/
       ShopCart.Catalogue/                catalogue: public reads, and everything the administrator writes in it
     Contexts/Payments/
+      ShopCart.Orders/                 the order reads: own and staff lists, detail and public tracking
       ShopCart.Payments/                 payment methods (the first writes through EF Core) and bank accounts of the administrator
     Contexts/Branches/
       ShopCart.Branches/                 pickup branches: the public list and what the administrator writes
@@ -58,7 +59,7 @@ nginx sends the migrated routes to `dotnet-api` (today `/api/v1/platform/` and t
 
 ## Database access
 
-The .NET backend reads tables through EF Core with hand-written mappings (`IEntityTypeConfiguration`); there are no EF migrations, the `V*` scripts own the schema (ADR-0032). The application account cannot read tables (ADR-0002), so each migrated context needs its read access in two places: a `GRANT SELECT` to the role `shopcart_reader` in a new migration (see `V0020`), and nothing else, because the runner adds the account to that role on every start. The dashboard reports (`ShopCart.Dashboard`) read more tables than any other context, so V0023 grants them by column only, leaving out the free text of a customer, the guest cart token and the payment data. Their dates follow Guatemala (UTC-6, no daylight saving time since 2006): a day starts at 06:00 UTC, and `ReportRange` is the one place that knows it. A sale is a paid order that is not cancelled, counted by `PaidAt`, minus its returns (ADR-0009); amounts are added in whole cents and the average ticket rounds half to even (ADR-0019). The reports are not cached in .NET yet: the 30 requests a minute per account bound the load, and Express keeps its own cache for the export.
+The .NET backend reads tables through EF Core with hand-written mappings (`IEntityTypeConfiguration`); there are no EF migrations, the `V*` scripts own the schema (ADR-0032). The application account cannot read tables (ADR-0002), so each migrated context needs its read access in two places: a `GRANT SELECT` to the role `shopcart_reader` in a new migration (see `V0020`), and nothing else, because the runner adds the account to that role on every start. The dashboard reports (`ShopCart.Dashboard`) read more tables than any other context, so V0023 grants them by column only, leaving out the free text of a customer, the guest cart token and the payment data. The order reads (V0049) later added the inscription of an order line, which the order detail shows, so the application account can now read it; the reason of a return and the amounts, references and keys of a payment stay unreadable. Their dates follow Guatemala (UTC-6, no daylight saving time since 2006): a day starts at 06:00 UTC, and `ReportRange` is the one place that knows it. A sale is a paid order that is not cancelled, counted by `PaidAt`, minus its returns (ADR-0009); amounts are added in whole cents and the average ticket rounds half to even (ADR-0019). The reports are not cached in .NET yet: the 30 requests a minute per account bound the load, and Express keeps its own cache for the export.
 
 A schema-level `DENY` beats any `GRANT`, which is why the runner no longer denies anything on the schema: without a `GRANT` the account can neither read nor write a table.
 
