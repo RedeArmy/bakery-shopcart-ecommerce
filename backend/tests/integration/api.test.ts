@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildContainer } from '../../src/composition-root.js';
 import type { Container } from '../../src/composition-root.js';
 import { loadEnv } from '../../src/platform/config/env.js';
+import { camelRow } from '../../src/platform/http/serialise.js';
 import type { RoleName } from '../../src/platform/security/tokens.js';
 import { signAccessToken } from '../support/access-token.js';
 import { createRecorder, loadContract } from '../support/contract.js';
@@ -88,6 +89,32 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
         .send(body as object),
     );
   const get = (token: string, path: string): Test => as(token, api().get(`/api/v1${path}`));
+
+  // Las lecturas de pedidos las sirve el backend .NET (su suite las compara con los procedimientos): aquí se lee el detalle
+  // con el mismo procedimiento que Express usa para responder tras cada cambio
+  async function orderOf(
+    token: string,
+    idOrder: number,
+    asStaff = false,
+  ): Promise<{ status: number; body: Json }> {
+    try {
+      const result = await admin.query(
+        `EXEC dbo.SP_Orders_GetDetail @IDActor = ${userOf(token)}, @AsStaff = ${asStaff ? 1 : 0}, @IDOrder = ${idOrder};`,
+      );
+      return {
+        status: 200,
+        body: camelRow(result.recordset[0] ?? {}, [
+          'Lines',
+          'History',
+          'AllowedActions',
+          'OperatorOnlyActions',
+        ]),
+      };
+    } catch (error) {
+      if ((error as { number?: number }).number === 50404) return { status: 404, body: {} };
+      throw error;
+    }
+  }
 
   async function createStaff(
     role: number,
@@ -346,8 +373,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   // --- Público y seguridad ----------------------------------------------------------------
 
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
-    expect((await api().get('/api/v1/admin/orders')).status).toBe(401);
-    expect((await get(customerA.token, '/admin/orders')).status).toBe(403);
+    expect((await api().get('/api/v1/admin/orders/1/payment')).status).toBe(401);
+    expect((await get(customerA.token, '/admin/orders/1/payment')).status).toBe(403);
     const noKey = await as(customerA.token, api().post('/api/v1/checkout/start')).send({});
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
@@ -481,22 +508,19 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(reused.status).toBe(422);
     expect(str(reused.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REUSED');
 
-    const orders = await get(customerA.token, '/orders');
-    expect(num(orders.body, 'total')).toBe(1);
-    const detail = await get(customerA.token, `/orders/${first.idOrder}`);
+    const detail = await orderOf(customerA.token, first.idOrder);
     expect(str(detail.body, 'statusName')).toBe('PendingPayment');
     expect(str(detail.body, 'total')).toBe('200.00');
     idOrderLine = num(list(detail.body, 'lines')[0], 'idOrderLine');
   });
 
   it('keeps every order, payment and proof away from another customer', async () => {
-    expect((await get(customerB.token, `/orders/${first.idOrder}`)).status).toBe(404);
+    expect((await orderOf(customerB.token, first.idOrder)).status).toBe(404);
     expect((await get(customerB.token, `/orders/${first.idOrder}/payment`)).status).toBe(404);
     expect((await post(customerB.token, `/orders/${first.idOrder}/cancel`)).status).toBe(404);
     expect(
       (await uploadProof(customerB.token, first.idOrder, `STOLEN-${runId}`, '200.00')).status,
     ).toBe(404);
-    expect(num((await get(customerB.token, '/orders')).body, 'total')).toBe(0);
   });
 
   it('rejects a file that is not an image or a PDF and a file above the limit', async () => {
@@ -560,12 +584,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const again = await post(operator, `/admin/payments/${first.idPayment}/approve`);
     expect(str(again.body, 'outcome')).toBe('AlreadyApproved');
 
-    const order = await get(operator, `/admin/orders/${first.idOrder}`);
+    const order = await orderOf(operator, first.idOrder, true);
     expect(str(order.body, 'statusName')).toBe('Paid');
     // La base de datos dice qué se puede hacer ahora, según quién pregunta: el personal prepara o cancela, el cliente solo cancela
     expect(field(order.body, 'allowedActions')).toEqual(['Cancel', 'Prepare']);
     expect(field(order.body, 'operatorOnlyActions')).toEqual([]);
-    const asCustomer = await get(customerA.token, `/orders/${first.idOrder}`);
+    const asCustomer = await orderOf(customerA.token, first.idOrder);
     expect(field(asCustomer.body, 'allowedActions')).toEqual(['Cancel']);
     expect(await onHandOf(idVariant)).toBe(18);
   });
@@ -586,7 +610,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
       if (status === 'Dispatched') {
         // A domicilio entrega el operador: el administrador no puede, y el detalle le dice por qué en lugar de callarlo
-        const asAdministrator = await get(administrator, `/admin/orders/${first.idOrder}`);
+        const asAdministrator = await orderOf(administrator, first.idOrder, true);
         expect(field(asAdministrator.body, 'allowedActions')).toEqual([]);
         expect(field(asAdministrator.body, 'operatorOnlyActions')).toEqual(['Deliver']);
         const refused = await patch(administrator, `/admin/orders/${first.idOrder}/status`, {
@@ -630,7 +654,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
     expect(processed.status).toBe(200);
 
-    const order = await get(customerA.token, `/orders/${first.idOrder}`);
+    const order = await orderOf(customerA.token, first.idOrder);
     expect(str(order.body, 'statusName')).toBe('PartiallyReturned');
     expect(await onHandOf(idVariant)).toBe(19);
   });
@@ -701,7 +725,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const expire = await container.jobs.runNow('expirePayments');
     expect(expire.lastOutcome).toBe('Ran');
     expect(expire.lastCounts?.['expiredOrders']).toBeGreaterThanOrEqual(1);
-    const cancelled = await get(customerB.token, `/orders/${order.idOrder}`);
+    const cancelled = await orderOf(customerB.token, order.idOrder);
     expect(str(cancelled.body, 'statusName')).toBe('Cancelled');
     expect(
       str(
@@ -899,12 +923,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const confirmed = await post(guest.token, '/checkout/confirm', confirmBody);
     expect(confirmed.status).toBe(201);
     const idOrder = num(confirmed.body, 'idOrder');
-    const order = await get(guest.token, `/orders/${idOrder}`);
+    const order = await orderOf(guest.token, idOrder);
     expect(order.status).toBe(200);
     expect(str(order.body, 'discount')).toBe('0.00');
     expect(str(order.body, 'total')).toBe('200.00');
     // Es del invitado y de nadie más
-    expect((await get(customerA.token, `/orders/${idOrder}`)).status).toBe(404);
+    expect((await orderOf(customerA.token, idOrder)).status).toBe(404);
     expect((await get(customerB.token, `/orders/${idOrder}/payment`)).status).toBe(404);
   });
 
@@ -947,14 +971,14 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const idOrder = num(confirmed.body, 'idOrder');
 
     // El pedido guarda la sucursal y ninguna dirección; otro cliente no lo ve
-    const order = await get(customerA.token, `/orders/${idOrder}`);
+    const order = await orderOf(customerA.token, idOrder);
     expect(str(order.body, 'fulfilmentType')).toBe('Pickup');
     expect(str(order.body, 'pickupBranchName')).toBe(branchName);
     expect(field(order.body, 'deliveryLine1')).toBeNull();
     expect(str(order.body, 'requestedDeliveryDate')).toBe(
       str(methods.body, 'estimatedDeliveryDate'),
     );
-    expect((await get(customerB.token, `/orders/${idOrder}`)).status).toBe(404);
+    expect((await orderOf(customerB.token, idOrder)).status).toBe(404);
   });
 
   it('offers a cash method only for pickups and lets an operator confirm the payment', async () => {
@@ -1015,7 +1039,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((await get(customerA.token, '/admin/payments/cash')).status).toBe(403);
     const pendingCash = await get(operator, '/admin/payments/cash');
     expect(list(pendingCash.body, 'items').map((row) => row['idPayment'])).toContain(idPayment);
-    const orderNumber = str((await get(customerA.token, `/orders/${idOrder}`)).body, 'orderNumber');
+    const orderNumber = str((await orderOf(customerA.token, idOrder)).body, 'orderNumber');
     const found = await get(operator, `/admin/payments/cash?search=${orderNumber}`);
     expect(list(found.body, 'items').map((row) => row['idPayment'])).toEqual([idPayment]);
 
@@ -1026,7 +1050,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const paid = await post(operator, `/admin/payments/${idPayment}/confirm-cash`, {});
     expect(paid.status).toBe(200);
     expect(str(paid.body, 'outcome')).toBe('Approved');
-    expect(str((await get(customerA.token, `/orders/${idOrder}`)).body, 'statusName')).toBe('Paid');
+    expect(str((await orderOf(customerA.token, idOrder)).body, 'statusName')).toBe('Paid');
     const again = await post(operator, `/admin/payments/${idPayment}/confirm-cash`, {});
     expect(str(again.body, 'outcome')).toBe('AlreadyApproved');
     // Un depósito no es un pago en efectivo
@@ -1049,57 +1073,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     await admin.query(
       `DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM dbo.Carts WHERE IDUser = ${userOf(customerB.token)})`,
     );
-  });
-
-  it('lets anyone follow an order with its number and email, and nobody else', async () => {
-    // Un pedido de verdad: el de depósito de siempre
-    const { idOrder } = await placeOrder(customerB, 1);
-    const detail = await get(customerB.token, `/orders/${idOrder}`);
-    const orderNumber = str(detail.body, 'orderNumber');
-    const email = str(detail.body, 'customerEmail');
-
-    // Sin sesión, con el número y el correo: solo el estado, las fechas y el historial
-    const tracked = await api().get('/api/v1/orders/track').query({ orderNumber, email });
-    expect(tracked.status).toBe(200);
-    expect(str(tracked.body, 'statusName')).toBe('PendingPayment');
-    // Sin comprobante el pago sigue pendiente; con uno enviado pasa a revisión y el historial lo cuenta
-    expect(str(tracked.body, 'paymentStatusName')).toBe('Pending');
-    expect(list(tracked.body, 'history')).toHaveLength(1);
-    expect(JSON.stringify(tracked.body)).not.toContain('deliveryLine1');
-    expect(JSON.stringify(tracked.body)).not.toContain(email);
-    // El número y el correo se aceptan sin importar mayúsculas
-    const loose = await api()
-      .get('/api/v1/orders/track')
-      .query({ orderNumber: orderNumber.toLowerCase(), email: email.toUpperCase() });
-    expect(loose.status).toBe(200);
-
-    // Con el comprobante enviado, el pedido sigue pendiente de pago pero el pago ya está por verificarse, y el historial lo cuenta
-    const proof = await uploadProof(
-      customerB.token,
-      idOrder,
-      `TRACK-${runId}`,
-      str(detail.body, 'total'),
-      png(77),
-    );
-    expect(proof.status).toBe(201);
-    const verifying = await api().get('/api/v1/orders/track').query({ orderNumber, email });
-    expect(str(verifying.body, 'statusName')).toBe('PendingPayment');
-    expect(str(verifying.body, 'paymentStatusName')).toBe('UnderReview');
-    expect(JSON.stringify(list(verifying.body, 'history'))).toContain('PaymentUnderReview');
-
-    // Otro correo o un número que no existe responden igual: no se puede adivinar cuáles hay
-    const wrong = await api()
-      .get('/api/v1/orders/track')
-      .query({ orderNumber, email: 'otra-persona@shopcart.test' });
-    const missing = await api()
-      .get('/api/v1/orders/track')
-      .query({ orderNumber: 'PED-2000-999999', email });
-    expect(wrong.status).toBe(404);
-    expect(missing.status).toBe(404);
-    // Cambia solo el identificador de la solicitud: el código y el mensaje son los mismos
-    expect(str(wrong.body, 'error.code')).toBe(str(missing.body, 'error.code'));
-    expect(str(wrong.body, 'error.message')).toBe(str(missing.body, 'error.message'));
-    expect((await api().get('/api/v1/orders/track').query({ orderNumber })).status).toBe(400);
   });
 
   it('keeps the money and the stock reconciled after all the flows', async () => {

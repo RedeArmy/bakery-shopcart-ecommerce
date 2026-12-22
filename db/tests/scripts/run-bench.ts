@@ -34,21 +34,6 @@ const REPORT_MILLISECONDS = 3000;
 // margen para cambios menores del optimizador y siguen siendo de 50 a 1 000 veces menores que lo que se medía antes de optimizar.
 const CASES: readonly BenchCase[] = [
   {
-    name: 'Orders_List, customer',
-    sql: `EXEC dbo.SP_Orders_List @IDActor = @Customer, @AsStaff = 0;`,
-    maxReads: 1500,
-  },
-  {
-    name: 'Orders_List, staff',
-    sql: 'EXEC dbo.SP_Orders_List @IDActor = 1, @AsStaff = 1;',
-    maxReads: 2500,
-  },
-  {
-    name: 'Orders_List, staff searching by number',
-    sql: "EXEC dbo.SP_Orders_List @IDActor = 1, @AsStaff = 1, @Search = N'BN-4999';",
-    maxReads: 6000,
-  },
-  {
     name: 'Payments_ListPendingDeposits, history',
     sql: 'EXEC dbo.SP_Payments_ListPendingDeposits @IDPaymentStatus = 3;',
     maxReads: 2500,
