@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.SqlClient;
 
 namespace ShopCart.Host.Infrastructure;
@@ -9,6 +10,9 @@ namespace ShopCart.Host.Infrastructure;
 internal static class DatabaseSettings
 {
     public const string ConnectionStringName = "ShopCart";
+
+    private const int DefaultCommandTimeoutSeconds = 15;
+    private const int DefaultMaxPoolSize = 50;
 
     public static string ConnectionString(IConfiguration configuration)
     {
@@ -35,6 +39,18 @@ internal static class DatabaseSettings
             Password = password,
             TrustServerCertificate = bool.TryParse(configuration["DB_TRUST_SERVER_CERTIFICATE"], out var trust) && trust,
             ApplicationName = "shopcart-dotnet-api",
+            // Un fallo de red o un reinicio breve de la base se reintenta al abrir la conexión; pasado ese margen falla rápido
+            ConnectTimeout = 15,
+            ConnectRetryCount = 3,
+            ConnectRetryInterval = 3,
+            // Una consulta que espera más de esto casi siempre espera un bloqueo: mejor un 503 que una petición colgada
+            CommandTimeout = Number(configuration["DB_COMMAND_TIMEOUT_SECONDS"], DefaultCommandTimeoutSeconds),
+            // El tope de conexiones de este proceso. Con R réplicas el servidor recibe R veces este número (docker/README.md)
+            MaxPoolSize = Number(configuration["DB_MAX_POOL_SIZE"], DefaultMaxPoolSize),
         }.ConnectionString;
     }
+
+    // Un valor ausente, ilegible o no positivo usa el predeterminado: un 0 sería «sin límite», justo lo contrario de lo que se quiere
+    private static int Number(string? configured, int fallback) =>
+        int.TryParse(configured, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0 ? value : fallback;
 }

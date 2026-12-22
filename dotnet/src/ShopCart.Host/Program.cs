@@ -1,7 +1,9 @@
 using System.Reflection;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging.Console;
 using ShopCart.Audit;
 using ShopCart.Branches;
@@ -41,6 +43,7 @@ builder.Services.AddSingleton<IClock, SystemClock>();
 
 // Errores como Problem Details (RFC 9457): nunca se devuelve una traza de pila al cliente
 builder.Services.AddExceptionHandler<ClientCancellationExceptionHandler>();
+builder.Services.AddExceptionHandler<DatabaseBusyExceptionHandler>();
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context =>
         context.ProblemDetails.Extensions["traceId"] = System.Diagnostics.Activity.Current?.TraceId.ToString() ?? context.HttpContext.TraceIdentifier);
@@ -83,7 +86,9 @@ builder.Services.AddRateLimiting();
 builder.Services.AddSingleton<IIdempotencyStore, SqlIdempotencyStore>();
 builder.Services.AddAccessTokenAuthentication();
 
-builder.Services.AddHealthChecks();
+// «live» no toca ninguna dependencia (reiniciar el contenedor no arregla una base caída); «ready» sí, y decide si la réplica recibe tráfico
+builder.Services.AddHealthChecks()
+    .Add(new HealthCheckRegistration("database", _ => new DatabaseReadyCheck(DatabaseSettings.ConnectionString(builder.Configuration)), null, ["ready"]));
 builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
 builder.Services.AddPlatform();
 builder.Services.AddBranches(_ => DatabaseSettings.ConnectionString(builder.Configuration));
@@ -116,7 +121,13 @@ if (!app.Environment.IsProduction())
     });
 }
 
-app.MapHealthChecks("/health/live");
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    // Sin cuerpo con detalles: la sonda es pública y el motivo queda en el registro
+    ResponseWriter = (context, report) => context.Response.WriteAsync(report.Status == HealthStatus.Healthy ? "ok" : "unavailable"),
+});
 app.MapPlatform();
 app.MapBranches();
 app.MapCatalogue();
