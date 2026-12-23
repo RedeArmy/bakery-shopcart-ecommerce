@@ -960,7 +960,6 @@ async function deliveredOrder(
     pool,
     "SELECT Value = IDBankAccount FROM dbo.BankAccounts WHERE BankName = N'RACE Bank';",
   );
-  const operator = await createOperator(pool);
   const [variant = 0] = await createVariants(pool, tag, [30]);
   const [cart] = await createCarts(pool, tag, 1);
   if (cart === undefined) throw new Error('The cart was not created.');
@@ -981,7 +980,7 @@ async function deliveredOrder(
   await confirmPayment(pool, idPayment, `${(units * 10).toString()}.00`);
   // Cada paso depende del anterior; inSequence los encadena sin esperar dentro de un bucle
   const steps = [3, 4, 5].filter((status) => status <= stop);
-  await inSequence(steps, (status) => changeStatus(pool, operator, idOrder, status));
+  await inSequence(steps, (status) => changeStatus(pool, idOrder, status));
   const idLine = await scalar(
     pool,
     `SELECT Value = IDOrderLine FROM dbo.OrderLines WHERE IDOrder = ${idOrder};`,
@@ -989,18 +988,15 @@ async function deliveredOrder(
   return { idOrder, idPayment, idLine, idUser: cart.IDUser, variant };
 }
 
+// El estado lo avanza el backend .NET: aquí solo hace falta dejar el pedido donde la carrera empieza
 async function changeStatus(
   pool: sql.ConnectionPool,
-  actor: number,
   idOrder: number,
   status: number,
 ): Promise<void> {
   await pool
     .request()
-    .input('IDActor', sql.Int, actor)
-    .input('IDOrder', sql.Int, idOrder)
-    .input('NewStatus', sql.TinyInt, status)
-    .execute('dbo.SP_Orders_ChangeStatus');
+    .query(`UPDATE dbo.Orders SET IDOrderStatus = ${status} WHERE IDOrder = ${idOrder};`);
 }
 
 // 'ok' si se aceptó, 'refused' si perdió la carrera con un 422, otra cosa es inesperada
@@ -1026,24 +1022,6 @@ async function registerReturn(
     return (error as { number?: number }).number === 50422
       ? 'refused'
       : `error ${(error as { number?: number }).number ?? '?'}`;
-  }
-}
-
-async function cancelOrder(
-  pool: sql.ConnectionPool,
-  actor: number,
-  idOrder: number,
-): Promise<string> {
-  try {
-    await pool
-      .request()
-      .input('IDActor', sql.Int, actor)
-      .input('IDOrder', sql.Int, idOrder)
-      .input('Reason', sql.NVarChar(250), 'Race cancellation')
-      .execute('dbo.SP_Orders_Cancel');
-    return 'ok';
-  } catch (error) {
-    return `error ${(error as { number?: number }).number ?? '?'}`;
   }
 }
 
@@ -1112,54 +1090,6 @@ async function returnRace(pool: sql.ConnectionPool): Promise<void> {
     0,
   );
   await checkInvariant(pool, 'return race', [order.variant]);
-}
-
-// El cliente pulsa "cancelar" varias veces a la vez sobre un pedido pagado: se cancela una vez, el stock vuelve una vez y se
-// abre un único reembolso
-async function cancelRace(pool: sql.ConnectionPool): Promise<void> {
-  const attempts = 10;
-  console.log(`\n${attempts} simultaneous cancellations of one paid order`);
-  const order = await deliveredOrder(pool, 'cnl', 2, 2);
-
-  const results = await Promise.all(
-    Array.from({ length: attempts }, () => cancelOrder(pool, order.idUser, order.idOrder)),
-  );
-  const ok = results.filter((result) => result === 'ok').length;
-  console.log(`  answered ${ok}, other ${attempts - ok}`);
-  check('every request is answered without an error', ok, attempts);
-  check(
-    'the order is cancelled',
-    await scalar(
-      pool,
-      `SELECT Value = IDOrderStatus FROM dbo.Orders WHERE IDOrder = ${order.idOrder};`,
-    ),
-    6,
-  );
-  check(
-    'one refund was opened',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.Refunds WHERE IDPayment = ${order.idPayment};`,
-    ),
-    1,
-  );
-  check(
-    'the units went back to the stock once',
-    await scalar(
-      pool,
-      `SELECT Value = OnHandStock FROM dbo.Variants WHERE IDVariant = ${order.variant};`,
-    ),
-    30,
-  );
-  check(
-    'one return movement was written',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.InventoryMovements WHERE IDVariant = ${order.variant} AND IDInventoryMovementType = 4;`,
-    ),
-    1,
-  );
-  await checkInvariant(pool, 'cancel race', [order.variant]);
 }
 
 // Resultado de una ejecución del job de vencimiento: 'error N' si falló, que en esta prueba nunca debe ocurrir
@@ -1513,7 +1443,6 @@ async function main(): Promise<number> {
       () => paymentConfirmRace(pool),
       () => approveVersusReject(pool),
       () => returnRace(pool),
-      () => cancelRace(pool),
       () => jobLock(pool, settings),
       () => expireRace(pool),
       () => readersDoNotWaitForWriters(pool, settings),

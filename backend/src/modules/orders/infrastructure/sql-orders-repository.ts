@@ -1,45 +1,10 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import { camelRow } from '../../../platform/http/serialise.js';
-import type { Row } from '../../../platform/http/serialise.js';
 import type { OrdersRepository, ReturnLineInput } from '../application/orders-repository.js';
 
 /** Adaptador SQL de los pedidos: la pertenencia se comprueba dentro de cada procedimiento con el actor del token. */
 export function createSqlOrdersRepository(execute: ProcedureExecutor): OrdersRepository {
   return {
-    async detail(actor: number, asStaff: boolean, idOrder: number): Promise<Row> {
-      const result = await execute<Row>('dbo.SP_Orders_GetDetail', [
-        { name: 'IDActor', type: sql.Int, value: actor },
-        { name: 'AsStaff', type: sql.Bit, value: asStaff },
-        { name: 'IDOrder', type: sql.Int, value: idOrder },
-      ]);
-      const row = result.rows[0];
-      if (row === undefined) throw new TypeError('SP_Orders_GetDetail returned no row');
-      return camelRow(row, ['Lines', 'History', 'AllowedActions', 'OperatorOnlyActions']);
-    },
-
-    async cancel(actor: number, idOrder: number, reason: string): Promise<void> {
-      await execute('dbo.SP_Orders_Cancel', [
-        { name: 'IDActor', type: sql.Int, value: actor },
-        { name: 'IDOrder', type: sql.Int, value: idOrder },
-        { name: 'Reason', type: sql.NVarChar(250), value: reason },
-      ]);
-    },
-
-    async changeStatus(
-      actor: number,
-      idOrder: number,
-      status: number,
-      comment: string | null,
-    ): Promise<void> {
-      await execute('dbo.SP_Orders_ChangeStatus', [
-        { name: 'IDActor', type: sql.Int, value: actor },
-        { name: 'IDOrder', type: sql.Int, value: idOrder },
-        { name: 'NewStatus', type: sql.TinyInt, value: status },
-        { name: 'Comment', type: sql.NVarChar(250), value: comment },
-      ]);
-    },
-
     async registerReturn(
       actor: number,
       idOrder: number,

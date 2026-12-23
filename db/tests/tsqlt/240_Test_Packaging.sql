@@ -298,23 +298,6 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_Packaging.[test cancelling a paid order puts the units of its packs back]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Unit INT = Test_Shop.VariantId(N'CHAMP-UNIT');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'CHAMP-DOZEN', @Quantity = 2, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @Sold INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Customer asked';
-
-    DECLARE @Restored INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-    DECLARE @Entry INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDOrder = @IDOrder AND IDVariant = @Unit AND IDInventoryMovementType = 4 AND Quantity = 24 AND ResultingBalance = 54);
-    EXEC tSQLt.AssertEquals @Expected = 30, @Actual = @Sold;
-    EXEC tSQLt.AssertEquals @Expected = 54, @Actual = @Restored;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Entry;
-END;
-GO
-
 CREATE PROCEDURE Test_Packaging.[test returning one bag puts 6 units back]
 AS
 BEGIN

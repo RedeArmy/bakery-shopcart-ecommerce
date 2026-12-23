@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildContainer } from '../../src/composition-root.js';
 import type { Container } from '../../src/composition-root.js';
 import { loadEnv } from '../../src/platform/config/env.js';
-import { camelRow } from '../../src/platform/http/serialise.js';
 import type { RoleName } from '../../src/platform/security/tokens.js';
 import { signAccessToken } from '../support/access-token.js';
 import { createRecorder, loadContract } from '../support/contract.js';
@@ -90,30 +89,31 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
   const get = (token: string, path: string): Test => as(token, api().get(`/api/v1${path}`));
 
-  // Las lecturas de pedidos las sirve el backend .NET (su suite las compara con los procedimientos): aquí se lee el detalle
-  // con el mismo procedimiento que Express usa para responder tras cada cambio
-  async function orderOf(
-    token: string,
-    idOrder: number,
-    asStaff = false,
-  ): Promise<{ status: number; body: Json }> {
-    try {
-      const result = await admin.query(
-        `EXEC dbo.SP_Orders_GetDetail @IDActor = ${userOf(token)}, @AsStaff = ${asStaff ? 1 : 0}, @IDOrder = ${idOrder};`,
-      );
-      return {
-        status: 200,
-        body: camelRow(result.recordset[0] ?? {}, [
-          'Lines',
-          'History',
-          'AllowedActions',
-          'OperatorOnlyActions',
-        ]),
-      };
-    } catch (error) {
-      if ((error as { number?: number }).number === 50404) return { status: 404, body: {} };
-      throw error;
-    }
+  // Leer, cancelar y cambiar de estado un pedido lo sirve el backend .NET, donde se prueba: aquí se mira en la base lo que
+  // necesitan los flujos de pago y devolución, con la misma respuesta de «no encontrado» para el pedido ajeno
+  async function orderOf(token: string, idOrder: number): Promise<{ status: number; body: Json }> {
+    const result = await admin.query(
+      `SELECT o.OrderNumber AS orderNumber, s.Name AS statusName, CONVERT(VARCHAR(20), o.Total) AS total, CONVERT(VARCHAR(20), o.Discount) AS discount,
+              o.FulfilmentType AS fulfilmentType, o.PickupBranchName AS pickupBranchName, o.DeliveryLine1 AS deliveryLine1,
+              CONVERT(VARCHAR(10), o.RequestedDeliveryDate, 23) AS requestedDeliveryDate,
+              (SELECT l.IDOrderLine AS idOrderLine FROM dbo.OrderLines AS l WHERE l.IDOrder = o.IDOrder FOR JSON PATH) AS lines
+       FROM dbo.Orders AS o JOIN dbo.OrderStatuses AS s ON s.IDOrderStatus = o.IDOrderStatus
+       WHERE o.IDOrder = ${idOrder} AND o.IDUser = ${userOf(token)};`,
+    );
+    const row = result.recordset[0];
+    if (row === undefined) return { status: 404, body: {} };
+    return { status: 200, body: { ...row, lines: JSON.parse(row['lines'] as string) as Json[] } };
+  }
+
+  // Deja un pedido pagado como entregado, con los pasos en su historial
+  async function deliver(idOrder: number): Promise<void> {
+    await inOrder([3, 4, 5], (status) =>
+      admin.query(
+        `INSERT INTO dbo.OrderStatusHistory (IDOrder, IDPreviousStatus, IDNewStatus)
+         SELECT IDOrder, IDOrderStatus, ${status} FROM dbo.Orders WHERE IDOrder = ${idOrder};
+         UPDATE dbo.Orders SET IDOrderStatus = ${status} WHERE IDOrder = ${idOrder};`,
+      ),
+    );
   }
 
   async function createStaff(
@@ -517,7 +517,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   it('keeps every order, payment and proof away from another customer', async () => {
     expect((await orderOf(customerB.token, first.idOrder)).status).toBe(404);
     expect((await get(customerB.token, `/orders/${first.idOrder}/payment`)).status).toBe(404);
-    expect((await post(customerB.token, `/orders/${first.idOrder}/cancel`)).status).toBe(404);
     expect(
       (await uploadProof(customerB.token, first.idOrder, `STOLEN-${runId}`, '200.00')).status,
     ).toBe(404);
@@ -584,45 +583,13 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     const again = await post(operator, `/admin/payments/${first.idPayment}/approve`);
     expect(str(again.body, 'outcome')).toBe('AlreadyApproved');
 
-    const order = await orderOf(operator, first.idOrder, true);
+    const order = await orderOf(customerA.token, first.idOrder);
     expect(str(order.body, 'statusName')).toBe('Paid');
-    // La base de datos dice qué se puede hacer ahora, según quién pregunta: el personal prepara o cancela, el cliente solo cancela
-    expect(field(order.body, 'allowedActions')).toEqual(['Cancel', 'Prepare']);
-    expect(field(order.body, 'operatorOnlyActions')).toEqual([]);
-    const asCustomer = await orderOf(customerA.token, first.idOrder);
-    expect(field(asCustomer.body, 'allowedActions')).toEqual(['Cancel']);
     expect(await onHandOf(idVariant)).toBe(18);
   });
 
-  it('takes the order through preparation, dispatch and delivery, then returns one unit and refunds it', async () => {
-    // Cada paso necesita que el anterior ya esté aplicado
-    const expectedActions: Record<string, string[]> = {
-      InPreparation: ['Cancel', 'Dispatch'],
-      Dispatched: ['Deliver'],
-      Delivered: ['Return'],
-    };
-    await inOrder(['InPreparation', 'Dispatched', 'Delivered'], async (status) => {
-      const changed = await patch(operator, `/admin/orders/${first.idOrder}/status`, { status });
-      expect(changed.status).toBe(200);
-      expect(str(changed.body, 'statusName')).toBe(status);
-      // Cada respuesta ya trae lo que se puede hacer a continuación
-      expect(field(changed.body, 'allowedActions')).toEqual(expectedActions[status]);
-
-      if (status === 'Dispatched') {
-        // A domicilio entrega el operador: el administrador no puede, y el detalle le dice por qué en lugar de callarlo
-        const asAdministrator = await orderOf(administrator, first.idOrder, true);
-        expect(field(asAdministrator.body, 'allowedActions')).toEqual([]);
-        expect(field(asAdministrator.body, 'operatorOnlyActions')).toEqual(['Deliver']);
-        const refused = await patch(administrator, `/admin/orders/${first.idOrder}/status`, {
-          status: 'Delivered',
-        });
-        expect(refused.status).toBe(422);
-      }
-    });
-    expect(
-      (await patch(operator, `/admin/orders/${first.idOrder}/status`, { status: 'InPreparation' }))
-        .status,
-    ).toBe(422);
+  it('returns one unit of a delivered order and refunds it', async () => {
+    await deliver(first.idOrder);
 
     const returned = await post(operator, `/admin/orders/${first.idOrder}/returns`, {
       reason: 'Crushed box',
@@ -656,14 +623,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
     const order = await orderOf(customerA.token, first.idOrder);
     expect(str(order.body, 'statusName')).toBe('PartiallyReturned');
-    expect(await onHandOf(idVariant)).toBe(19);
-  });
-
-  it('lets the customer cancel an order that is waiting for payment and frees the stock', async () => {
-    const second = await placeOrder(customerA, 1);
-    const cancelled = await post(customerA.token, `/orders/${second.idOrder}/cancel`, {});
-    expect(cancelled.status).toBe(200);
-    expect(str(cancelled.body, 'statusName')).toBe('Cancelled');
     expect(await onHandOf(idVariant)).toBe(19);
   });
 
@@ -1100,7 +1059,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(100);
+    expect(recorder.responses.length).toBeGreaterThan(90);
     expect(violations).toEqual([]);
   });
 });

@@ -14,7 +14,7 @@ dotnet/
     Contexts/Catalogue/
       ShopCart.Catalogue/                catalogue: public reads, and everything the administrator writes in it
     Contexts/Payments/
-      ShopCart.Orders/                 the order reads: own and staff lists, detail and public tracking
+      ShopCart.Orders/                 orders: own and staff lists, detail, public tracking, status changes and cancellation
       ShopCart.Payments/                 payment methods (the first writes through EF Core) and bank accounts of the administrator
     Contexts/Branches/
       ShopCart.Branches/                 pickup branches: the public list and what the administrator writes

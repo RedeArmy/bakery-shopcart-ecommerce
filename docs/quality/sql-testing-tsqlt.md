@@ -152,4 +152,4 @@ SQL_TEST_HOST=localhost SQL_TEST_PORT=14333 SQL_TEST_PASSWORD=<MSSQL_SA_PASSWORD
 npm run sql:bench
 ```
 
-`sql:concurrency` races real connections for the last unit of stock, the last use of a coupon, a repeated payment, a return against a cancellation and the expiry job, and checks that a reader does not wait for a writer. The HTTP suite drives the whole Express application against that database. `sql:bench` uses its own database, `ShopCart_Bench`, and is described in [performance](../operations/performance.md). On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.
+`sql:concurrency` races real connections for the last unit of stock, the last use of a coupon, a repeated payment, simultaneous returns and the expiry job, and checks that a reader does not wait for a writer. The HTTP suite drives the whole Express application against that database. `sql:bench` uses its own database, `ShopCart_Bench`, and is described in [performance](../operations/performance.md). On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.

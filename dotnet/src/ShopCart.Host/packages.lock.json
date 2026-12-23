@@ -349,6 +349,7 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
+          "ShopCart.PersistenceKernel": "[1.0.0, )",
           "ShopCart.SharedKernel": "[1.0.0, )",
           "ShopCart.WebKernel": "[1.0.0, )"
         }

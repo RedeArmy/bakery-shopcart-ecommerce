@@ -94,6 +94,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0048 | `V0048__retire_the_cart_line_procedures.sql` | Retire the cart line procedures | Objects | Medium | Draft |
 | V0049 | `V0049__grant_order_reads_to_the_dotnet_role.sql` | Grant order reads to the .NET role | Security | Low | Draft |
 | V0050 | `V0050__retire_the_order_list_and_tracking_procedures.sql` | Retire the order list and tracking procedures | Objects | Medium | Draft |
+| V0051 | `V0051__grant_order_status_changes_to_the_dotnet_role.sql` | Grant order status changes to the .NET role | Security | Medium | Draft |
+| V0052 | `V0052__retire_the_order_status_cancel_and_detail_procedures.sql` | Retire the order status, cancel and detail procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1042,6 +1044,44 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0051: Grant order status changes to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0051__grant_order_status_changes_to_the_dotnet_role.sql` |
+| SHA-256 | `1987b1985d6986879cb694a09dfe536ae1ddb3b7c3665559e90ff3c9b95abe24` |
+| Description | Lets the .NET backend move an order forward and cancel it |
+| Objects created, altered or dropped | `shopcart_reader` reads `Payments.Amount`; `shopcart_writer` updates `Orders.IDOrderStatus` and inserts into `OrderStatusHistory` and `Refunds` |
+| Key rules | The history stays append-only (`DENY UPDATE, DELETE`); the transition trigger still checks every change of status |
+| Depends on | V0049 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps running procedures, so it is not affected |
+| Rollback | Revoke the same grants |
+| Tests | `OrderWritesTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 23 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0052: Retire the order status, cancel and detail procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0052__retire_the_order_status_cancel_and_detail_procedures.sql` |
+| SHA-256 | `8767201ed972edf47b83feb199f3932be4c797c146792477128428037cc5e029` |
+| Description | Drops `SP_Orders_ChangeStatus`, `SP_Orders_Cancel`, `SP_Orders_GetDetail`, `FU_Orders_CurrentPaymentStatus` and `FU_Orders_PaymentEvents`, replaced by the .NET backend |
+| Objects created, altered or dropped | Drops the three procedures and the two functions, and marks them as no longer current in `ObjectVersions` |
+| Key rules | The same rules, locks and messages in C#. `SP_Orders_CancelPending` stays, because the payments use it and .NET calls it inside its own transaction. The retired objects stay as reference under `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures` |
+| Depends on | V0051 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express no longer calls them and nginx sends the routes to .NET |
+| Rollback | Restore the five files from git history and apply them again |
+| Tests | `OrderWritesTests`, `OrderReadsTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 23 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1135,3 +1175,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 20 December 2026 | V0045 and V0046 added: cart reads and coupon changes for the .NET role, and the cart coupon procedures retired | Eder Yafeth Garcia Quiroa |
 | 21 December 2026 | V0047 and V0048 added: cart lines and merge for the .NET role, and the cart line procedures retired | Eder Yafeth Garcia Quiroa |
 | 21 December 2026 | V0049 and V0050 added: order reads for the .NET role, and the order list and tracking procedures retired | Eder Yafeth Garcia Quiroa |
+| 23 December 2026 | V0051 and V0052 added: order status changes and cancellation for the .NET role, and the status, cancel and detail procedures retired | Eder Yafeth Garcia Quiroa |

@@ -409,58 +409,18 @@ describe('dashboard routes', () => {
 });
 
 describe('order routes', () => {
-  it('cancels with a reason that depends on the role and answers the refreshed order', async () => {
-    const { repository, calls } = fake({ detail: { statusName: 'Cancelled' } });
-    const app = appWith(createOrdersRouter(kit, repository));
-    const response = await request(app).post('/orders/4/cancel').set(as('7:Customer')).send({});
-    expect(response.body).toEqual({ statusName: 'Cancelled' });
-    expect(calls.find((call) => call.method === 'cancel')?.args).toEqual([
-      7,
-      4,
-      'Cancelled by the customer',
-    ]);
-    await request(app)
-      .post('/orders/4/cancel')
-      .set(as('2:Operator'))
-      .send({ reason: 'Oven broke' });
-    expect(calls.filter((call) => call.method === 'cancel').at(-1)?.args).toEqual([
-      2,
-      4,
-      'Oven broke',
-    ]);
-    expect(calls.filter((call) => call.method === 'detail').at(-1)?.args).toEqual([2, true, 4]);
-  });
-
-  it('maps the status names to the database ids and validates the return lines', async () => {
+  it('registers a return of the staff and validates its lines', async () => {
     const { repository, calls } = fake({
-      detail: {},
       registerReturn: { idReturn: 1, idRefund: 2, refundAmount: '55.45' },
     });
     const app = appWith(createOrdersRouter(kit, repository));
-    await request(app)
-      .patch('/admin/orders/4/status')
-      .set(as('2:Operator'))
-      .send({ status: 'Dispatched', comment: 'On its way' });
-    expect(calls.find((call) => call.method === 'changeStatus')?.args).toEqual([
-      2,
-      4,
-      4,
-      'On its way',
-    ]);
-    expect(
-      (
-        await request(app)
-          .patch('/admin/orders/4/status')
-          .set(as('2:Operator'))
-          .send({ status: 'Cancelled' })
-      ).status,
-    ).toBe(400);
     const returned = await request(app)
       .post('/admin/orders/4/returns')
       .set(as('2:Operator'))
       .send({ reason: 'Crushed', lines: [{ idOrderLine: 3, quantity: 1 }] });
     expect(returned.status).toBe(201);
     expect(returned.body).toEqual({ idReturn: 1, idRefund: 2, refundAmount: '55.45' });
+    expect(calls.at(-1)?.args).toEqual([2, 4, 'Crushed', [{ idOrderLine: 3, quantity: 1 }]]);
     expect(
       (
         await request(app)

@@ -102,24 +102,6 @@ const cases: Case[] = [
   ],
   // Pedidos
   [
-    'orders detail',
-    (e) => createSqlOrdersRepository(e).detail(1, false, 2),
-    'dbo.SP_Orders_GetDetail',
-    ['IDActor', 'AsStaff', 'IDOrder'],
-  ],
-  [
-    'orders cancel',
-    (e) => createSqlOrdersRepository(e).cancel(1, 2, 'r'),
-    'dbo.SP_Orders_Cancel',
-    ['IDActor', 'IDOrder', 'Reason'],
-  ],
-  [
-    'orders changeStatus',
-    (e) => createSqlOrdersRepository(e).changeStatus(1, 2, 3, null),
-    'dbo.SP_Orders_ChangeStatus',
-    ['IDActor', 'IDOrder', 'NewStatus', 'Comment'],
-  ],
-  [
     'registerReturn',
     (e) =>
       createSqlOrdersRepository(e).registerReturn(1, 2, 'r', [{ idOrderLine: 3, quantity: 1 }]),

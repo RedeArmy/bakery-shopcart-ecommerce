@@ -58,7 +58,7 @@ BEGIN
     DECLARE @Paid INT, @Cancelled INT, @Pending INT, @PendingPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
     EXEC Test_Dashboard.Sale @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @PaidAt = '2030-06-01T15:00:00', @To = 2, @IDOrder = @Paid OUTPUT;
     EXEC Test_Dashboard.Sale @Email = N'ana@shopcart.test', @SKU = N'B-COOKIE', @Quantity = 1, @Key = N'key-2', @PaidAt = '2030-06-01T15:00:00', @To = 2, @IDOrder = @Cancelled OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @Cancelled, @Reason = N'Changed my mind';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @Cancelled;
     EXEC Test_Lifecycle.Place @Email = N'luis@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 1, @Key = N'key-3', @Method = 2, @IDOrder = @Pending OUTPUT, @IDPayment = @PendingPayment OUTPUT;
 
     DECLARE @Rows INT = (SELECT COUNT(*) FROM dbo.VW_Dashboard_SoldOrders);

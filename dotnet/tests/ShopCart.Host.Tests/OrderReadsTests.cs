@@ -6,8 +6,8 @@ using Shouldly;
 namespace ShopCart.Host.Tests;
 
 /// <summary>
-/// Las lecturas de pedidos comparadas con los procedimientos que reemplazan (SP_Orders_List y SP_Orders_Track, que la base de
-/// pruebas conserva como referencia) y con SP_Orders_GetDetail, que Express todavía usa.
+/// Las lecturas de pedidos comparadas con los procedimientos que reemplazan (SP_Orders_List, SP_Orders_Track, que la base de
+/// pruebas conserva como referencia) y SP_Orders_GetDetail).
 /// </summary>
 [Trait("Category", "Database")]
 [Collection(SharedDatabase.Name)]
