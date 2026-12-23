@@ -55,16 +55,29 @@ BEGIN
 END;
 GO
 
--- Avanza el pedido pagado hasta el estado pedido (3 preparación, 4 despachado, 5 entregado)
+-- Avanza el pedido pagado hasta el estado pedido (3 preparación, 4 despachado, 5 entregado). Lo hace el backend .NET: aquí solo
+-- se deja el pedido donde la prueba lo necesita
 CREATE PROCEDURE Test_Lifecycle.Advance @IDOrder INT, @To TINYINT
 AS
 BEGIN
     DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Step TINYINT = 3;
     WHILE @Step <= @To
     BEGIN
-        EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = @IDOrder, @NewStatus = @Step, @Now = '2030-06-02T09:00:00';
+        INSERT INTO dbo.OrderStatusHistory (IDOrder, IDPreviousStatus, IDNewStatus, IDUser, CreatedAt)
+        SELECT IDOrder, IDOrderStatus, @Step, @Operator, '2030-06-02T09:00:00' FROM dbo.Orders WHERE IDOrder = @IDOrder;
+        UPDATE dbo.Orders SET IDOrderStatus = @Step WHERE IDOrder = @IDOrder;
         SET @Step += 1;
     END;
+END;
+GO
+
+-- Pedido pagado que el backend .NET canceló: queda el reembolso pendiente por todo lo cobrado
+CREATE PROCEDURE Test_Lifecycle.CancelPaid @IDOrder INT
+AS
+BEGIN
+    UPDATE dbo.Orders SET IDOrderStatus = 6 WHERE IDOrder = @IDOrder;
+    INSERT INTO dbo.Refunds (IDPayment, Amount, Reason, Status)
+    SELECT IDPayment, Amount, N'Order cancelled', N'Pending' FROM dbo.Payments WHERE IDOrder = @IDOrder AND IDPaymentStatus = 3;
 END;
 GO
 
@@ -161,266 +174,6 @@ BEGIN
     EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Rows;
     DECLARE @Shown1 INT = CASE WHEN @Zero IS NULL AND @TooMany IS NULL THEN 1 ELSE 0 END;
     EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Shown1;
-END;
-GO
-
--- Cambio de estado ---------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Lifecycle.[test an operator moves a paid order through preparation, dispatch and delivery with its history]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT;
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @History INT = (SELECT COUNT(*) FROM dbo.OrderStatusHistory WHERE IDOrder = @IDOrder AND IDNewStatus IN (3, 4, 5));
-    DECLARE @Audited INT = (SELECT COUNT(*) FROM dbo.AuditLog WHERE Module = N'Orders' AND EntityKey = CAST(@IDOrder AS NVARCHAR(40)) AND Action = N'StatusChange');
-
-    EXEC tSQLt.AssertEquals @Expected = 5, @Actual = @Status;
-    EXEC tSQLt.AssertEquals @Expected = 3, @Actual = @History;
-    DECLARE @Shown2 INT = CASE WHEN @Audited >= 3 THEN 1 ELSE 0 END;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Shown2;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a customer cannot change the status of an order]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%operator or administrator%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Ana, @IDOrder = @IDOrder, @NewStatus = 3;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an order cannot skip a step]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INVALID_STATE_TRANSITION:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = @IDOrder, @NewStatus = 5;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test the status procedure refuses the states that move money or stock]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INVALID_STATE_TRANSITION:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = @IDOrder, @NewStatus = 6;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test the second operator asking for the same step is refused]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 3, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INVALID_STATE_TRANSITION:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = @IDOrder, @NewStatus = 3;
-END;
-GO
-
--- Un pedido ya en el estado dado, con el tipo de entrega dado, sin el resto del flujo de compra
-CREATE PROCEDURE Test_Lifecycle.PlaceAt @Status TINYINT, @Fulfilment NVARCHAR(10)
-AS
-BEGIN
-    EXEC tSQLt.FakeTable @TableName = N'dbo.Orders';
-    EXEC tSQLt.FakeTable @TableName = N'dbo.OrderStatusHistory';
-    INSERT INTO dbo.Orders (IDOrder, IDOrderStatus, FulfilmentType) VALUES (1, @Status, @Fulfilment);
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an administrator cannot mark a home delivery order as delivered]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.PlaceAt @Status = 4, @Fulfilment = N'Delivery';
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Only an operator can mark a home delivery%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Admin, @IDOrder = 1, @NewStatus = 5;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an operator marks a home delivery order as delivered]
-AS
-BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.PlaceAt @Status = 4, @Fulfilment = N'Delivery';
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = 1, @NewStatus = 5;
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = 1);
-    EXEC tSQLt.AssertEquals @Expected = 5, @Actual = @Status;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an administrator prepares and dispatches a home delivery order]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.PlaceAt @Status = 2, @Fulfilment = N'Delivery';
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Admin, @IDOrder = 1, @NewStatus = 3;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Admin, @IDOrder = 1, @NewStatus = 4;
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = 1);
-    EXEC tSQLt.AssertEquals @Expected = 4, @Actual = @Status;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a home delivery order cannot skip the dispatch]
-AS
-BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.PlaceAt @Status = 3, @Fulfilment = N'Delivery';
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INVALID_STATE_TRANSITION:%dispatched before%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = 1, @NewStatus = 5;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an administrator and an operator both deliver a pickup order without dispatching it]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test'), @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.PlaceAt @Status = 3, @Fulfilment = N'Pickup';
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Admin, @IDOrder = 1, @NewStatus = 5;
-    DECLARE @ByAdmin INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = 1);
-
-    UPDATE dbo.Orders SET IDOrderStatus = 3 WHERE IDOrder = 1;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = 1, @NewStatus = 5;
-    DECLARE @ByOperator INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = 1);
-
-    EXEC tSQLt.AssertEquals @Expected = 5, @Actual = @ByAdmin;
-    EXEC tSQLt.AssertEquals @Expected = 5, @Actual = @ByOperator;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a pickup order is never dispatched]
-AS
-BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.PlaceAt @Status = 3, @Fulfilment = N'Pickup';
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INVALID_STATE_TRANSITION:%never dispatched%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = 1, @NewStatus = 4;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test changing the status of an unknown order answers not found]
-AS
-BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Order not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Orders_ChangeStatus @IDActor = @Operator, @IDOrder = -1, @NewStatus = 3;
-END;
-GO
-
--- Cancelación --------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Lifecycle.[test a customer cancels an order that is still pending payment]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC Test_Lifecycle.Place @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @Method = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Changed my mind';
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @PaymentStatus INT = (SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = @IDPayment);
-    DECLARE @Reservation NVARCHAR(12) = (SELECT Status FROM dbo.Reservations WHERE IDOrder = @IDOrder);
-    DECLARE @Refunds INT = (SELECT COUNT(*) FROM dbo.Refunds);
-    DECLARE @Source NVARCHAR(20) = (SELECT TOP (1) Source FROM dbo.PaymentStatusHistory WHERE IDPayment = @IDPayment ORDER BY IDPaymentStatusHistory DESC);
-
-    EXEC tSQLt.AssertEquals @Expected = 6, @Actual = @Status;
-    EXEC tSQLt.AssertEquals @Expected = 8, @Actual = @PaymentStatus;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Released', @Actual = @Reservation;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Refunds;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Customer', @Actual = @Source;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test another customer cannot cancel the order and is told it does not exist]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Luis INT = Test_Shop.UserId(N'luis@shopcart.test');
-    EXEC Test_Lifecycle.Place @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @Method = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Order not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Luis, @IDOrder = @IDOrder, @Reason = N'Not mine';
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test cancelling a paid order restores the stock through the ledger and leaves a pending refund]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 2, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @OnHandBefore INT = (SELECT OnHandStock FROM dbo.Variants WHERE SKU = N'A-CAKE');
-
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Wrong date';
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @OnHandAfter INT = (SELECT OnHandStock FROM dbo.Variants WHERE SKU = N'A-CAKE');
-    DECLARE @Returns INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDOrder = @IDOrder AND IDInventoryMovementType = 4 AND Quantity = 2 AND ResultingBalance = 10);
-    DECLARE @Refunds INT = (SELECT COUNT(*) FROM dbo.Refunds WHERE IDPayment = @IDPayment AND Status = N'Pending' AND IDReturn IS NULL);
-    DECLARE @RefundAmount DECIMAL(18,2) = (SELECT Amount FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-    DECLARE @PaymentAmount DECIMAL(18,2) = (SELECT Amount FROM dbo.Payments WHERE IDPayment = @IDPayment);
-    DECLARE @PaymentStatus INT = (SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = @IDPayment);
-
-    EXEC tSQLt.AssertEquals @Expected = 6, @Actual = @Status;
-    EXEC tSQLt.AssertEquals @Expected = 8, @Actual = @OnHandBefore;
-    EXEC tSQLt.AssertEquals @Expected = 10, @Actual = @OnHandAfter;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Returns;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Refunds;
-    DECLARE @Shown3 INT = CASE WHEN @RefundAmount = @PaymentAmount THEN 1 ELSE 0 END;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Shown3;
-    -- El dinero sigue cobrado hasta que el administrador marque el reembolso como procesado
-    EXEC tSQLt.AssertEquals @Expected = 3, @Actual = @PaymentStatus;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an operator can cancel an order in preparation]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 3, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Oven broke';
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @Refunds INT = (SELECT COUNT(*) FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-    EXEC tSQLt.AssertEquals @Expected = 6, @Actual = @Status;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Refunds;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a dispatched order can no longer be cancelled]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 4, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INVALID_STATE_TRANSITION:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Too late';
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test cancelling twice does nothing the second time]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'First';
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Second';
-
-    DECLARE @Refunds INT = (SELECT COUNT(*) FROM dbo.Refunds);
-    DECLARE @Returns INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDOrder = @IDOrder AND IDInventoryMovementType = 4);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Refunds;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Returns;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a cancellation needs a reason]
-AS
-BEGIN
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Reason are required%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = 1, @Reason = N'  ';
 END;
 GO
 
@@ -656,7 +409,7 @@ AS
 BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Wrong date';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
     DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
 
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-200';
@@ -677,7 +430,7 @@ AS
 BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Wrong date';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
     DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
 
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-200';
@@ -693,7 +446,7 @@ AS
 BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Wrong date';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
     DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-200';
 
@@ -707,7 +460,7 @@ AS
 BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Wrong date';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
     DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
 
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Failed';
@@ -734,7 +487,7 @@ AS
 BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Wrong date';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
     DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
 
     EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%administrator can mark%', @ExpectedErrorNumber = 50422;
@@ -757,7 +510,7 @@ BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     DECLARE @Outcome VARCHAR(20);
     EXEC Test_Lifecycle.Place @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @Method = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Changed my mind';
+    EXEC dbo.SP_Orders_CancelPending @IDOrder = @IDOrder, @OpenPaymentStatus = 8, @Reason = N'Changed my mind', @Source = N'Customer', @IDUser = @Ana;
     -- El cliente ya había transferido: el pago llega con el pedido cancelado
     EXEC dbo.SP_Payments_ConfirmPayment @IDPayment = @IDPayment, @ReceivedAmount = 145.00, @Source = N'Webhook', @Outcome = @Outcome OUTPUT;
     DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
@@ -779,7 +532,7 @@ AS
 BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Wrong date';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
 
     CREATE TABLE #Pending (IDRefund INT, IDPayment INT, IDOrder INT, OrderNumber NVARCHAR(20), IDReturn INT, Amount DECIMAL(18,2), AmountText VARCHAR(25),
                            Reason NVARCHAR(250), Status NVARCHAR(12), ExternalReference NVARCHAR(80), CreatedAt DATETIME2(3), ProcessedAt DATETIME2(3));
@@ -819,7 +572,7 @@ BEGIN
     EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @First, @Reason = N'Crushed', @Lines = @Lines,
          @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-1';
-    EXEC dbo.SP_Orders_Cancel @IDActor = @Operator, @IDOrder = @Second, @Reason = N'Stock error';
+    EXEC Test_Lifecycle.CancelPaid @IDOrder = @Second;
     DECLARE @Cancelled INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @SecondPayment);
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @Cancelled, @Status = N'Processed', @ExternalReference = N'TRF-2';
 

@@ -23,7 +23,7 @@ public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture databas
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
     [Theory]
-    [InlineData("SELECT Amount FROM dbo.Payments")]
+    [InlineData("SELECT Reason FROM dbo.Refunds")]
     [InlineData("SELECT Reason FROM dbo.Returns")]
     [InlineData("SELECT IdempotencyKey FROM dbo.Payments")]
     [InlineData("SELECT ExternalPaymentUrl FROM dbo.Payments")]

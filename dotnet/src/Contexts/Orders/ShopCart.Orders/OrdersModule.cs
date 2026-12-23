@@ -22,7 +22,13 @@ public static class OrdersModule
         services.AddDbContext<OrdersDbContext>((provider, options) => options
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddDbContext<OrderWritesDbContext>((provider, options) => options
+            .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         return services
+            .AddScoped<OrderWriter>()
+            .AddScoped<ICommandHandler<CancelOrderCommand, bool>, CancelOrderHandler>()
+            .AddScoped<ICommandHandler<ChangeOrderStatusCommand, bool>, ChangeOrderStatusHandler>()
             .AddScoped<IQueryHandler<ListOrdersQuery, PagedResult<OrderSummaryResponse>>, ListOrdersHandler>()
             .AddScoped<IQueryHandler<GetOrderQuery, OrderDetailResponse?>, GetOrderHandler>()
             .AddScoped<IQueryHandler<TrackOrderQuery, OrderTrackingResponse?>, TrackOrderHandler>();
@@ -38,6 +44,8 @@ public static class OrdersModule
         TrackOrderEndpoint.Map(orders, TrackingPolicy);
         ListOrdersEndpoint.Map(orders);
         GetOrderEndpoint.Map(orders);
+        CancelOrderEndpoint.Map(orders);
+        ChangeOrderStatusEndpoint.Map(orders);
         return routes;
     }
 }
