@@ -102,28 +102,6 @@ const cases: Case[] = [
   ],
   // Pedidos
   [
-    'orders list',
-    (e) =>
-      createSqlOrdersRepository(e).list({
-        actor: 1,
-        asStaff: false,
-        statusId: null,
-        search: null,
-        from: null,
-        to: null,
-        page: 1,
-        size: 20,
-      }),
-    'dbo.SP_Orders_List',
-    ['IDActor', 'AsStaff', 'IDOrderStatus', 'Search', 'From', 'To', 'PageNumber', 'PageSize'],
-  ],
-  [
-    'orders track',
-    (e) => createSqlOrdersRepository(e).track('PED-2030-000001', 'ana@shopcart.test'),
-    'dbo.SP_Orders_Track',
-    ['OrderNumber', 'Email'],
-  ],
-  [
     'orders detail',
     (e) => createSqlOrdersRepository(e).detail(1, false, 2),
     'dbo.SP_Orders_GetDetail',

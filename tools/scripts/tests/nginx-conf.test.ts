@@ -170,6 +170,7 @@ describe('docker/nginx/nginx.conf', () => {
     '~ ^/api/v1/admin/variants/[^/]+(?:/price)?$',
     '= /api/v1/admin/payment-methods',
     '~ ^/api/v1/admin/payment-methods/[^/]+$',
+    '~ ^/api/v1/(?:admin/)?orders(?:/[^/]+)?$',
   ])('sends every method of %s to .NET', (selector) => {
     const location = locations.find((candidate) => candidate.selector === selector);
     expect(location?.body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
@@ -190,6 +191,25 @@ describe('docker/nginx/nginx.conf', () => {
       expect(pattern.test(`/api/v1/admin/dashboard/${report}`)).toBe(true);
     }
     expect(pattern.test('/api/v1/admin/dashboard/summary/extra')).toBe(false);
+  });
+
+  // Las lecturas de pedidos son de .NET; cancelar, pagar, cambiar de estado y devolver siguen en Express
+  it('sends the order reads to .NET and leaves the order writes and payments in Express', () => {
+    const orders = locations.find((candidate) => candidate.selector.includes('?orders'));
+    const pattern = new RegExp(orders?.selector.replace(/^~ /, '') ?? '');
+    for (const path of ['orders', 'orders/track', 'orders/5', 'admin/orders', 'admin/orders/5']) {
+      expect(pattern.test(`/api/v1/${path}`)).toBe(true);
+    }
+    for (const path of [
+      'orders/5/cancel',
+      'orders/5/payment',
+      'orders/5/payment/proofs',
+      'admin/orders/5/status',
+      'admin/orders/5/returns',
+      'admin/orders/5/payment',
+    ]) {
+      expect(pattern.test(`/api/v1/${path}`)).toBe(false);
+    }
   });
 
   it('answers the rate limit of the edge with the error of the contract', () => {

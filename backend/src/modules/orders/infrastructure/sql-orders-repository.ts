@@ -1,30 +1,12 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import { camelRow, toPage } from '../../../platform/http/serialise.js';
-import type { Page, Row } from '../../../platform/http/serialise.js';
-import type {
-  OrderFilter,
-  OrdersRepository,
-  ReturnLineInput,
-} from '../application/orders-repository.js';
+import { camelRow } from '../../../platform/http/serialise.js';
+import type { Row } from '../../../platform/http/serialise.js';
+import type { OrdersRepository, ReturnLineInput } from '../application/orders-repository.js';
 
 /** Adaptador SQL de los pedidos: la pertenencia se comprueba dentro de cada procedimiento con el actor del token. */
 export function createSqlOrdersRepository(execute: ProcedureExecutor): OrdersRepository {
   return {
-    async list(filter: OrderFilter): Promise<Page<Row>> {
-      const result = await execute<Row>('dbo.SP_Orders_List', [
-        { name: 'IDActor', type: sql.Int, value: filter.actor },
-        { name: 'AsStaff', type: sql.Bit, value: filter.asStaff },
-        { name: 'IDOrderStatus', type: sql.TinyInt, value: filter.statusId },
-        { name: 'Search', type: sql.NVarChar(100), value: filter.search },
-        { name: 'From', type: sql.DateTime2(3), value: filter.from },
-        { name: 'To', type: sql.DateTime2(3), value: filter.to },
-        { name: 'PageNumber', type: sql.Int, value: filter.page },
-        { name: 'PageSize', type: sql.Int, value: filter.size },
-      ]);
-      return toPage(result.rows, filter.page, filter.size);
-    },
-
     async detail(actor: number, asStaff: boolean, idOrder: number): Promise<Row> {
       const result = await execute<Row>('dbo.SP_Orders_GetDetail', [
         { name: 'IDActor', type: sql.Int, value: actor },
@@ -34,16 +16,6 @@ export function createSqlOrdersRepository(execute: ProcedureExecutor): OrdersRep
       const row = result.rows[0];
       if (row === undefined) throw new TypeError('SP_Orders_GetDetail returned no row');
       return camelRow(row, ['Lines', 'History', 'AllowedActions', 'OperatorOnlyActions']);
-    },
-
-    async track(orderNumber: string, email: string): Promise<Row> {
-      const result = await execute<Row>('dbo.SP_Orders_Track', [
-        { name: 'OrderNumber', type: sql.NVarChar(20), value: orderNumber },
-        { name: 'Email', type: sql.NVarChar(254), value: email },
-      ]);
-      const row = result.rows[0];
-      if (row === undefined) throw new TypeError('SP_Orders_Track returned no row');
-      return camelRow(row, ['History']);
     },
 
     async cancel(actor: number, idOrder: number, reason: string): Promise<void> {

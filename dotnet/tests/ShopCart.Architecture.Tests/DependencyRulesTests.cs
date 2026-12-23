@@ -8,6 +8,7 @@ using ShopCart.Coupons;
 using ShopCart.Dashboard;
 using ShopCart.Identity;
 using ShopCart.Inventory;
+using ShopCart.Orders;
 using ShopCart.Payments;
 using ShopCart.PersistenceKernel;
 using ShopCart.Platform;
@@ -30,6 +31,7 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Identity = typeof(IdentityModule).Assembly;
     private static readonly Assembly Audit = typeof(AuditModule).Assembly;
     private static readonly Assembly Dashboard = typeof(DashboardModule).Assembly;
+    private static readonly Assembly Orders = typeof(OrdersModule).Assembly;
     private static readonly Assembly Payments = typeof(PaymentsModule).Assembly;
     private static readonly Assembly Inventory = typeof(InventoryModule).Assembly;
     private static readonly Assembly Coupons = typeof(CouponsModule).Assembly;
@@ -40,7 +42,7 @@ public sealed class DependencyRulesTests
     private static readonly Assembly Host = typeof(Program).Assembly;
 
     /// <summary>Los ensamblados de aplicación de cada contexto: las reglas de capas valen para todos, no para uno.</summary>
-    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments", "Inventory", "Coupons", "Pricing", "Cart"];
+    private static readonly string[] AllContexts = ["Platform", "Branches", "Catalogue", "Identity", "Audit", "Dashboard", "Payments", "Inventory", "Coupons", "Pricing", "Cart", "Orders"];
 
     public static TheoryData<string> ContextNames => new(AllContexts);
 
@@ -57,6 +59,7 @@ public sealed class DependencyRulesTests
         "Coupons" => Coupons,
         "Pricing" => Pricing,
         "Cart" => Cart,
+        "Orders" => Orders,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 

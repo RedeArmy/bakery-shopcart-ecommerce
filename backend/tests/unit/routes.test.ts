@@ -409,24 +409,6 @@ describe('dashboard routes', () => {
 });
 
 describe('order routes', () => {
-  it('lists only the orders of the token owner and never accepts the staff flag from the request', async () => {
-    const { repository, calls } = fake({
-      list: { items: [], page: 1, size: 20, total: 0 },
-      detail: { statusName: 'Cancelled' },
-    });
-    const app = appWith(createOrdersRouter(kit, repository));
-    await request(app).get('/orders?status=2&asStaff=true&actor=99').set(as('7:Customer'));
-    expect(calls.at(-1)?.args[0]).toMatchObject({
-      actor: 7,
-      asStaff: false,
-      statusId: 2,
-      search: null,
-    });
-    expect((await request(app).get('/admin/orders').set(as('7:Customer'))).status).toBe(403);
-    await request(app).get('/admin/orders?search=PED').set(as('2:Operator'));
-    expect(calls.at(-1)?.args[0]).toMatchObject({ actor: 2, asStaff: true, search: 'PED' });
-  });
-
   it('cancels with a reason that depends on the role and answers the refreshed order', async () => {
     const { repository, calls } = fake({ detail: { statusName: 'Cancelled' } });
     const app = appWith(createOrdersRouter(kit, repository));
@@ -1168,43 +1150,5 @@ describe('payments', () => {
     expect((await request(app).get('/admin/orders/4/payment').set(as('2:Operator'))).status).toBe(
       200,
     );
-  });
-});
-
-describe('order tracking', () => {
-  const tracked = {
-    orderNumber: 'PED-2030-000001',
-    statusName: 'PendingPayment',
-    history: [],
-  };
-
-  it('answers without a session and takes the number and the email from the query', async () => {
-    const { repository, calls } = fake({ track: tracked });
-    const app = appWith(createOrdersRouter(kit, repository));
-
-    const response = await request(app)
-      .get('/orders/track')
-      .query({ orderNumber: 'PED-2030-000001', email: 'ana@shopcart.test' });
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual(tracked);
-    expect(calls.at(-1)?.args).toEqual(['PED-2030-000001', 'ana@shopcart.test']);
-  });
-
-  it('asks for both data and does not take the word track for an identifier', async () => {
-    const { repository } = fake({ track: tracked });
-    const app = appWith(createOrdersRouter(kit, repository));
-
-    expect((await request(app).get('/orders/track')).status).toBe(400);
-    expect(
-      (await request(app).get('/orders/track').query({ orderNumber: 'PED-2030-000001' })).status,
-    ).toBe(400);
-    expect(
-      (
-        await request(app)
-          .get('/orders/track')
-          .query({ orderNumber: 'x'.repeat(30), email: 'a@b.co' })
-      ).status,
-    ).toBe(400);
   });
 });
