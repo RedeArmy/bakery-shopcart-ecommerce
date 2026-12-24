@@ -96,6 +96,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0050 | `V0050__retire_the_order_list_and_tracking_procedures.sql` | Retire the order list and tracking procedures | Objects | Medium | Draft |
 | V0051 | `V0051__grant_order_status_changes_to_the_dotnet_role.sql` | Grant order status changes to the .NET role | Security | Medium | Draft |
 | V0052 | `V0052__retire_the_order_status_cancel_and_detail_procedures.sql` | Retire the order status, cancel and detail procedures | Objects | Medium | Draft |
+| V0053 | `V0053__grant_order_returns_to_the_dotnet_role.sql` | Grant order returns to the .NET role | Security | Medium | Draft |
+| V0054 | `V0054__retire_the_return_procedure_and_the_order_rule_functions.sql` | Retire the return procedure and the order rule functions | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1082,6 +1084,44 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0053: Grant order returns to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0053__grant_order_returns_to_the_dotnet_role.sql` |
+| SHA-256 | `fee6ad763a94ebf9e7eccbcc595bf6a3def9813d0376c8fc678cfef01627d81d` |
+| Description | Lets the .NET backend register returns |
+| Objects created, altered or dropped | `shopcart_writer` inserts into `Returns` and `ReturnLines` and updates `OrderLines.ReturnedQuantity` |
+| Key rules | Returns and their lines stay append-only (`DENY UPDATE, DELETE`) |
+| Depends on | V0052 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express keeps running procedures, so it is not affected |
+| Rollback | Revoke the same grants |
+| Tests | `OrderWritesTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 23 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0054: Retire the return procedure and the order rule functions
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0054__retire_the_return_procedure_and_the_order_rule_functions.sql` |
+| SHA-256 | `97be0f937f1fcc321bae46b8163352ed1eddecadada9f3daea95bcf9e0751b34` |
+| Description | Drops `SP_Returns_Register`, `FU_Orders_RefundableAmount` and `FU_Orders_AllowedActions`, replaced by the .NET backend |
+| Objects created, altered or dropped | Drops the procedure and the two functions, and marks them as no longer current in `ObjectVersions` |
+| Key rules | The same rules, locks and messages in C#. The retired objects stay as reference under `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures` |
+| Depends on | V0053 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express no longer calls them and nginx sends the route to .NET |
+| Rollback | Restore the three files from git history and apply them again |
+| Tests | `OrderWritesTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 23 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1176,3 +1216,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 21 December 2026 | V0047 and V0048 added: cart lines and merge for the .NET role, and the cart line procedures retired | Eder Yafeth Garcia Quiroa |
 | 21 December 2026 | V0049 and V0050 added: order reads for the .NET role, and the order list and tracking procedures retired | Eder Yafeth Garcia Quiroa |
 | 23 December 2026 | V0051 and V0052 added: order status changes and cancellation for the .NET role, and the status, cancel and detail procedures retired | Eder Yafeth Garcia Quiroa |
+| 23 December 2026 | V0053 and V0054 added: order returns for the .NET role, and the return procedure and the order rule functions retired | Eder Yafeth Garcia Quiroa |
