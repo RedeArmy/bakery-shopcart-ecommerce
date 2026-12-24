@@ -1,5 +1,6 @@
-// Prueba de concurrencia real de la reserva de stock contra SQL Server: decenas de conexiones llaman a
-// SP_Inventory_ReserveStock a la vez. tSQLt no puede hacerlo porque ejecuta cada prueba dentro de una sola transacción.
+// Prueba de concurrencia real contra SQL Server: decenas de conexiones llaman a la vez a los procedimientos que quedan. tSQLt no
+// puede hacerlo porque ejecuta cada prueba dentro de una sola transacción. Las carreras por apartar existencias se prueban con el
+// backend .NET, que es quien las aparta.
 // Requiere la base de pruebas ya migrada (npm run db:migrate). No instala nada y deja la base como la encontró.
 // Códigos de salida: 0 todas las garantías se cumplen, 1 alguna falla, 2 error de la herramienta.
 import { existsSync } from 'node:fs';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import sql from 'mssql';
 
 import { inSequence } from '../../runner/src/sequence.js';
-import { retryOnDeadlock, tally, type Outcome, type Tally } from './lib/concurrency.js';
+import { retryOnDeadlock, tally, type Outcome } from './lib/concurrency.js';
 import { loadConfig } from './lib/config.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -191,17 +192,6 @@ async function addLines(pool: sql.ConnectionPool, lines: readonly CartLine[]): P
   `);
 }
 
-async function reserve(pool: sql.ConnectionPool, cart: Cart): Promise<Outcome> {
-  return retryOnDeadlock(async () => {
-    await pool
-      .request()
-      .input('IDUser', sql.Int, cart.IDUser)
-      .input('IDCart', sql.Int, cart.IDCart)
-      .output('IDReservation', sql.Int)
-      .execute('dbo.SP_Inventory_ReserveStock');
-  });
-}
-
 // Misma invariante que protege el diseño: el contador de cada variante es exactamente la suma de sus reservas activas
 async function checkInvariant(
   pool: sql.ConnectionPool,
@@ -251,6 +241,7 @@ async function checkReconciliation(
   check(`${label}: the reconciliation view returns no rows`, result.recordset[0]?.Differences, 0);
 }
 
+// Cincuenta entradas de una unidad a la vez: ninguna se pierde y el saldo del libro es consecutivo
 async function reservedStock(pool: sql.ConnectionPool, variant: number): Promise<number> {
   const result = await pool
     .request()
@@ -261,99 +252,6 @@ async function reservedStock(pool: sql.ConnectionPool, variant: number): Promise
   return result.recordset[0]?.ReservedStock ?? -1;
 }
 
-function report(counts: Tally): string {
-  return `reserved ${counts.reserved}, conflict ${counts.conflict}, deadlock ${counts.deadlock}, other ${counts.other}`;
-}
-
-// 100 clientes, cada uno con su carrito de 1 unidad, compiten por `stock` unidades
-async function race(
-  pool: sql.ConnectionPool,
-  tag: string,
-  buyers: number,
-  stock: number,
-): Promise<void> {
-  console.log(`\n${buyers} buyers compete for ${stock} unit(s)`);
-  const [variant = 0] = await createVariants(pool, tag, [stock]);
-  const carts = await createCarts(pool, tag, buyers);
-  await addLines(
-    pool,
-    carts.map((cart) => ({ IDCart: cart.IDCart, IDVariant: variant, Quantity: 1 })),
-  );
-
-  const counts = tally(await Promise.all(carts.map((cart) => reserve(pool, cart))));
-  console.log(`  ${report(counts)}`);
-  check('exactly the available units are reserved', counts.reserved, stock);
-  check('everyone else gets the stock conflict', counts.conflict, buyers - stock);
-  check('no other failure', counts.other + counts.deadlock, 0);
-  check('the counter holds exactly the stock', await reservedStock(pool, variant), stock);
-  await checkInvariant(pool, 'race', [variant]);
-}
-
-// Doble clic: veinte solicitudes del mismo carrito a la vez no pueden retener las unidades más de una vez
-async function doubleClick(pool: sql.ConnectionPool): Promise<void> {
-  console.log('\n20 simultaneous requests for the same cart');
-  const [variant = 0] = await createVariants(pool, 'dbl', [100]);
-  const [cart] = await createCarts(pool, 'dbl', 1);
-  if (cart === undefined) throw new Error('The cart was not created.');
-  await addLines(pool, [{ IDCart: cart.IDCart, IDVariant: variant, Quantity: 2 }]);
-
-  const counts = tally(await Promise.all(Array.from({ length: 20 }, () => reserve(pool, cart))));
-  console.log(`  ${report(counts)}`);
-  check('every request succeeds', counts.reserved, 20);
-  const active = await pool
-    .request()
-    .input('cart', sql.Int, cart.IDCart)
-    .query<{ Active: number }>(
-      "SELECT Active = COUNT(*) FROM dbo.Reservations WHERE IDCart = @cart AND Status = N'Active';",
-    );
-  check('only one active reservation remains', active.recordset[0]?.Active, 1);
-  check('the units are held once', await reservedStock(pool, variant), 2);
-  await checkInvariant(pool, 'double click', [variant]);
-}
-
-// Un carrito con una línea sin stock no puede dejar apartada la otra
-async function allOrNothing(pool: sql.ConnectionPool): Promise<void> {
-  console.log('\nA cart with one unavailable line reserves nothing');
-  const [available = 0, soldOut = 0] = await createVariants(pool, 'aon', [5, 0]);
-  const [cart] = await createCarts(pool, 'aon', 1);
-  if (cart === undefined) throw new Error('The cart was not created.');
-  await addLines(pool, [
-    { IDCart: cart.IDCart, IDVariant: available, Quantity: 1 },
-    { IDCart: cart.IDCart, IDVariant: soldOut, Quantity: 1 },
-  ]);
-
-  check('the call is refused as a conflict', await reserve(pool, cart), 'conflict');
-  check('the available line was not held', await reservedStock(pool, available), 0);
-  await checkInvariant(pool, 'all or nothing', [available, soldOut]);
-}
-
-// Carritos con las mismas tres variantes en distinto orden: provoca el patrón clásico de deadlock
-async function crossingCarts(pool: sql.ConnectionPool): Promise<void> {
-  const buyers = 60;
-  const stock = 40;
-  console.log(
-    `\n${buyers} carts with the same three variants in different order, ${stock} units each`,
-  );
-  const variants = await createVariants(pool, 'crs', [stock, stock, stock]);
-  const carts = await createCarts(pool, 'crs', buyers);
-  const lines = carts.flatMap((cart, index) =>
-    variants.map((_, position) => ({
-      IDCart: cart.IDCart,
-      IDVariant: variants[(position + index) % variants.length] ?? 0,
-      Quantity: 1,
-    })),
-  );
-  await addLines(pool, lines);
-
-  const counts = tally(await Promise.all(carts.map((cart) => reserve(pool, cart))));
-  console.log(`  ${report(counts)}`);
-  check('exactly the carts that fit are reserved', counts.reserved, stock);
-  check('the rest get the stock conflict', counts.conflict, buyers - stock);
-  check('no deadlock survives the retries', counts.deadlock + counts.other, 0);
-  await checkInvariant(pool, 'crossing carts', variants);
-}
-
-// Cincuenta entradas de una unidad a la vez: ninguna se pierde y el saldo del libro es consecutivo
 async function ledgerEntries(pool: sql.ConnectionPool): Promise<void> {
   const entries = 50;
   console.log(`\n${entries} simultaneous entries of one unit`);
@@ -362,7 +260,7 @@ async function ledgerEntries(pool: sql.ConnectionPool): Promise<void> {
   const counts = tally(
     await Promise.all(Array.from({ length: entries }, () => registerEntry(pool, variant, 1))),
   );
-  console.log(`  ${report(counts)}`);
+  console.log(`  done ${counts.reserved}, deadlock ${counts.deadlock}, other ${counts.other}`);
   check('every entry succeeds', counts.reserved, entries);
 
   const ledger = await pool.request().input('id', sql.Int, variant).query<{
@@ -521,14 +419,28 @@ interface OrderAttempt {
   message: string;
 }
 
+// La reserva la hace el backend .NET: aquí se siembra lo que deja para competir por lo que viene después
 async function reserveCart(pool: sql.ConnectionPool, cart: Cart): Promise<number> {
   const result = await pool
     .request()
-    .input('IDUser', sql.Int, cart.IDUser)
-    .input('IDCart', sql.Int, cart.IDCart)
-    .output('IDReservation', sql.Int)
-    .execute('dbo.SP_Inventory_ReserveStock');
-  return result.output['IDReservation'] as number;
+    .input('user', sql.Int, cart.IDUser)
+    .input('cart', sql.Int, cart.IDCart).query<{ IDReservation: number }>(`
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    UPDATE v SET ReservedStock = v.ReservedStock + u.Units
+    FROM dbo.Variants AS v
+    JOIN (SELECT sv.IDStockHolder, Units = SUM(ci.Quantity * sv.UnitsPerPack)
+          FROM dbo.CartItems AS ci JOIN dbo.Variants AS sv ON sv.IDVariant = ci.IDVariant
+          WHERE ci.IDCart = @cart GROUP BY sv.IDStockHolder) AS u ON u.IDStockHolder = v.IDVariant;
+    INSERT INTO dbo.Reservations (IDCart, IDUser, Status, ExpiresAt)
+    VALUES (@cart, @user, N'Active', DATEADD(MINUTE, 15, SYSUTCDATETIME()));
+    DECLARE @reservation INT = SCOPE_IDENTITY();
+    INSERT INTO dbo.ReservationLines (IDReservation, IDVariant, Quantity)
+    SELECT @reservation, IDVariant, Quantity FROM dbo.CartItems WHERE IDCart = @cart;
+    COMMIT TRANSACTION;
+    SELECT @reservation AS IDReservation;
+  `);
+  return result.recordset[0]?.IDReservation ?? 0;
 }
 
 async function createAddresses(
@@ -1274,11 +1186,6 @@ async function main(): Promise<number> {
     await cleanUp(pool);
     await createAdmin(pool);
     const scenarios = [
-      () => race(pool, 'one', 100, 1),
-      () => race(pool, 'ten', 100, 10),
-      () => doubleClick(pool),
-      () => allOrNothing(pool),
-      () => crossingCarts(pool),
       () => ledgerEntries(pool),
       () => idempotencyRace(pool),
       () => orderDoubleClick(pool),

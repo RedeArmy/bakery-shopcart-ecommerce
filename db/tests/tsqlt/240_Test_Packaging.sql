@@ -159,36 +159,8 @@ BEGIN
     EXEC tSQLt.AssertEquals @Expected = 9, @Actual = @Quantity;
 END;
 GO
-
 -- Reserva -------------------------------------------------------------------------------------
 
-CREATE PROCEDURE Test_Packaging.[test reserving bags and dozens of the same product adds their units on the shared stock]
-AS
-BEGIN
-    DECLARE @IDReservation INT;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 3;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-DOZEN', @Quantity = 3;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-
-    -- 3 × 6 + 3 × 12 = 54: justo lo que hay
-    DECLARE @Reserved INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
-    DECLARE @BagReserved INT = Test_Packaging.Reserved(N'CHAMP-BAG6');
-    EXEC tSQLt.AssertEquals @Expected = 54, @Actual = @Reserved;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @BagReserved;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test lines that are fine alone but exceed the units together are refused]
-AS
-BEGIN
-    -- 3 bolsas (18) y 4 docenas (48): cada una cabe sola, juntas son 66 de 54
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 3;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-DOZEN', @Quantity = 4;
-    DECLARE @IDReservation INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%no longer available%', @ExpectedErrorNumber = 50409;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-END;
-GO
 
 CREATE PROCEDURE Test_Packaging.[test releasing the reservation gives the units back to the shared stock]
 AS
@@ -220,33 +192,6 @@ BEGIN
     DECLARE @After INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
     EXEC tSQLt.AssertEquals @Expected = 12, @Actual = @Held;
     EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @After;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test the packagings still sell after the variant that holds the stock stops being sold]
-AS
-BEGIN
-    -- Dejar de vender la pieza no toca la existencia: la guarda ella aunque esté desactivada
-    UPDATE dbo.Variants SET IsActive = 0 WHERE SKU = N'CHAMP-UNIT';
-    DECLARE @IDReservation INT;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 2;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-
-    DECLARE @Reserved INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
-    DECLARE @Shared INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-    EXEC tSQLt.AssertEquals @Expected = 12, @Actual = @Reserved;
-    EXEC tSQLt.AssertEquals @Expected = 54, @Actual = @Shared;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test an inactive packaging is not reserved even if the units are there]
-AS
-BEGIN
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-DOZEN', @Quantity = 1;
-    UPDATE dbo.Variants SET IsActive = 0 WHERE SKU = N'CHAMP-DOZEN';
-    DECLARE @IDReservation INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%no longer available%', @ExpectedErrorNumber = 50409;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
 END;
 GO
 

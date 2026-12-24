@@ -41,32 +41,9 @@ BEGIN
     SELECT IDProduct, N'/img/cake-1.jpg', 1, 1 FROM dbo.Products WHERE Name = N'Chocolate cake';
 END;
 GO
-
 -- Categorías --------------------------------------------------------------------------------
-
--- Un árbol sin ciclos: ni la propia categoría ni una descendiente puede ser su padre
 -- Productos ---------------------------------------------------------------------------------
 
--- Un producto desactivado ya no puede reservarse: la reserva solo mira la variante
-CREATE PROCEDURE Test_Catalogue.[test a deactivated product can no longer be reserved]
-AS
-BEGIN
-    DECLARE @IDCustomer INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'customer@shopcart.test');
-    DECLARE @IDProduct INT = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Chocolate cake');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'CAKE-S');
-    INSERT INTO dbo.Carts (IDUser, Status) VALUES (@IDCustomer, N'Active');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDCustomer);
-    INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (@IDCart, @IDVariant, 1);
-    IF NOT EXISTS (SELECT 1 FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes')
-        INSERT INTO dbo.Configuration (SettingKey, SettingValue) VALUES (N'ReservationMinutes', N'15');
-    UPDATE dbo.Products SET IsActive = 0 WHERE IDProduct = @IDProduct;
-    UPDATE dbo.Variants SET IsActive = 0 WHERE IDProduct = @IDProduct;
-
-    DECLARE @IDReservation INT;
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%no longer available%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDCustomer, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
 
 -- Variantes ---------------------------------------------------------------------------------
 

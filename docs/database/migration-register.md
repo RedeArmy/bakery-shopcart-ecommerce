@@ -98,6 +98,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0052 | `V0052__retire_the_order_status_cancel_and_detail_procedures.sql` | Retire the order status, cancel and detail procedures | Objects | Medium | Draft |
 | V0053 | `V0053__grant_order_returns_to_the_dotnet_role.sql` | Grant order returns to the .NET role | Security | Medium | Draft |
 | V0054 | `V0054__retire_the_return_procedure_and_the_order_rule_functions.sql` | Retire the return procedure and the order rule functions | Objects | Medium | Draft |
+| V0055 | `V0055__grant_the_stock_reservation_to_the_dotnet_role.sql` | Grant the stock reservation to the .NET role | Security | Medium | Draft |
+| V0056 | `V0056__retire_the_cart_read_and_the_reservation_procedures.sql` | Retire the cart read and the reservation procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1122,6 +1124,44 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0055: Grant the stock reservation to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0055__grant_the_stock_reservation_to_the_dotnet_role.sql` |
+| SHA-256 | `9d87ad8539fc304263fdc1dc0e48eb4ba3d3172bc9f8e6f21369cf7f5eeb6e29` |
+| Description | Lets the .NET backend hold the units of a cart when the checkout starts |
+| Objects created, altered or dropped | Grants only |
+| Key rules | The application may change `ReservedStock` and no other column of `Variants` for this, insert reservations and their lines, and read which order keeps a reservation |
+| Depends on | V0054 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Additive |
+| Rollback | `REVOKE` the four grants |
+| Tests | `CheckoutStartTests`, `CartTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0056: Retire the cart read and the reservation procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0056__retire_the_cart_read_and_the_reservation_procedures.sql` |
+| SHA-256 | `91be4e8ec52ccf09ff47251ee288e8cfdbc9989de5c73a7777a66a0fbd91c354` |
+| Description | Drops `SP_Cart_Get` and `SP_Inventory_ReserveStock`, replaced by the .NET backend |
+| Objects created, altered or dropped | Drops the two procedures and marks them as no longer current in `ObjectVersions` |
+| Key rules | The retired objects stay as reference under `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures` |
+| Depends on | V0055 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Express no longer calls them and nginx sends the route to .NET |
+| Rollback | Restore the two files from git history and apply them again |
+| Tests | `CheckoutStartTests`, `CartTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1217,3 +1257,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 21 December 2026 | V0049 and V0050 added: order reads for the .NET role, and the order list and tracking procedures retired | Eder Yafeth Garcia Quiroa |
 | 23 December 2026 | V0051 and V0052 added: order status changes and cancellation for the .NET role, and the status, cancel and detail procedures retired | Eder Yafeth Garcia Quiroa |
 | 23 December 2026 | V0053 and V0054 added: order returns for the .NET role, and the return procedure and the order rule functions retired | Eder Yafeth Garcia Quiroa |
+| 24 December 2026 | V0055 and V0056 added: the stock reservation for the .NET role, and the cart read and the reservation procedure retired | Eder Yafeth Garcia Quiroa |

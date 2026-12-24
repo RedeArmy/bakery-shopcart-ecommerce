@@ -257,7 +257,6 @@ public sealed class VariantAdministrationTests(ShopCartDatabaseFixture database)
 
     [Theory]
     [InlineData("UPDATE dbo.Variants SET SKU = SKU, Price = Price", true)]
-    [InlineData("UPDATE dbo.Variants SET ReservedStock = ReservedStock", false)]
     [InlineData("DELETE FROM dbo.Variants", false)]
     [InlineData("DELETE FROM dbo.Attributes", false)]
     public async Task The_application_account_writes_only_what_these_changes_need(string statement, bool allowed)

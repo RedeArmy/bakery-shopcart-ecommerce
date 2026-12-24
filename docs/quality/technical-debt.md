@@ -20,7 +20,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-01 | **Two sources of truth for the stock rules.** The "how many packs can this cart ask for" rule exists in C# (`CartStock`) and in SQL (`SP_Inventory_ReserveStock`). A change in one can drift from the other. Pricing has the same shape: `PricingService` in C# against `FU_Cart_Totals` and `SP_Cart_Get` in SQL, tied only by a parity test. | H | `Cart/Domain/CartStock.cs`, `R0111__SP_Inventory_ReserveStock.sql` | Phase 5 moves reservation and totals to .NET; delete the SQL copies in the same PR that moves them. Until then keep the parity test mandatory. |
+| TD-01 | **Two sources of truth for the stock and pricing rules.** The "how many packs can this cart ask for" rule is now only C# (`CartStock`, `ReservationWriter`). Pricing still has two: `PricingService` in C# against `FU_Cart_Totals` in SQL, which `SP_Orders_CreateOrder` uses, tied only by a parity test. | H | `ShopCart.Pricing`, `FU_Cart_Totals` | Phase 5 moves `PlaceOrder` to .NET; delete the SQL copy in the same PR. Until then keep the parity test mandatory. |
 | TD-02 | **Reserved stock is written only by a procedure, and the cart code calls it by `EXEC`.** Correct today (ownership chaining), but it is the last place where C# depends on a stored procedure to change state. | M | `CartLinesWriter.ReleaseReservation` | Phase 5: give `Reservations` and `ReservationLines` to the .NET role and write the stock inside the same EF transaction with the existing ordered locks. |
 | TD-03 | **Express still owns the money path** (`checkout`, `orders`, `payments`). Order creation is a 315-line procedure (`SP_Orders_CreateOrder`) with its own `sp_getapplock`. This is the largest untested-by-unit-tests piece of logic in the system. | H | `backend/src/modules/checkout`, `R0300__SP_Orders_CreateOrder.sql` | Phases 5 and 6. Add golden cases before touching it. |
 | TD-04 | **Rate limiting is per process.** `MemoryRateLimitStore` is a dictionary behind one `lock`. Two replicas double every limit, and a restart resets them. Already recorded as risk 10. | M | `WebKernel/RateLimiting/MemoryRateLimitStore.cs` | Phase 7: shared store (see section 5.2). |
@@ -78,7 +78,7 @@ Checked against the code. What is already good is listed first so it is not "fix
 
 ### 5.1 What the code already does well
 
-- **Ordered locking.** `SP_Inventory_ReserveStock` locks variants in ascending id order and takes the cart row first. The comment records the deadlock it fixed (60 crossed carts lost 44). The cart writer takes the same cart lock, so the reservation count is stable.
+- **Ordered locking.** `ReservationWriter` locks variants in ascending id order and takes the cart row first. The comment records the deadlock it fixed (60 crossed carts lost 44). The cart writer takes the same cart lock, so the reservation count is stable.
 - **One conditional update** for "reserve everything or nothing", with a check constraint as a safety net.
 - **Idempotency** with `UPDLOCK, HOLDLOCK` on the key row.
 - **Execution strategy** around every transaction in the cart writer, so a transient fault retries the whole unit.

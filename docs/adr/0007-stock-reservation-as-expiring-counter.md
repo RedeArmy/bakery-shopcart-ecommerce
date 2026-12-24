@@ -9,7 +9,7 @@ Several customers may buy the last unit at the same time; the brief requires zer
 
 ## Decision
 
-Each variant keeps `OnHandStock` and `ReservedStock` with `CHECK (ReservedStock <= OnHandStock)`. `SP_Inventory_ReserveStock` runs one set-based conditional `UPDATE ... WITH (UPDLOCK, ROWLOCK)` for the whole cart and fails with 409 if any row is not updated, which rolls everything back. Reservations expire and a job releases those without an order every 60 seconds under `sp_getapplock`. Physical stock only decreases when a payment is approved. A deposit under review does not expire.
+Each variant keeps `OnHandStock` and `ReservedStock` with `CHECK (ReservedStock <= OnHandStock)`. The .NET backend (the `SP_Inventory_ReserveStock` procedure until December 2026) locks the variants in ascending order, runs one conditional `UPDATE` per variant in one transaction and answers 409 if one updates no row, which rolls everything back. Reservations expire and a job releases those without an order every 60 seconds under `sp_getapplock`. Physical stock only decreases when a payment is approved. A deposit under review does not expire.
 
 ## Consequences
 

@@ -6,7 +6,7 @@ export type Outcome = 'reserved' | 'conflict' | 'deadlock' | 'other';
 const DEADLOCK_VICTIM = 1205;
 const CONFLICT = 50409;
 
-/** Traduce el error (o su ausencia) de una llamada a SP_Inventory_ReserveStock a un resultado contable. */
+/** Traduce el error (o su ausencia) de una llamada concurrente a un resultado contable. */
 export function classifyOutcome(error: unknown): Outcome {
   if (error === undefined) return 'reserved';
   const number =

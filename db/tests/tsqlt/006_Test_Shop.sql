@@ -30,6 +30,31 @@ BEGIN
 END;
 GO
 
+-- Deja un carrito como lo deja la reserva del backend .NET, sin ninguna de sus reglas: la reserva se prueba allí y estas pruebas solo
+-- necesitan que el estado exista para probar lo que viene después
+CREATE PROCEDURE Test_Shop.HoldCart @IDUser INT, @IDCart INT, @Now DATETIME2(3) = NULL, @IDReservation INT = NULL OUTPUT
+AS
+BEGIN
+    SET @Now = ISNULL(@Now, SYSUTCDATETIME());
+    DECLARE @Minutes INT = ISNULL((SELECT CAST(SettingValue AS INT) FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes'), 15);
+
+    EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = @IDUser, @IDCart = @IDCart;
+
+    UPDATE v SET ReservedStock = v.ReservedStock + u.Units
+    FROM dbo.Variants AS v
+    JOIN (SELECT sv.IDStockHolder, Units = SUM(ci.Quantity * sv.UnitsPerPack)
+          FROM dbo.CartItems AS ci JOIN dbo.Variants AS sv ON sv.IDVariant = ci.IDVariant
+          WHERE ci.IDCart = @IDCart GROUP BY sv.IDStockHolder) AS u ON u.IDStockHolder = v.IDVariant;
+
+    INSERT INTO dbo.Reservations (IDCart, IDUser, Status, CreatedAt, ExpiresAt)
+    VALUES (@IDCart, @IDUser, N'Active', @Now, DATEADD(MINUTE, @Minutes, @Now));
+    SET @IDReservation = SCOPE_IDENTITY();
+
+    INSERT INTO dbo.ReservationLines (IDReservation, IDVariant, Quantity)
+    SELECT @IDReservation, IDVariant, Quantity FROM dbo.CartItems WHERE IDCart = @IDCart;
+END;
+GO
+
 -- Pone una línea en el carrito de una cuenta o de un visitante, sin ninguna de las reglas del backend (existencia, personalización): el
 -- carrito lo escribe .NET y estas pruebas solo necesitan que el estado exista para probar lo que lee el cobro
 CREATE PROCEDURE Test_Shop.PutLine

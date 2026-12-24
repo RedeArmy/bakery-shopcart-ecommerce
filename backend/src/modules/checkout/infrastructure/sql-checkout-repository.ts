@@ -5,7 +5,6 @@ import type { Row } from '../../../platform/http/serialise.js';
 import type {
   BankAccount,
   PaymentMethodRow,
-  CartSummary,
   CheckoutRepositoryPort,
   CreatedOrder,
   DepositWindow,
@@ -15,40 +14,9 @@ import type {
 const asDate = (value: string | null): Date | null =>
   value === null ? null : new Date(`${value}T00:00:00.000Z`);
 
-/** Adaptador SQL del checkout: reserva, ventana de depósito y creación del pedido, todo por procedimientos. */
+/** Adaptador SQL del checkout: ventana de depósito y creación del pedido, todo por procedimientos. */
 export function createSqlCheckoutRepository(execute: ProcedureExecutor): CheckoutRepositoryPort {
   return {
-    async cartSummary(userId): Promise<CartSummary> {
-      const result = await execute<Row>('dbo.SP_Cart_Get', [
-        { name: 'IDUser', type: sql.Int, value: userId },
-        { name: 'GuestToken', type: sql.UniqueIdentifier, value: null },
-      ]);
-      const cart = camelRow(result.rows[0] ?? {});
-      return {
-        idCart: (cart['idCart'] as number | null | undefined) ?? null,
-        itemCount: Number(cart['itemCount'] ?? 0),
-        hasUnavailableLines: cart['hasUnavailableLines'] === true,
-      };
-    },
-
-    async reserve(userId, idCart) {
-      const result = await execute(
-        'dbo.SP_Inventory_ReserveStock',
-        [
-          { name: 'IDUser', type: sql.Int, value: userId },
-          { name: 'IDCart', type: sql.Int, value: idCart },
-        ],
-        [
-          { name: 'IDReservation', type: sql.Int },
-          { name: 'ExpiresAt', type: sql.DateTime2(3) },
-        ],
-      );
-      return {
-        idReservation: result.output['IDReservation'] as number,
-        expiresAt: (result.output['ExpiresAt'] as Date).toISOString(),
-      };
-    },
-
     async depositWindow(userId, deliveryDate): Promise<DepositWindow> {
       const result = await execute<Row>('dbo.SP_Payments_GetMethodsAndWindow', [
         { name: 'IDUser', type: sql.Int, value: userId },

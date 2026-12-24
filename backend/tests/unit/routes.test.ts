@@ -468,8 +468,6 @@ describe('checkout', () => {
   } {
     const created: unknown[] = [];
     const port: CheckoutRepositoryPort = {
-      cartSummary: () => Promise.resolve({ idCart: 4, itemCount: 2, hasUnavailableLines: false }),
-      reserve: () => Promise.resolve({ idReservation: 9, expiresAt: '2030-06-01T12:15:00.000Z' }),
       depositWindow: () => Promise.resolve(window),
       bankAccounts: () => Promise.resolve([bank]),
       paymentMethods: (fulfilment) =>
@@ -599,26 +597,6 @@ describe('checkout', () => {
     expect(result.ok).toBe(true);
     // Una cuenta enviada con un método que no es depósito no llega a la base de datos
     expect(created[0]).toMatchObject({ idPaymentMethod: 3, idBankAccount: null });
-  });
-
-  it('refuses to reserve an empty cart or one with an unavailable line', async () => {
-    const empty = await new CheckoutService(
-      repo({
-        cartSummary: () =>
-          Promise.resolve({ idCart: null, itemCount: 0, hasUnavailableLines: false }),
-      }).port,
-      false,
-    ).start(7);
-    expect(!empty.ok && empty.error.code).toBe('CART_EMPTY');
-    const stale = await new CheckoutService(
-      repo({
-        cartSummary: () => Promise.resolve({ idCart: 4, itemCount: 1, hasUnavailableLines: true }),
-      }).port,
-      false,
-    ).start(7);
-    expect(!stale.ok && stale.error.code).toBe('CART_HAS_UNAVAILABLE_LINES');
-    const reserved = await new CheckoutService(repo().port, false).start(7);
-    expect(reserved.ok && reserved.value.idReservation).toBe(9);
   });
 
   it('refuses the card without a gateway and takes a deposit with no bank account', async () => {
@@ -829,9 +807,6 @@ describe('checkout', () => {
           .set(as('7:Customer'))
       ).status,
     ).toBe(200);
-    expect((await request(app).post('/checkout/start').set(as('7:Customer')).send({})).status).toBe(
-      201,
-    );
     const confirmed = await request(app)
       .post('/checkout/confirm')
       .set(as('7:Customer'))

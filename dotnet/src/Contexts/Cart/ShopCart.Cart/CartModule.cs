@@ -12,6 +12,7 @@ using ShopCart.Cart.Features.MergeCart;
 using ShopCart.Cart.Features.RemoveCoupon;
 using ShopCart.Cart.Features.RemoveItem;
 using ShopCart.Cart.Features.SetItem;
+using ShopCart.Cart.Features.StartCheckout;
 using ShopCart.Cart.Infrastructure;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel.RateLimiting;
@@ -34,6 +35,8 @@ public static class CartModule
             .AddScoped<CartReader>()
             .AddScoped<CartWriter>()
             .AddScoped<CartLinesWriter>()
+            .AddScoped<ReservationWriter>()
+            .AddScoped<ICommandHandler<StartCheckoutCommand, CheckoutStartedResponse>, StartCheckoutHandler>()
             .AddScoped<IQueryHandler<GetCartQuery, CartResponse>, GetCartHandler>()
             .AddScoped<ICommandHandler<ApplyCouponCommand, CartResponse>, ApplyCouponHandler>()
             .AddScoped<ICommandHandler<RemoveCouponCommand, CartResponse>, RemoveCouponHandler>()
@@ -54,6 +57,7 @@ public static class CartModule
         SetItemEndpoint.Map(cart, Policy);
         RemoveItemEndpoint.Map(cart, Policy);
         MergeCartEndpoint.Map(cart, Policy);
+        StartCheckoutEndpoint.Map(cart);
         return routes;
     }
 }

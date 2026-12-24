@@ -205,19 +205,6 @@ const cases: Case[] = [
   ],
   // Checkout
   [
-    'cartSummary',
-    (e) => createSqlCheckoutRepository(e).cartSummary(1),
-    'dbo.SP_Cart_Get',
-    ['IDUser', 'GuestToken'],
-  ],
-  [
-    'reserve',
-    (e) => createSqlCheckoutRepository(e).reserve(1, 2),
-    'dbo.SP_Inventory_ReserveStock',
-    ['IDUser', 'IDCart'],
-    ['IDReservation', 'ExpiresAt'],
-  ],
-  [
     'depositWindow',
     (e) => createSqlCheckoutRepository(e).depositWindow(1, '2030-06-20'),
     'dbo.SP_Payments_GetMethodsAndWindow',

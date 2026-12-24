@@ -276,9 +276,8 @@ public sealed class InventoryTests(ShopCartDatabaseFixture database) : IAsyncLif
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
     [Theory]
-    [InlineData("UPDATE dbo.Variants SET ReservedStock = 0 WHERE 1 = 0")]
     [InlineData("UPDATE dbo.InventoryMovements SET Quantity = 1 WHERE 1 = 0")]
     [InlineData("DELETE FROM dbo.InventoryMovements WHERE 1 = 0")]
-    public async Task The_application_account_cannot_touch_what_is_reserved_nor_rewrite_the_ledger(string statement) =>
+    public async Task The_application_account_cannot_rewrite_the_ledger(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 }

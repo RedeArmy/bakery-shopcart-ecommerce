@@ -172,6 +172,27 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
 
   // El carrito lo sirve el backend .NET (su suite prueba las líneas y la fusión): aquí se siembra el de una cuenta para probar el cobro
+  // La reserva la hace el backend .NET, donde se prueba: aquí se siembra lo que deja para probar la creación del pedido
+  async function startCheckout(token: string): Promise<number> {
+    const idUser = userOf(token);
+    const result = await admin.query(
+      `DECLARE @cart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = ${idUser} AND Status = N'Active');
+       EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = ${idUser}, @IDCart = @cart;
+       UPDATE v SET ReservedStock = v.ReservedStock + u.Units
+       FROM dbo.Variants AS v
+       JOIN (SELECT sv.IDStockHolder, Units = SUM(ci.Quantity * sv.UnitsPerPack)
+             FROM dbo.CartItems AS ci JOIN dbo.Variants AS sv ON sv.IDVariant = ci.IDVariant
+             WHERE ci.IDCart = @cart GROUP BY sv.IDStockHolder) AS u ON u.IDStockHolder = v.IDVariant;
+       INSERT INTO dbo.Reservations (IDCart, IDUser, Status, ExpiresAt)
+       VALUES (@cart, ${idUser}, N'Active', DATEADD(MINUTE, 15, SYSUTCDATETIME()));
+       DECLARE @reservation INT = SCOPE_IDENTITY();
+       INSERT INTO dbo.ReservationLines (IDReservation, IDVariant, Quantity)
+       SELECT @reservation, IDVariant, Quantity FROM dbo.CartItems WHERE IDCart = @cart;
+       SELECT @reservation AS idReservation;`,
+    );
+    return Number(result.recordset[0]?.['idReservation']);
+  }
+
   async function putInCart(token: string, idVariantToAdd: number, quantity: number): Promise<void> {
     const idUser = userOf(token);
     await admin.query(
@@ -303,10 +324,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     quantity: number,
   ): Promise<{ idOrder: number; idPayment: number }> {
     await putInCart(customer.token, idVariant, quantity);
-    const started = await post(customer.token, '/checkout/start');
-    expect(started.status).toBe(201);
+    const reserved = await startCheckout(customer.token);
     const confirmed = await post(customer.token, '/checkout/confirm', {
-      idReservation: num(started.body, 'idReservation'),
+      idReservation: reserved,
       idAddress: customer.idAddress,
       deliveryDate,
       method: 'BANK_DEPOSIT',
@@ -397,7 +417,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
     expect((await api().get('/api/v1/admin/orders/1/payment')).status).toBe(401);
     expect((await get(customerA.token, '/admin/orders/1/payment')).status).toBe(403);
-    const noKey = await as(customerA.token, api().post('/api/v1/checkout/start')).send({});
+    const noKey = await as(customerA.token, api().post('/api/v1/checkout/confirm')).send({});
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
@@ -501,10 +521,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   });
 
   it('creates the order once even when the confirmation is repeated, and refuses the same key with another body', async () => {
-    const started = await post(customerA.token, '/checkout/start');
-    expect(started.status).toBe(201);
+    const reserved = await startCheckout(customerA.token);
     const body = {
-      idReservation: num(started.body, 'idReservation'),
+      idReservation: reserved,
       idAddress: customerA.idAddress,
       deliveryDate,
       method: 'BANK_DEPOSIT',
@@ -872,10 +891,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     await putInCart(guest.token, idVariant, 2);
     // Sin correo de contacto no se crea el pedido
     const idAddress = await seedAddress(guest.token, 'Guest Buyer');
-    const started = await post(guest.token, '/checkout/start');
-    expect(started.status).toBe(201);
+    const reserved = await startCheckout(guest.token);
     const confirmBody = {
-      idReservation: num(started.body, 'idReservation'),
+      idReservation: reserved,
       idAddress,
       deliveryDate,
       method: 'BANK_DEPOSIT',
@@ -918,9 +936,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ],
     ).toBe(true);
 
-    const started = await post(customerA.token, '/checkout/start');
-    expect(started.status).toBe(201);
-    const idReservation = num(started.body, 'idReservation');
+    const reserved = await startCheckout(customerA.token);
+    const idReservation = reserved;
     // Una recogida no lleva dirección
     const mixed = await post(customerA.token, '/checkout/confirm', {
       idReservation,
@@ -976,9 +993,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(JSON.stringify(forPickup.body)).toContain(title);
 
     const idBranch = await seedBranch(`Cash branch ${runId}`);
-    const started = await post(customerA.token, '/checkout/start');
-    expect(started.status).toBe(201);
-    const idReservation = num(started.body, 'idReservation');
+    const reserved = await startCheckout(customerA.token);
+    const idReservation = reserved;
 
     // El efectivo no se acepta para una entrega a domicilio
     const delivery = await post(customerA.token, '/checkout/confirm', {
@@ -1071,7 +1087,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(90);
+    expect(recorder.responses.length).toBeGreaterThan(80);
     expect(violations).toEqual([]);
   });
 });

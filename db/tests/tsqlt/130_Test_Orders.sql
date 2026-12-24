@@ -81,7 +81,7 @@ CREATE PROCEDURE Test_Orders.Reserve @Email NVARCHAR(256), @IDReservation INT OU
 AS
 BEGIN
     DECLARE @IDUser INT = Test_Shop.UserId(@Email), @IDCart INT = Test_Shop.CartIdOf(@Email);
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @IDUser, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
 END;
 GO
 
