@@ -48,16 +48,6 @@ export function createCheckoutRouter(kit: RouteKit, service: CheckoutService): R
     },
   );
 
-  router.post(
-    '/checkout/start',
-    ...customer,
-    kit.rateLimit(POLICIES.authenticatedWrite),
-    kit.idempotent({ required: true }),
-    async (req, res) => {
-      res.status(201).json(unwrap(await service.start(requireUser(req).idUser)));
-    },
-  );
-
   // Cinco confirmaciones por minuto: crear pedidos no es algo que se repita deprisa
   router.post(
     '/checkout/confirm',

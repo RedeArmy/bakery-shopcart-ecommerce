@@ -1,7 +1,7 @@
 /* =====================================================================
    Objeto   : Test_Inventory (clase de pruebas tSQLt)
    Version  : 1.0.0
-   Cambio   : Reserva atómica de stock: reglas de negocio, errores y liberación
+   Cambio   : Reservas de stock: límites de los datos, liberación y vencimiento. Apartar es del backend .NET
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). La carrera real entre conexiones no se puede
               probar dentro de una transacción de tSQLt: la cubre npm run sql:concurrency (db/tests/scripts/run-concurrency.ts).
@@ -30,187 +30,8 @@ BEGIN
     WHERE v.SKU = N'FIXTURE-SKU';
 END;
 GO
+-- Datos ------------------------------------------------------------------------------------
 
--- Reservar ----------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Inventory.[test reserving a cart holds its units and sets the expiry from the configured window]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @Now DATETIME2(3) = '2030-01-01T10:00:00';
-    DECLARE @Minutes INT = (SELECT CAST(SettingValue AS INT) FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes');
-    DECLARE @IDReservation INT, @ExpiresAt DATETIME2(3);
-
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @Now = @Now,
-         @IDReservation = @IDReservation OUTPUT, @ExpiresAt = @ExpiresAt OUTPUT;
-
-    DECLARE @Reserved INT = (SELECT ReservedStock FROM dbo.Variants WHERE SKU = N'FIXTURE-SKU');
-    DECLARE @LineQuantity INT = (SELECT Quantity FROM dbo.ReservationLines WHERE IDReservation = @IDReservation);
-    DECLARE @Status NVARCHAR(12) = (SELECT Status FROM dbo.Reservations WHERE IDReservation = @IDReservation);
-
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Reserved;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @LineQuantity;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Active', @Actual = @Status;
-    -- tSQLt no admite expresiones como argumento: se convierten antes a texto
-    DECLARE @ExpectedExpiry VARCHAR(23) = CONVERT(VARCHAR(23), DATEADD(MINUTE, @Minutes, @Now), 121);
-    DECLARE @ActualExpiry VARCHAR(23) = CONVERT(VARCHAR(23), @ExpiresAt, 121);
-    EXEC tSQLt.AssertEqualsString @Expected = @ExpectedExpiry, @Actual = @ActualExpiry;
-END;
-GO
-
--- Reintento del pago: no se retienen las unidades dos veces
-CREATE PROCEDURE Test_Inventory.[test reserving the same cart again replaces the previous reservation]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-
-    DECLARE @Reserved INT = (SELECT ReservedStock FROM dbo.Variants WHERE SKU = N'FIXTURE-SKU');
-    DECLARE @Active INT = (SELECT COUNT(*) FROM dbo.Reservations WHERE IDCart = @IDCart AND Status = N'Active');
-    DECLARE @Released INT = (SELECT COUNT(*) FROM dbo.Reservations WHERE IDCart = @IDCart AND Status = N'Released');
-
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Reserved;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Active;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Released;
-END;
-GO
-
--- Se pueden reservar exactamente las unidades que quedan, ni una más
-CREATE PROCEDURE Test_Inventory.[test the last available units can be reserved]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-    UPDATE dbo.CartItems SET Quantity = 5 WHERE IDCart = @IDCart;
-
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-
-    DECLARE @Reserved INT = (SELECT ReservedStock FROM dbo.Variants WHERE SKU = N'FIXTURE-SKU');
-    EXEC tSQLt.AssertEquals @Expected = 5, @Actual = @Reserved;
-END;
-GO
-
-CREATE PROCEDURE Test_Inventory.[test asking for more than the stock raises a conflict]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-    UPDATE dbo.CartItems SET Quantity = 6 WHERE IDCart = @IDCart;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%no longer available%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
--- Lo que otros ya reservaron no está disponible aunque haya existencia física
-CREATE PROCEDURE Test_Inventory.[test units held by other reservations are not available]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-    UPDATE dbo.Variants SET ReservedStock = 4 WHERE SKU = N'FIXTURE-SKU';
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%no longer available%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Inventory.[test an inactive variant cannot be reserved]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-    UPDATE dbo.Variants SET IsActive = 0 WHERE SKU = N'FIXTURE-SKU';
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%no longer available%', @ExpectedErrorNumber = 50409;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Inventory.[test an empty cart cannot be reserved]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-    DELETE FROM dbo.CartItems WHERE IDCart = @IDCart;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%cart is empty%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
--- Anti-IDOR: el carrito de otra persona responde igual que uno inexistente
-CREATE PROCEDURE Test_Inventory.[test another customer's cart answers not found]
-AS
-BEGIN
-    DECLARE @IDCart INT = (SELECT TOP (1) IDCart FROM dbo.Carts);
-    DECLARE @IDReservation INT;
-    INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
-    VALUES (1, N'fixture.intruder@shopcart.test', N'not-a-real-hash', N'Fixture Intruder');
-    DECLARE @IDIntruder INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.intruder@shopcart.test');
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Cart not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDIntruder, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Inventory.[test a cart that does not exist answers not found]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDReservation INT;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Cart not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = -1, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
--- Un carrito ya convertido en pedido no vuelve a reservar
-CREATE PROCEDURE Test_Inventory.[test a converted cart answers not found]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-    UPDATE dbo.Carts SET Status = N'Converted' WHERE IDCart = @IDCart;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Cart not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Inventory.[test missing identifiers are rejected as invalid parameters]
-AS
-BEGIN
-    DECLARE @IDReservation INT;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%required%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = NULL, @IDCart = NULL, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_Inventory.[test a missing reservation window stops the reservation]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
-    DECLARE @IDReservation INT;
-    DELETE FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes';
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%window is not configured%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
-END;
-GO
 
 -- Segunda línea de defensa: aunque un procedimiento defectuoso lo intentara, los datos lo rechazan
 CREATE PROCEDURE Test_Inventory.[test the data refuse a second active reservation for the same cart]
@@ -233,7 +54,7 @@ BEGIN
     DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
     DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
     DECLARE @IDReservation INT;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
 
     EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = @IDUser, @IDCart = @IDCart;
     EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = @IDUser, @IDCart = @IDCart;
@@ -252,7 +73,7 @@ BEGIN
     DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
     DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDUser);
     DECLARE @IDReservation INT;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @IDUser, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
     UPDATE dbo.Reservations SET IDOrder = (SELECT IDOrder FROM dbo.Orders WHERE OrderNumber = N'FIX-0001')
     WHERE IDReservation = @IDReservation;
 

@@ -8,8 +8,8 @@ using Shouldly;
 namespace ShopCart.Host.Tests;
 
 /// <summary>
-/// Ver el carrito y aplicarle o quitarle un cupón. El carrito que se lee es el que da <c>SP_Cart_Get</c> (que sigue en la base para
-/// el cobro), con los importes calculados en C#; aplicar y quitar el cupón responden como los procedimientos que reemplazan.
+/// Ver el carrito y aplicarle o quitarle un cupón. El carrito que se lee es el que daba <c>SP_Cart_Get</c> (que la base de pruebas
+/// conserva como referencia), con los importes calculados en C#; aplicar y quitar el cupón responden como los procedimientos que reemplazan.
 /// </summary>
 [Trait("Category", "Database")]
 [Collection(SharedDatabase.Name)]
@@ -225,6 +225,9 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
         await database.ExecuteAsync($"UPDATE dbo.Coupons SET EndsAt = '2099-12-31' WHERE IDCoupon = {coupon}");
         await AssertSameCartAsync($"@IDUser = {_customer}", Token);
 
+        await database.ExecuteAsync($"UPDATE dbo.Coupons SET TotalUsageLimit = 5, UsageCount = 5 WHERE IDCoupon = {coupon}");
+        await AssertSameCartAsync($"@IDUser = {_customer}", Token);
+
         await database.ExecuteAsync($"UPDATE dbo.Variants SET OnHandStock = 3 WHERE IDVariant = {_cookie}");
         await AssertSameCartAsync($"@IDUser = {_customer}", Token);
 
@@ -364,6 +367,9 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
         var reply = await ApplyAsync("PRUEBACAR-ONCE");
 
         ShouldFailWith(reply, HttpStatusCode.UnprocessableEntity, "COUPON_ALREADY_USED");
+        // Y si ya estaba puesto en el carrito, la lectura deja de descontarlo y dice por qué
+        await database.ExecuteAsync($"UPDATE dbo.Carts SET IDCoupon = {coupon} WHERE IDCart = {cart}");
+        await AssertSameCartAsync($"@IDUser = {_customer}", Token);
         await database.ExecuteAsync("DELETE FROM dbo.CouponUsages WHERE IDOrder IN (SELECT IDOrder FROM dbo.Orders WHERE OrderNumber = N'PRUEBACAR-1'); DELETE FROM dbo.Orders WHERE OrderNumber = N'PRUEBACAR-1';");
     }
 
@@ -448,11 +454,10 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
     [Theory]
     [InlineData("UPDATE dbo.CartItems SET IDCart = 1")]
     [InlineData("UPDATE dbo.Carts SET CreatedAt = SYSUTCDATETIME()")]
-    [InlineData("UPDATE dbo.Variants SET ReservedStock = 0")]
     [InlineData("SELECT IDUser FROM dbo.Reservations")]
-    [InlineData("INSERT dbo.Reservations (IDCart, IDUser, Status, ExpiresAt) VALUES (1, 1, N'Active', SYSUTCDATETIME())")]
+    [InlineData("DELETE FROM dbo.Reservations")]
     [InlineData("UPDATE dbo.Reservations SET Status = N'Released'")]
     [InlineData("SELECT EmailKey FROM dbo.Users")]
-    public async Task The_application_account_cannot_move_a_line_between_carts_nor_touch_the_stock_or_the_reservations_nor_read_the_email_key_of_the_table(string statement) =>
+    public async Task The_application_account_cannot_move_a_line_between_carts_nor_change_or_delete_a_reservation_nor_read_the_email_key_of_the_table(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 }

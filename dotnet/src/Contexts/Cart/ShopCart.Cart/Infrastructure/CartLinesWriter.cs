@@ -7,7 +7,7 @@ namespace ShopCart.Cart.Infrastructure;
 /// <summary>
 /// Los cambios a las líneas del carrito y la fusión del carrito del visitante. Cada uno es una transacción que bloquea el carrito, como los
 /// procedimientos que reemplaza. La reserva de existencias que se vuelve vieja al cambiar el carrito la libera <c>SP_Inventory_ReleaseCartReservation</c>,
-/// porque la aplicación no puede escribir lo apartado.
+/// la misma que usa al apartar las unidades.
 /// </summary>
 internal sealed class CartLinesWriter(CartDbContext database, CartReader reader)
 {
@@ -70,7 +70,7 @@ internal sealed class CartLinesWriter(CartDbContext database, CartReader reader)
                 cartId = await ActiveCartAsync(owner, cancel) ?? await CreateCartAsync(owner, now, cancel);
             }
 
-            // El mismo bloqueo de fila del carrito que toma SP_Inventory_ReserveStock: editar las líneas y reservar no se cruzan
+            // El mismo bloqueo de fila del carrito que toma ReservationWriter: editar las líneas y reservar no se cruzan
             await database.Database.SqlQuery<int>($"SELECT IDCart AS Value FROM dbo.Carts WITH (UPDLOCK, ROWLOCK) WHERE IDCart = {cartId}").ToListAsync(cancel);
 
             var changed = await database.Database.ExecuteSqlAsync($"""

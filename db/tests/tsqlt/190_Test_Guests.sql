@@ -152,7 +152,7 @@ BEGIN
     DECLARE @Guest INT, @Address INT, @IDReservation INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
     EXEC Test_GuestOrders.NewGuestWithCart @IDUser = @Guest OUTPUT, @IDAddress = @Address OUTPUT;
     DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
     DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');
 
     EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'GUEST_CONTACT_REQUIRED%', @ExpectedErrorNumber = 50422;
@@ -169,7 +169,7 @@ BEGIN
     EXEC Test_GuestOrders.NewGuestWithCart @IDUser = @Guest OUTPUT, @IDAddress = @Address OUTPUT;
     UPDATE dbo.Users SET Email = N'buyer@example.test', FullName = N'Buyer', Phone = N'55551234' WHERE IDUser = @Guest;
     DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
     DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');
 
     EXEC dbo.SP_Orders_CreateOrder @IDUser = @Guest, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-10',
@@ -178,20 +178,6 @@ BEGIN
 
     DECLARE @Owner INT = (SELECT IDUser FROM dbo.Orders WHERE IDOrder = @IDOrder);
     EXEC tSQLt.AssertEquals @Expected = @Guest, @Actual = @Owner;
-END;
-GO
-
-CREATE PROCEDURE Test_GuestOrders.[test a guest cannot reserve a cart that holds a product that became made to order]
-AS
-BEGIN
-    DECLARE @Guest INT, @Address INT, @IDReservation INT;
-    EXEC Test_GuestOrders.NewGuestWithCart @IDUser = @Guest OUTPUT, @IDAddress = @Address OUTPUT;
-    -- El producto pasó a pedirse con anticipación después de agregarlo al carrito
-    UPDATE dbo.Products SET LeadTimeDays = 3 WHERE Name = N'Oat cookies';
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
 END;
 GO
 
@@ -204,7 +190,7 @@ BEGIN
     DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
     -- Un cupón que llegara al carrito por otro camino (no por la aplicación de cupones, que lo rechaza)
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'ONCE10') WHERE IDCart = @IDCart;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
     DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');
 
     EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;

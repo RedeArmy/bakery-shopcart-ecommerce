@@ -57,6 +57,9 @@ internal static class CartView
             line.Quantity,
             cart.Coupon?.CategoryId is null || cart.CoveredCategories.Contains(line.CategoryId)))];
 
+    /// <summary>Una línea que ya no se puede comprar tal como está: retirada, o sin las unidades que pide.</summary>
+    public static bool IsUnavailable(LineRow line) => !line.IsActive || line.FreeUnits < line.Quantity * line.UnitsPerPack;
+
     /// <summary>Valora el carrito con las reglas de <c>ShopCart.Pricing</c>: los importes son de C#, no de la base.</summary>
     public static CartResponse Build(LoadedCart cart, DateTime now)
     {
@@ -83,7 +86,7 @@ internal static class CartView
             Text(vat),
             Text(taxableBase),
             cart.Lines.Sum(line => line.Quantity),
-            cart.Lines.Any(line => !line.IsActive || line.FreeUnits < line.Quantity * line.UnitsPerPack),
+            cart.Lines.Any(IsUnavailable),
             [.. cart.Lines.Select(line => new CartLineResponse(
                 line.Id,
                 line.VariantId,
@@ -132,7 +135,7 @@ internal static class CartView
         return code switch
         {
             "NOT_FOUND" => StatusCodes.Status404NotFound,
-            "INSUFFICIENT_STOCK" or "CONFLICT" => StatusCodes.Status409Conflict,
+            "INSUFFICIENT_STOCK" or "CONFLICT" or "CART_HAS_UNAVAILABLE_LINES" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
     }

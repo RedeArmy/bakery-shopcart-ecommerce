@@ -76,7 +76,7 @@ BEGIN
     DECLARE @IDCart INT, @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
     SET @IDUser = Test_Shop.UserId(N'ana@shopcart.test');
     EXEC Test_Shop.PutLine @IDUser = @IDUser, @IDVariant = @Cookie, @Quantity = 2, @Now = '2030-06-01T12:00:00', @IDCart = @IDCart OUTPUT;
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDUser, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @IDUser, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
     INSERT INTO dbo.Branches (Name, Line1, Municipality, Department) VALUES (N'Centro', N'6a avenida 10-20', N'Guatemala', N'Guatemala');
     SET @IDBranch = SCOPE_IDENTITY();
 END;

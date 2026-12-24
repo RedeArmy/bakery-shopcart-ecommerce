@@ -169,6 +169,7 @@ describe('docker/nginx/nginx.conf', () => {
     '= /api/v1/admin/variants',
     '~ ^/api/v1/admin/variants/[^/]+(?:/price)?$',
     '= /api/v1/admin/payment-methods',
+    '= /api/v1/checkout/start',
     '~ ^/api/v1/admin/payment-methods/[^/]+$',
     '~ ^/api/v1/(?:(?:admin/)?orders(?:/[^/]+)?|orders/[^/]+/cancel|admin/orders/[^/]+/(?:status|returns))$',
   ])('sends every method of %s to .NET', (selector) => {

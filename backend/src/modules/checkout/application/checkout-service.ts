@@ -20,12 +20,6 @@ export interface PaymentMethodRow {
 /** Cómo recibe el cliente el pedido: en su dirección o recogiéndolo en una sucursal. */
 export type FulfilmentType = 'Delivery' | 'Pickup';
 
-export interface CartSummary {
-  idCart: number | null;
-  itemCount: number;
-  hasUnavailableLines: boolean;
-}
-
 export interface DepositWindow {
   leadTimeDays: number;
   /** La fecha que se evaluó: la pedida o, si no se pidió ninguna, la estimada por el sistema */
@@ -75,10 +69,8 @@ export interface ConfirmCommand {
   idBankAccount: number | null;
 }
 
-/** Puerto de datos del checkout; el adaptador SQL llama a SP_Cart_Get, SP_Inventory_ReserveStock y SP_Orders_CreateOrder. */
+/** Puerto de datos del checkout; el adaptador SQL llama a SP_Orders_CreateOrder; la reserva la hace el backend .NET. */
 export interface CheckoutRepositoryPort {
-  cartSummary(userId: number): Promise<CartSummary>;
-  reserve(userId: number, idCart: number): Promise<{ idReservation: number; expiresAt: string }>;
   depositWindow(userId: number, deliveryDate: string | null): Promise<DepositWindow>;
   bankAccounts(): Promise<BankAccount[]>;
   /** Los métodos activos que se ofrecen para esta forma de recibir el pedido */
@@ -178,26 +170,6 @@ export class CheckoutService {
       methods,
       bankAccounts: showsAccounts ? await this.repository.bankAccounts() : [],
     };
-  }
-
-  /** Reserva el stock del carrito por el tiempo configurado; sin carrito o con una línea agotada no se reserva nada. */
-  async start(
-    userId: number,
-  ): Promise<Result<{ idReservation: number; expiresAt: string }, AppError>> {
-    const cart = await this.repository.cartSummary(userId);
-    if (cart.idCart === null || cart.itemCount === 0) {
-      return err(new AppError(422, 'CART_EMPTY', 'The cart has no items'));
-    }
-    if (cart.hasUnavailableLines) {
-      return err(
-        new AppError(
-          409,
-          'CART_HAS_UNAVAILABLE_LINES',
-          'A line of the cart can no longer be bought',
-        ),
-      );
-    }
-    return ok(await this.repository.reserve(userId, cart.idCart));
   }
 
   /** Crea el pedido pendiente de pago. La base de datos valida reserva, dirección, fecha, cupón y montos en una transacción. */

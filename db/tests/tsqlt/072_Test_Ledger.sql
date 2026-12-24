@@ -89,7 +89,7 @@ BEGIN
     INSERT INTO dbo.Carts (IDUser, Status) VALUES (@IDCustomer, N'Active');
     DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @IDCustomer);
     INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (@IDCart, @IDVariant, 4);
-    EXEC dbo.SP_Inventory_ReserveStock @IDUser = @IDCustomer, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
+    EXEC Test_Shop.HoldCart @IDUser = @IDCustomer, @IDCart = @IDCart, @IDReservation = @IDReservation OUTPUT;
 
     DECLARE @Differences INT = (SELECT COUNT(*) FROM dbo.VW_Inventory_Reconciliation WHERE SKU IN (N'LEDGER-1', N'LEDGER-2'));
     EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Differences;
