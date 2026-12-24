@@ -12,4 +12,8 @@ internal static class OrderStatuses
     public const byte Delivered = 5;
 
     public const byte Cancelled = 6;
+
+    public const byte PartiallyReturned = 7;
+
+    public const byte Returned = 8;
 }

@@ -57,6 +57,7 @@ const env = loadEnv({
 /** Operaciones que ya sirve el backend .NET (nginx les da la ruta): el contrato las sigue describiendo, Express ya no las atiende. */
 const servedByDotnet = [
   'PATCH /api/v1/admin/orders/:id/status',
+  'POST /api/v1/admin/orders/:id/returns',
   'POST /api/v1/orders/:id/cancel',
   'GET /api/v1/admin/orders',
   'GET /api/v1/admin/orders/:id',

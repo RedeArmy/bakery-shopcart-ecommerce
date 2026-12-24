@@ -26,7 +26,7 @@ internal sealed class OrderWriter(OrderWritesDbContext database, IClock clock)
     public DateTime Now => clock.UtcNow.UtcDateTime;
 
     /// <summary>Ejecuta el cambio en una transacción, que solo se confirma si termina bien. El rol es nulo si la cuenta no está activa.</summary>
-    public Task<Result<bool>> RunAsync(int actor, Func<byte?, CancellationToken, Task<Result<bool>>> change, CancellationToken cancellationToken) =>
+    public Task<Result<T>> RunAsync<T>(int actor, Func<byte?, CancellationToken, Task<Result<T>>> change, CancellationToken cancellationToken) =>
         database.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
         {
             database.ChangeTracker.Clear();
@@ -81,16 +81,20 @@ internal sealed class OrderWriter(OrderWritesDbContext database, IClock clock)
             WHERE IDOrder = {orderId} AND IDPaymentStatus = 3
             """).ToListAsync(cancellationToken)).Cast<int?>().FirstOrDefault();
 
-    /// <summary>Devuelve las unidades del pedido a la existencia física y lo anota en el libro de inventario.</summary>
-    public async Task RestockAsync(int orderId, string orderNumber, int actor, DateTime now, CancellationToken cancellationToken)
+    /// <summary>Devuelve todas las unidades de un pedido cancelado a la existencia física.</summary>
+    public async Task RestockOrderAsync(int orderId, string orderNumber, int actor, DateTime now, CancellationToken cancellationToken)
     {
         var held = await database.Database.SqlQuery<HeldUnits>($"""
             SELECT v.IDStockHolder AS HolderId, SUM(l.Quantity * v.UnitsPerPack) AS Units
             FROM dbo.OrderLines AS l JOIN dbo.Variants AS v ON v.IDVariant = l.IDVariant
             WHERE l.IDOrder = {orderId} GROUP BY v.IDStockHolder
             """).ToListAsync(cancellationToken);
-        var reason = $"Cancellation of order {orderNumber}";
+        await RestockAsync(orderId, held, $"Cancellation of order {orderNumber}", actor, now, cancellationToken);
+    }
 
+    /// <summary>Devuelve unidades a la existencia física y lo anota en el libro de inventario.</summary>
+    public async Task RestockAsync(int orderId, IReadOnlyList<HeldUnits> held, string reason, int actor, DateTime now, CancellationToken cancellationToken)
+    {
         // En orden ascendente, como la reserva y la confirmación del pago
         foreach (var units in held.OrderBy(item => item.HolderId))
         {

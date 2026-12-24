@@ -1,10 +1,10 @@
 /* =====================================================================
    Objeto   : Test_Lifecycle (clase de pruebas tSQLt)
    Version  : 1.0.0
-   Cambio   : Ciclo de vida del pedido: avance de estados, cancelación, devoluciones, reembolsos y conciliación de importes
+   Cambio   : Ciclo de vida del pedido: reembolsos y conciliación de importes
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
-   Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). Las devoluciones simultáneas las cubre
-              npm run sql:concurrency.
+   Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). Los pasos del pedido, la cancelación y las devoluciones los
+              sirve el backend .NET y se prueban allí.
    ===================================================================== */
 EXEC tSQLt.NewTestClass 'Test_Lifecycle';
 GO
@@ -99,281 +99,22 @@ BEGIN
 END;
 GO
 
-CREATE FUNCTION Test_Lifecycle.Lines (@IDOrderLine INT, @Quantity INT) RETURNS NVARCHAR(200)
+-- Unidades de una línea que el backend .NET dio por devueltas: la devolución, el estado del pedido y el reembolso pendiente
+CREATE PROCEDURE Test_Lifecycle.ReturnUnits @IDOrder INT, @SKU NVARCHAR(40), @Quantity INT, @IDRefund INT = NULL OUTPUT
 AS
 BEGIN
-    RETURN CONCAT(N'[{"idOrderLine":', @IDOrderLine, N',"quantity":', @Quantity, N'}]');
-END;
-GO
-
--- Importe reembolsable -----------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Lifecycle.[test the refund of a line adds up to its total cent by cent]
-AS
-BEGIN
-    EXEC tSQLt.FakeTable @TableName = N'dbo.OrderLines';
-    EXEC tSQLt.FakeTable @TableName = N'dbo.ReturnLines';
-    -- 100.00 entre 3 unidades: 33.33 + 33.33 + 33.34
-    INSERT INTO dbo.OrderLines (IDOrderLine, Quantity, LineTotal, ReturnedQuantity) VALUES (1, 3, 100.00, 0);
-
-    DECLARE @First BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 1));
-    UPDATE dbo.OrderLines SET ReturnedQuantity = 1 WHERE IDOrderLine = 1;
-    INSERT INTO dbo.ReturnLines (IDOrderLine, Quantity, RefundAmount) VALUES (1, 1, 33.33);
-    DECLARE @Second BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 1));
-    UPDATE dbo.OrderLines SET ReturnedQuantity = 2 WHERE IDOrderLine = 1;
-    INSERT INTO dbo.ReturnLines (IDOrderLine, Quantity, RefundAmount) VALUES (1, 1, 33.33);
-    DECLARE @Last BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 1));
-
-    EXEC tSQLt.AssertEquals @Expected = 3333, @Actual = @First;
-    EXEC tSQLt.AssertEquals @Expected = 3333, @Actual = @Second;
-    EXEC tSQLt.AssertEquals @Expected = 3334, @Actual = @Last;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test the share of a unit rounds half to even and the last unit closes the line]
-AS
-BEGIN
-    EXEC tSQLt.FakeTable @TableName = N'dbo.OrderLines';
-    EXEC tSQLt.FakeTable @TableName = N'dbo.ReturnLines';
-    -- 10.01 entre 2 unidades: 5.005 cae en empate exacto y el cociente 500 es par, así que baja; la última devuelve 5.01
-    INSERT INTO dbo.OrderLines (IDOrderLine, Quantity, LineTotal, ReturnedQuantity) VALUES (1, 2, 10.01, 0);
-
-    DECLARE @First BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 1));
-    UPDATE dbo.OrderLines SET ReturnedQuantity = 1 WHERE IDOrderLine = 1;
-    INSERT INTO dbo.ReturnLines (IDOrderLine, Quantity, RefundAmount) VALUES (1, 1, 5.00);
-    DECLARE @Last BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 1));
-
-    EXEC tSQLt.AssertEquals @Expected = 500, @Actual = @First;
-    EXEC tSQLt.AssertEquals @Expected = 501, @Actual = @Last;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test returning every unit at once refunds the exact line total]
-AS
-BEGIN
-    EXEC tSQLt.FakeTable @TableName = N'dbo.OrderLines';
-    EXEC tSQLt.FakeTable @TableName = N'dbo.ReturnLines';
-    INSERT INTO dbo.OrderLines (IDOrderLine, Quantity, LineTotal, ReturnedQuantity) VALUES (1, 3, 166.35, 0);
-
-    DECLARE @All BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 3));
-    EXEC tSQLt.AssertEquals @Expected = 16635, @Actual = @All;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a quantity of zero or above the pending units has no refund]
-AS
-BEGIN
-    EXEC tSQLt.FakeTable @TableName = N'dbo.OrderLines';
-    EXEC tSQLt.FakeTable @TableName = N'dbo.ReturnLines';
-    INSERT INTO dbo.OrderLines (IDOrderLine, Quantity, LineTotal, ReturnedQuantity) VALUES (1, 3, 100.00, 2);
-
-    DECLARE @Zero BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 0));
-    DECLARE @TooMany BIGINT = (SELECT RefundCents FROM dbo.FU_Orders_RefundableAmount(1, 2));
-    DECLARE @Rows INT = (SELECT COUNT(*) FROM dbo.FU_Orders_RefundableAmount(1, 2));
-
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Rows;
-    DECLARE @Shown1 INT = CASE WHEN @Zero IS NULL AND @TooMany IS NULL THEN 1 ELSE 0 END;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Shown1;
-END;
-GO
-
--- Devoluciones -------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Lifecycle.[test a partial return refunds the proportional amount and restores the stock]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    DECLARE @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @IDLine INT = Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), @Lines NVARCHAR(200);
-    SET @Lines = Test_Lifecycle.Lines(@IDLine, 1);
-
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Crushed box', @Lines = @Lines,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @Type NVARCHAR(8) = (SELECT Type FROM dbo.Returns WHERE IDReturn = @IDReturn);
-    DECLARE @Returned INT = (SELECT ReturnedQuantity FROM dbo.OrderLines WHERE IDOrderLine = @IDLine);
-    DECLARE @OnHand INT = (SELECT OnHandStock FROM dbo.Variants WHERE SKU = N'C-CUPCAKE');
-    DECLARE @Movements INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDOrder = @IDOrder AND IDInventoryMovementType = 4 AND Quantity = 1 AND ResultingBalance = 8);
-    DECLARE @RefundStatus NVARCHAR(12) = (SELECT Status FROM dbo.Refunds WHERE IDRefund = @IDRefund);
-    DECLARE @LineAmount DECIMAL(18,2) = (SELECT RefundAmount FROM dbo.ReturnLines WHERE IDReturn = @IDReturn);
-
-    EXEC tSQLt.AssertEquals @Expected = 7, @Actual = @Status;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Partial', @Actual = @Type;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Returned;
-    EXEC tSQLt.AssertEquals @Expected = 8, @Actual = @OnHand;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Movements;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Pending', @Actual = @RefundStatus;
-    DECLARE @Shown4 VARCHAR(25) = CAST(@Amount AS VARCHAR(25));
-    EXEC tSQLt.AssertEqualsString @Expected = N'55.45', @Actual = @Shown4;
-    DECLARE @Shown5 VARCHAR(25) = CAST(@LineAmount AS VARCHAR(25));
-    EXEC tSQLt.AssertEqualsString @Expected = N'55.45', @Actual = @Shown5;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test returning the rest completes the order and the refunds add up to the exact line total]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    DECLARE @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @IDLine INT = Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), @One NVARCHAR(200), @Two NVARCHAR(200);
-    SET @One = Test_Lifecycle.Lines(@IDLine, 1);
-    SET @Two = Test_Lifecycle.Lines(@IDLine, 2);
-
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'First', @Lines = @One,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Rest', @Lines = @Two,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @LastType NVARCHAR(8) = (SELECT Type FROM dbo.Returns WHERE IDReturn = @IDReturn);
-    DECLARE @Refunded DECIMAL(18,2) = (SELECT SUM(RefundAmount) FROM dbo.ReturnLines WHERE IDOrderLine = @IDLine);
-    DECLARE @LineTotal DECIMAL(18,2) = (SELECT LineTotal FROM dbo.OrderLines WHERE IDOrderLine = @IDLine);
-    DECLARE @OnHand INT = (SELECT OnHandStock FROM dbo.Variants WHERE SKU = N'C-CUPCAKE');
-
-    EXEC tSQLt.AssertEquals @Expected = 8, @Actual = @Status;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Full', @Actual = @LastType;
-    DECLARE @Shown6 INT = CASE WHEN @Refunded = @LineTotal THEN 1 ELSE 0 END;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Shown6;
-    EXEC tSQLt.AssertEquals @Expected = 10, @Actual = @OnHand;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a second partial return keeps the order partially returned]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    DECLARE @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @IDLine INT = Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), @One NVARCHAR(200);
-    SET @One = Test_Lifecycle.Lines(@IDLine, 1);
-
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'First', @Lines = @One, @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Second', @Lines = @One, @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @History INT = (SELECT COUNT(*) FROM dbo.OrderStatusHistory WHERE IDOrder = @IDOrder AND IDPreviousStatus IN (5, 7) AND IDNewStatus = 7);
-    EXEC tSQLt.AssertEquals @Expected = 7, @Actual = @Status;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @History;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a return of two lines in one request refunds both]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    DECLARE @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Address INT = Test_Orders.AddressId(N'ana@shopcart.test');
-    DECLARE @IDReservation INT, @Number NVARCHAR(20), @Expires DATETIME2(3), @Bank INT = Test_Orders.BankId(N'Test Bank');
-    EXEC Test_Orders.AddExampleLines @Email = N'ana@shopcart.test';
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-20',
-         @IDPaymentMethod = 2, @IdempotencyKey = N'key-1', @IDBankAccount = @Bank, @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-    EXEC Test_Lifecycle.Pay @IDPayment = @IDPayment;
-    EXEC Test_Lifecycle.Advance @IDOrder = @IDOrder, @To = 5;
-
-    DECLARE @Lines NVARCHAR(400) = CONCAT(N'[{"idOrderLine":', Test_Lifecycle.LineOf(@IDOrder, N'A-CAKE'), N',"quantity":1},{"idOrderLine":',
-                                          Test_Lifecycle.LineOf(@IDOrder, N'B-COOKIE'), N',"quantity":1}]');
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Wrong order', @Lines = @Lines,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
-
-    DECLARE @ReturnLines INT = (SELECT COUNT(*) FROM dbo.ReturnLines WHERE IDReturn = @IDReturn);
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    -- Sin cupón las líneas valen su precio: 145.00 + 45.00
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @ReturnLines;
-    EXEC tSQLt.AssertEquals @Expected = 7, @Actual = @Status;
-    DECLARE @Shown7 VARCHAR(25) = CAST(@Amount AS VARCHAR(25));
-    EXEC tSQLt.AssertEqualsString @Expected = N'190.00', @Actual = @Shown7;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test returning more units than were sold is refused and changes nothing]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @Lines NVARCHAR(200) = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), 4);
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'RETURN_QUANTITY_EXCEEDED:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Too many', @Lines = @Lines;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a refused return leaves the order and the stock untouched]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @Lines NVARCHAR(200) = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), 4);
-    BEGIN TRY
-        EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Too many', @Lines = @Lines;
-    END TRY
-    BEGIN CATCH
-    END CATCH;
-
-    DECLARE @Status INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @Returns INT = (SELECT COUNT(*) FROM dbo.Returns);
-    DECLARE @OnHand INT = (SELECT OnHandStock FROM dbo.Variants WHERE SKU = N'C-CUPCAKE');
-    EXEC tSQLt.AssertEquals @Expected = 5, @Actual = @Status;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Returns;
-    EXEC tSQLt.AssertEquals @Expected = 7, @Actual = @OnHand;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an order that was not delivered cannot be returned]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 4, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @Lines NVARCHAR(200) = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), 1);
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'INVALID_STATE_TRANSITION:%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Early', @Lines = @Lines;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a customer cannot register a return]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @Lines NVARCHAR(200) = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), 1);
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%operator or administrator%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Returns_Register @IDActor = @Ana, @IDOrder = @IDOrder, @Reason = N'Mine', @Lines = @Lines;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a line repeated in the request is refused]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @IDLine INT = Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE');
-    DECLARE @Lines NVARCHAR(400) = CONCAT(N'[{"idOrderLine":', @IDLine, N',"quantity":1},{"idOrderLine":', @IDLine, N',"quantity":1}]');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%cannot repeat%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Twice', @Lines = @Lines;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a request that is not a JSON array is refused]
-AS
-BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%JSON array%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = 1, @Reason = N'Broken', @Lines = N'not json';
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a line of another order is reported as not found]
-AS
-BEGIN
-    DECLARE @First INT, @FirstPayment INT, @Second INT, @SecondPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @First OUTPUT, @IDPayment = @FirstPayment OUTPUT;
-    EXEC Test_Lifecycle.Make @Email = N'luis@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-2', @To = 5, @IDOrder = @Second OUTPUT, @IDPayment = @SecondPayment OUTPUT;
-    DECLARE @Lines NVARCHAR(200) = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@Second, N'A-CAKE'), 1);
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Order line not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @First, @Reason = N'Mixed up', @Lines = @Lines;
+    DECLARE @IDLine INT = Test_Lifecycle.LineOf(@IDOrder, @SKU), @IDReturn INT, @Amount DECIMAL(18,2);
+    SET @Amount = (SELECT CAST(LineTotal * @Quantity / Quantity AS DECIMAL(18,2)) FROM dbo.OrderLines WHERE IDOrderLine = @IDLine);
+    UPDATE dbo.OrderLines SET ReturnedQuantity = ReturnedQuantity + @Quantity WHERE IDOrderLine = @IDLine;
+    DECLARE @Whole BIT = CASE WHEN EXISTS (SELECT 1 FROM dbo.OrderLines WHERE IDOrder = @IDOrder AND ReturnedQuantity < Quantity) THEN 0 ELSE 1 END;
+    INSERT INTO dbo.Returns (IDOrder, Type, Reason, RefundAmount, IDUser)
+    VALUES (@IDOrder, IIF(@Whole = 1, N'Full', N'Partial'), N'Returned', @Amount, Test_Shop.UserId(N'operator@shopcart.test'));
+    SET @IDReturn = SCOPE_IDENTITY();
+    INSERT INTO dbo.ReturnLines (IDReturn, IDOrderLine, Quantity, RefundAmount) VALUES (@IDReturn, @IDLine, @Quantity, @Amount);
+    UPDATE dbo.Orders SET IDOrderStatus = IIF(@Whole = 1, 8, 7) WHERE IDOrder = @IDOrder;
+    INSERT INTO dbo.Refunds (IDPayment, IDReturn, Amount, Reason, Status)
+    SELECT IDPayment, @IDReturn, @Amount, N'Return', N'Pending' FROM dbo.Payments WHERE IDOrder = @IDOrder AND IDPaymentStatus = 3;
+    SET @IDRefund = SCOPE_IDENTITY();
 END;
 GO
 
@@ -383,11 +124,9 @@ CREATE PROCEDURE Test_Lifecycle.[test marking a partial refund as processed writ
 AS
 BEGIN
     DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    DECLARE @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
+    DECLARE @IDRefund INT;
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @Lines NVARCHAR(200) = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@IDOrder, N'C-CUPCAKE'), 1);
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Crushed', @Lines = @Lines,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
+    EXEC Test_Lifecycle.ReturnUnits @IDOrder = @IDOrder, @SKU = N'C-CUPCAKE', @Quantity = 1, @IDRefund = @IDRefund OUTPUT;
 
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-100';
 
@@ -563,14 +302,12 @@ CREATE PROCEDURE Test_Lifecycle.[test the reconciliation is empty after paying, 
 AS
 BEGIN
     DECLARE @First INT, @FirstPayment INT, @Second INT, @SecondPayment INT;
-    DECLARE @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
+    DECLARE @IDRefund INT;
     DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @First OUTPUT, @IDPayment = @FirstPayment OUTPUT;
     EXEC Test_Lifecycle.Make @Email = N'luis@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-2', @To = 2, @IDOrder = @Second OUTPUT, @IDPayment = @SecondPayment OUTPUT;
 
-    DECLARE @Lines NVARCHAR(200) = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@First, N'C-CUPCAKE'), 2);
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @First, @Reason = N'Crushed', @Lines = @Lines,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
+    EXEC Test_Lifecycle.ReturnUnits @IDOrder = @First, @SKU = N'C-CUPCAKE', @Quantity = 2, @IDRefund = @IDRefund OUTPUT;
     EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-1';
     EXEC Test_Lifecycle.CancelPaid @IDOrder = @Second;
     DECLARE @Cancelled INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @SecondPayment);
