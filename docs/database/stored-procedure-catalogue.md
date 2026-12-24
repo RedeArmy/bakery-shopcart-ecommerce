@@ -228,6 +228,8 @@ Proof: `CheckoutStartTests` against a real SQL Server, which compares what is wr
 
 ### `SP_Orders_CreateOrder`: atomic, born as `PendingPayment`
 
+The application no longer calls it: `POST /api/v1/checkout/confirm` and `GET /api/v1/checkout/payment-methods` are served by the Cart context (`OrderPlacer`, `GetPaymentMethods`), with the same rules. The procedure, `SP_Payments_GetMethodsAndWindow` and their functions remain until the SQL tests stop using them.
+
 One transaction (`XACT_ABORT ON`):
 
 1. Validate the reservation is `Active`, not expired and owned by the user (409 if expired).

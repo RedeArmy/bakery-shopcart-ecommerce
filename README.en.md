@@ -39,7 +39,7 @@ The nine modules of the brief are built end to end: the database, the backend an
 | RF-08 Dashboard and reports | Complete, with its charts in the frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Audit log | Complete | [Data model](docs/database/er-diagram.md) |
 
-The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 355 for the database (tSQLt), 15 concurrency scenarios with real connections, 19 HTTP flows against SQL Server and more than 550 unit tests.
+The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 355 for the database (tSQLt), 15 concurrency scenarios with real connections, 17 HTTP flows against SQL Server and more than 550 unit tests.
 
 ## 3. Architecture
 
@@ -64,7 +64,7 @@ flowchart LR
 | Domain | `domain/` | Pure rules, with no Express and no SQL |
 | Infrastructure | `infrastructure/sql-*-repository.ts` | The only place that calls a stored procedure, with typed parameters |
 
-Example, `POST /api/v1/checkout/confirm`: `checkout.routes.ts` takes the user from the token, `CheckoutService.confirm` validates the payment method and `sql-checkout-repository.ts` runs `SP_Orders_CreateOrder`, which is the one that creates the order with its amounts. Everything is wired in a single place, `backend/src/composition-root.ts`. The logic that has to be atomic lives in the stored procedures ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)); the backend orchestrates and never calculates amounts.
+Example, `POST /api/v1/orders/{id}/payment/attempts`: `payments.routes.ts` takes the user from the token and hashes their idempotency key, and `sql-payments-repository.ts` runs `SP_Payments_CreateDepositAttempt`, which is the one that opens the new payment attempt. Everything is wired in a single place, `backend/src/composition-root.ts`. The logic that has to be atomic lives in the stored procedures ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)); the backend orchestrates and never calculates amounts.
 
 The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **95 operations**:
 
@@ -272,7 +272,7 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 | Unit tests of the backend, the runner and the scripts | `npm test` |
 | 355 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
 | 10 concurrency scenarios with real connections | `npm run sql:concurrency` |
-| HTTP flows against SQL Server (19) | `npm run test:integration -w backend`, with the test server migrated ([commands](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
+| HTTP flows against SQL Server (17) | `npm run test:integration -w backend`, with the test server migrated ([commands](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
 | Procedure coverage by tests (40 of 40) | `npm run sql:coverage` |
 | Timings of lists and reports with 50,000 orders | `npm run sql:bench` |
 
@@ -334,7 +334,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Delivery status
 
-**Phase 1, database and backend: complete.** 56 migrations, 40 procedures, the 95-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
+**Phase 1, database and backend: complete.** 57 migrations, 40 procedures, the 95-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. The runner creates them, the stock and the coupons through their procedures, and repeating the step duplicates nothing ([details and how to see each coupon message](docs/operations/demo-data.md)). The Postman collection still creates its own data.
 

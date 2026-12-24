@@ -38,4 +38,4 @@ flowchart TB
   root --> platform
 ```
 
-Modules do not call each other. The only import between two modules goes through an `index.ts`: `payments` uses `storedKeyOf` from `checkout`. What couples them is the database: `checkout` creates the order by calling `SP_Orders_CreateOrder` through its own repository, on the reservation that the .NET backend writes.
+Modules do not call each other. None imports another. What couples them to the rest of the system is the database: `payments` works on the orders, the payments and the reservations that the .NET backend writes.
