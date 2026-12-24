@@ -1,0 +1,431 @@
+// Nombres y correos de prueba en español: no se revisan con el diccionario
+// cspell:disable
+using System.Globalization;
+using System.Net;
+using System.Text.Json.Nodes;
+using ShopCart.Cart.Domain;
+using Shouldly;
+
+namespace ShopCart.Host.Tests;
+
+/// <summary>
+/// Las formas de pago y la creación del pedido. Lo que escribe .NET se compara con lo que escribe SP_Orders_CreateOrder, que sigue en
+/// la base, y las fechas con las funciones de SQL.
+/// </summary>
+[Trait("Category", "Database")]
+[Collection(SharedDatabase.Name)]
+public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+{
+    private const string ConfirmPath = "/api/v1/checkout/confirm";
+    private const string MethodsPath = "/api/v1/checkout/payment-methods";
+
+    private const string Cleanup = """
+        DECLARE @users TABLE (IDUser INT PRIMARY KEY);
+        INSERT @users SELECT IDUser FROM dbo.Users WHERE Email LIKE N'%@cobro.test' OR FullName = N'Invitado del cobro';
+        DECLARE @orders TABLE (IDOrder INT PRIMARY KEY);
+        INSERT @orders SELECT IDOrder FROM dbo.Orders WHERE IDUser IN (SELECT IDUser FROM @users);
+        DELETE FROM dbo.PaymentDeposits WHERE IDPayment IN (SELECT IDPayment FROM dbo.Payments WHERE IDOrder IN (SELECT IDOrder FROM @orders));
+        DISABLE TRIGGER dbo.TR_PaymentStatusHistory_Immutable ON dbo.PaymentStatusHistory;
+        DISABLE TRIGGER dbo.TR_OrderStatusHistory_Immutable ON dbo.OrderStatusHistory;
+        DELETE FROM dbo.OrderStatusHistory WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DELETE FROM dbo.PaymentStatusHistory WHERE IDPayment IN (SELECT IDPayment FROM dbo.Payments WHERE IDOrder IN (SELECT IDOrder FROM @orders));
+        ENABLE TRIGGER dbo.TR_PaymentStatusHistory_Immutable ON dbo.PaymentStatusHistory;
+        ENABLE TRIGGER dbo.TR_OrderStatusHistory_Immutable ON dbo.OrderStatusHistory;
+        DELETE FROM dbo.Payments WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DELETE FROM dbo.CouponUsages WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT IDReservation FROM dbo.Reservations WHERE IDUser IN (SELECT IDUser FROM @users));
+        DELETE FROM dbo.Reservations WHERE IDUser IN (SELECT IDUser FROM @users);
+        DELETE FROM dbo.OrderLines WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DELETE FROM dbo.Orders WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM dbo.Carts WHERE IDUser IN (SELECT IDUser FROM @users));
+        DELETE FROM dbo.Carts WHERE IDUser IN (SELECT IDUser FROM @users);
+        DELETE FROM dbo.Addresses WHERE IDUser IN (SELECT IDUser FROM @users);
+        DELETE FROM dbo.Coupons WHERE Code LIKE N'PRUEBACOBRO%';
+        DELETE FROM dbo.Branches WHERE Name LIKE N'Prueba cobro%';
+        DELETE FROM dbo.BankAccounts WHERE BankName LIKE N'Prueba cobro%';
+        DELETE FROM dbo.PaymentMethods WHERE Code LIKE N'PRUEBACOBRO%';
+        DELETE FROM dbo.Variants WHERE SKU LIKE N'PRUEBACOB%';
+        DELETE FROM dbo.Products WHERE Name LIKE N'Prueba cobro%';
+        DELETE FROM dbo.Categories WHERE Name LIKE N'Prueba cobro%';
+        DELETE FROM dbo.Users WHERE IDUser IN (SELECT IDUser FROM @users);
+        DELETE FROM dbo.IdempotentRequests WHERE IdempotencyKey LIKE N'prueba-cob-%';
+        """;
+
+    private int _category;
+    private int _branch;
+    private int _bank;
+    private int _deposit;
+    private int _cash;
+    private int _card;
+    private int _users;
+
+    public async ValueTask InitializeAsync()
+    {
+        await database.ExecuteAsync(Cleanup);
+        _category = await IdAsync("INSERT dbo.Categories (Name) VALUES (N'Prueba cobro'); SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;");
+        _branch = await IdAsync("""
+            INSERT dbo.Branches (Name, Line1, Municipality, Department, Phone, OpeningHours)
+            VALUES (N'Prueba cobro centro', N'6a avenida 1-10', N'Guatemala', N'Guatemala', N'22220000', N'8 a 18');
+            SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+            """);
+        _bank = await IdAsync("""
+            INSERT dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName) VALUES (N'Prueba cobro banco', N'Checking', N'000-1', N'Lucas');
+            SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+            """);
+        _card = await MethodAsync("Card", delivery: true);
+        _deposit = await MethodAsync("Deposit", delivery: true);
+        _cash = await MethodAsync("Cash", delivery: false);
+    }
+
+    public async ValueTask DisposeAsync() => await database.ExecuteAsync(Cleanup);
+
+    [Theory]
+    [InlineData("Delivery", "Deposit", 0, null)]
+    [InlineData("Delivery", "Deposit", 3, "Percentage")]
+    [InlineData("Pickup", "Cash", 1, "FixedAmount")]
+    [InlineData("Pickup", "Deposit", 0, null)]
+    public async Task Creates_the_order_like_the_procedure(string fulfilment, string kind, int leadDays, string? couponType)
+    {
+        var first = await VariantAsync(50, "145.00", leadDays);
+        var second = await VariantAsync(50, "55.45");
+        var value = couponType == "Percentage" ? "12.50" : "10.00";
+        var coupon = couponType is null ? (int?)null : await CouponAsync(couponType, value);
+        var method = kind == "Cash" ? _cash : _deposit;
+        var reference = await CustomerAsync(coupon, (first, 2), (second, 3));
+        var bank = kind == "Deposit" ? Number(_bank) : "NULL";
+        var (address, branch) = fulfilment == "Delivery" ? (Number(reference.Address), "NULL") : ("NULL", Number(_branch));
+        await database.ExecuteAsync($"""
+            DECLARE @reservation INT;
+            EXEC dbo.SP_Inventory_ReserveStock @IDUser = {reference.User}, @IDCart = {reference.Cart}, @IDReservation = @reservation OUTPUT;
+            EXEC dbo.SP_Orders_CreateOrder @IDUser = {reference.User}, @IDReservation = @reservation, @IDAddress = {address}, @IDBranch = {branch},
+                 @FulfilmentType = N'{fulfilment}', @IDPaymentMethod = {method}, @IDBankAccount = {bank}, @IdempotencyKey = N'prueba-cob-ref-{reference.User}';
+            """);
+        var customer = await CustomerAsync(coupon, (first, 2), (second, 3));
+        var reservation = await StartAsync(customer.User);
+
+        var reply = await ConfirmAsync(customer.User, Body(reservation, fulfilment, method, customer.Address, bank: kind == "Deposit" ? _bank : null));
+
+        reply.Status.ShouldBe(HttpStatusCode.Created);
+        OpenApiContract.Load().Check("POST", ConfirmPath, 201, reply.Body).ShouldBeEmpty();
+        (await SnapshotAsync(customer.User)).ShouldBe(await SnapshotAsync(reference.User));
+        var order = reply.Body!["idOrder"]!.GetValue<int>();
+        reply.Body["orderNumber"]!.GetValue<string>().ShouldMatch($"^PED-[0-9]{{4}}-{order:D6}$");
+        // Los dos plazos salen del mismo instante, con los segundos que separan una llamada de la otra
+        (await IdAsync($"""
+            SELECT ABS(DATEDIFF(SECOND, MIN(p.ExpiresAt), MAX(p.ExpiresAt))) AS Id FROM dbo.Payments AS p
+            JOIN dbo.Orders AS o ON o.IDOrder = p.IDOrder WHERE o.IDUser IN ({reference.User}, {customer.User})
+            """)).ShouldBeLessThan(120);
+    }
+
+    [Fact]
+    public async Task Repeating_the_request_gives_the_same_order()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10), 1));
+        var body = Body(await StartAsync(customer.User), "Delivery", _deposit, customer.Address, notes: "  Tocar el timbre  ");
+        var key = Key();
+
+        var created = await ConfirmAsync(customer.User, body, key);
+        var replayed = await ConfirmAsync(customer.User, body, key);
+        // Sin la respuesta guardada, el pedido ya creado se reconoce por la llave que quedó en el pago
+        await database.ExecuteAsync($"DELETE FROM dbo.IdempotentRequests WHERE IdempotencyKey = N'{key}'");
+        var recognised = await ConfirmAsync(customer.User, body, key);
+        var another = await ConfirmAsync(customer.User, body);
+
+        created.Status.ShouldBe(HttpStatusCode.Created);
+        replayed.Replayed.ShouldBeTrue();
+        replayed.Body!.ToJsonString().ShouldBe(created.Body!.ToJsonString());
+        recognised.Body!.ToJsonString().ShouldBe(created.Body.ToJsonString());
+        Refused(another, HttpStatusCode.Conflict, "CONFLICT", "The reservation already belongs to another order.");
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User} AND DeliveryNotes = N'Tocar el timbre'")).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData("UPDATE dbo.Reservations SET CreatedAt = '2020-01-01', ExpiresAt = '2020-01-02' WHERE IDUser = {0}", 409, "RESERVATION_EXPIRED", "The reservation is no longer valid.")]
+    [InlineData("UPDATE ci SET Quantity = 2 FROM dbo.CartItems AS ci JOIN dbo.Carts AS c ON c.IDCart = ci.IDCart WHERE c.IDUser = {0}", 409, "RESERVATION_EXPIRED", "The cart changed after the reservation.")]
+    [InlineData("UPDATE v SET IsActive = 0 FROM dbo.Variants AS v JOIN dbo.CartItems AS ci ON ci.IDVariant = v.IDVariant JOIN dbo.Carts AS c ON c.IDCart = ci.IDCart WHERE c.IDUser = {0}", 409, "INSUFFICIENT_STOCK", "One or more units are no longer available.")]
+    [InlineData("UPDATE dbo.Addresses SET IsActive = 0 WHERE IDUser = {0}", 404, "NOT_FOUND", "Address not found.")]
+    [InlineData("UPDATE dbo.Users SET IsGuest = 1, Email = N'guest-{0}@guest.invalid', FullName = N'Invitado del cobro' WHERE IDUser = {0}", 422, "GUEST_CONTACT_REQUIRED", "A guest must give a contact email before ordering.")]
+    public async Task Refuses_what_changed_after_the_reservation(string change, int status, string code, string message)
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10), 1));
+        var reservation = await StartAsync(customer.User);
+        await database.ExecuteAsync(string.Format(CultureInfo.InvariantCulture, change, customer.User));
+
+        var reply = await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address));
+
+        Refused(reply, (HttpStatusCode)status, code, message);
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Refuses_a_request_that_does_not_fit_and_creates_nothing()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10, leadDays: 2), 1));
+        var stranger = await CustomerAsync(null);
+        var reservation = await StartAsync(customer.User);
+        var today = DeliveryWindow.LocalDay(DateTime.UtcNow);
+
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _card, customer.Address)),
+            HttpStatusCode.UnprocessableEntity, "PAYMENT_METHOD_UNAVAILABLE", "The payment method is not offered for this order");
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _cash, customer.Address)),
+            HttpStatusCode.UnprocessableEntity, "PAYMENT_METHOD_UNAVAILABLE", "The payment method is not offered for this order");
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, null)),
+            HttpStatusCode.BadRequest, "VALIDATION_ERROR", "A delivery needs an address and no branch");
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Pickup", _deposit, null, notes: "Timbre")),
+            HttpStatusCode.BadRequest, "VALIDATION_ERROR", "Delivery notes apply to a delivery only");
+        Refused(await ConfirmAsync(stranger.User, Body(reservation, "Delivery", _deposit, stranger.Address)),
+            HttpStatusCode.NotFound, "NOT_FOUND", "Reservation not found.");
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, stranger.Address)),
+            HttpStatusCode.NotFound, "NOT_FOUND", "Address not found.");
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address, date: today.AddDays(1))),
+            HttpStatusCode.UnprocessableEntity, "DELIVERY_DATE_TOO_SOON", "The requested delivery date is earlier than the lead time of the products allows.");
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address, date: today.AddDays(2))),
+            HttpStatusCode.UnprocessableEntity, "DEPOSIT_UNAVAILABLE_FOR_DATE", "Too little time remains before the delivery date to pay by deposit.");
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address, bank: int.MaxValue)),
+            HttpStatusCode.NotFound, "NOT_FOUND", "Bank account not found.");
+        var malformed = await ConfirmAsync(customer.User, """{"idReservation":0,"fulfilmentType":"Mail","deliveryDate":"soon"}""");
+        malformed.Status.ShouldBe(HttpStatusCode.BadRequest);
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser IN ({customer.User}, {stranger.User})")).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_coupon_that_stopped_applying_is_refused_with_its_code()
+    {
+        var coupon = await CouponAsync("FixedAmount", "10.00");
+        var customer = await CustomerAsync(coupon, (await VariantAsync(10), 1));
+        var reservation = await StartAsync(customer.User);
+        await database.ExecuteAsync($"UPDATE dbo.Coupons SET StartsAt = '2020-01-01', EndsAt = '2020-01-02' WHERE IDCoupon = {coupon}");
+
+        var reply = await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address));
+
+        Refused(reply, HttpStatusCode.UnprocessableEntity, "COUPON_EXPIRED", "The coupon has expired.");
+        (await IdAsync($"SELECT UsageCount AS Id FROM dbo.Coupons WHERE IDCoupon = {coupon}")).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("comprador", 1, null, 409)]
+    [InlineData("alias+", null, 1, 422)]
+    public async Task The_last_use_of_a_coupon_goes_to_one_order(string mailbox, int? total, int? perCustomer, int status)
+    {
+        var coupon = await CouponAsync("FixedAmount", "10.00", total, perCustomer);
+        var variant = await VariantAsync(100, "45.00");
+        var bodies = new List<(int User, string Body)>();
+        for (var i = 0; i < 6; i++)
+        {
+            // Los alias comparten la clave del correo: son la misma persona para el límite por cliente
+            var customer = await CustomerAsync(coupon, $"{mailbox}{i}@cobro.test", (variant, 1));
+            bodies.Add((customer.User, Body(await StartAsync(customer.User), "Delivery", _deposit, customer.Address)));
+        }
+
+        var replies = await Task.WhenAll(bodies.Select(item => ConfirmAsync(item.User, item.Body)));
+
+        replies.Count(reply => reply.Status == HttpStatusCode.Created).ShouldBe(1);
+        replies.Count(reply => reply.Status == (HttpStatusCode)status).ShouldBe(5);
+        (await IdAsync($"SELECT UsageCount AS Id FROM dbo.Coupons WHERE IDCoupon = {coupon}")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Ten_simultaneous_confirmations_create_one_order()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(100), 5));
+        var body = Body(await StartAsync(customer.User), "Delivery", _deposit, customer.Address);
+
+        var replies = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => ConfirmAsync(customer.User, body)));
+
+        replies.Count(reply => reply.Status == HttpStatusCode.Created).ShouldBe(1);
+        replies.Count(reply => reply.Status == HttpStatusCode.Conflict).ShouldBe(9);
+    }
+
+    [Theory]
+    [InlineData("Delivery", 0)]
+    [InlineData("Delivery", 3)]
+    [InlineData("Pickup", 0)]
+    public async Task Offers_the_methods_and_dates_of_the_procedure(string fulfilment, int leadDays)
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10, leadDays: leadDays), 1));
+
+        var reply = await ApiClient.GetAsync(database, $"{MethodsPath}?fulfilment={fulfilment}", TestTokens.Sign("Customer", Number(customer.User)));
+
+        reply.Status.ShouldBe(HttpStatusCode.OK);
+        OpenApiContract.Load().Check("GET", MethodsPath, 200, reply.Body).ShouldBeEmpty();
+        var expected = (await database.QueryAsync($"EXEC dbo.SP_Payments_GetMethodsAndWindow @IDUser = {customer.User}"))[0];
+        var body = reply.Body!;
+        body["deliveryDate"]!.GetValue<string>().ShouldBe(Day(expected["DeliveryDate"]));
+        body["estimatedDeliveryDate"]!.GetValue<string>().ShouldBe(Day(expected["EstimatedDeliveryDate"]));
+        body["earliestDeliveryDate"]!.GetValue<string>().ShouldBe(Day(expected["EarliestDeliveryDate"]));
+        body["deliveryDateAllowed"]!.GetValue<bool>().ShouldBe((bool)expected["DeliveryDateAllowed"]!);
+        var offered = body["methods"]!.AsArray().Select(method => method!["idPaymentMethod"]!.GetValue<int>()).ToList();
+        offered.ShouldContain(_deposit);
+        offered.ShouldNotContain(_card);
+        offered.Contains(_cash).ShouldBe(fulfilment == "Pickup");
+        Method(body, _deposit)["available"]!.GetValue<bool>().ShouldBe((bool)expected["DepositAvailable"]!);
+        body["bankAccounts"]!.AsArray().Select(account => account!["idBankAccount"]!.GetValue<int>()).ShouldContain(_bank);
+    }
+
+    [Fact]
+    public async Task A_date_too_close_closes_the_deposit_and_hides_the_accounts()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10, leadDays: 3), 1));
+        var today = DeliveryWindow.LocalDay(DateTime.UtcNow);
+
+        var reply = await ApiClient.GetAsync(
+            database, $"{MethodsPath}?deliveryDate={today:yyyy-MM-dd}", TestTokens.Sign("Customer", Number(customer.User)));
+
+        reply.Body!["deliveryDateAllowed"]!.GetValue<bool>().ShouldBeFalse();
+        Method(reply.Body, _deposit)["reason"]!.GetValue<string>().ShouldBe("DELIVERY_DATE_TOO_SOON");
+        Method(reply.Body, _deposit)["deadlineAt"].ShouldBeNull();
+        reply.Body["bankAccounts"]!.AsArray().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Dates_match_the_database_functions()
+    {
+        var settings = (await database.QueryAsync("""
+            SELECT Hours = ISNULL((SELECT TRY_CAST(SettingValue AS INT) FROM dbo.Configuration WHERE SettingKey = N'DepositReservationHours'), 24),
+                   Minimum = ISNULL((SELECT TRY_CAST(SettingValue AS INT) FROM dbo.Configuration WHERE SettingKey = N'MinDepositHours'), 2)
+            """))[0];
+        var configured = new CheckoutSettings(MinDepositHours: (int)settings["Minimum"]!, DepositReservationHours: (int)settings["Hours"]!);
+        var random = new Random(20261224);
+        var start = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        for (var i = 0; i < 300; i++)
+        {
+            // Instantes a cualquier hora, con milisegundos, y anticipaciones de cero a diez días
+            var now = start.AddMilliseconds(random.NextInt64(0, 40L * 24 * 3600 * 1000));
+            var lead = random.Next(0, 11);
+            var delivery = DeliveryWindow.LocalDay(now).AddDays(random.Next(0, 13));
+            var at = now.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
+            var row = (await database.QueryAsync($"""
+                SELECT w.DeadlineAt, w.MinutesAvailable, e.EstimatedDate
+                FROM dbo.FU_Payments_DepositWindow('{delivery:yyyy-MM-dd}', {lead}, '{at}') AS w
+                OUTER APPLY dbo.FU_Checkout_EstimatedDeliveryDate({lead}, '{at}') AS e
+                """))[0];
+
+            var deadline = DeliveryWindow.DepositFor(delivery, lead, now, configured);
+
+            deadline.At.ShouldBe((DateTime)row["DeadlineAt"]!, at);
+            deadline.Minutes.ShouldBe((int)row["MinutesAvailable"]!, at);
+            var estimated = DeliveryWindow.EstimatedDate(lead, now, configured);
+            Day(estimated.ToDateTime(TimeOnly.MinValue)).ShouldBe(
+                row["EstimatedDate"] is { } day ? Day(day) : Day(DeliveryWindow.LocalDay(now).AddDays(lead).ToDateTime(TimeOnly.MinValue)), at);
+        }
+    }
+
+    private static JsonNode Method(JsonNode body, int id) =>
+        body["methods"]!.AsArray().Single(method => method!["idPaymentMethod"]!.GetValue<int>() == id)!;
+
+    private static string Day(object? value) => ((DateTime)value!).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static void Refused(ApiWriteResponse reply, HttpStatusCode status, string code, string message)
+    {
+        reply.Body!["error"]?["code"]?.GetValue<string>().ShouldBe(code);
+        reply.Status.ShouldBe(status);
+        reply.Body["error"]!["message"]!.GetValue<string>().ShouldBe(message);
+    }
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Key() => $"prueba-cob-{Guid.NewGuid():N}";
+
+    private string Body(int reservation, string fulfilment, int method, int? address, int? bank = null, string? notes = null, DateOnly? date = null) =>
+        new JsonObject
+        {
+            ["idReservation"] = reservation,
+            ["fulfilmentType"] = fulfilment,
+            ["idAddress"] = fulfilment == "Delivery" ? address : null,
+            ["idBranch"] = fulfilment == "Pickup" ? _branch : null,
+            ["idPaymentMethod"] = method,
+            ["idBankAccount"] = bank,
+            ["deliveryNotes"] = notes,
+            ["deliveryDate"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        }.ToJsonString();
+
+    private Task<ApiWriteResponse> ConfirmAsync(int user, string body, string? key = null) =>
+        ApiClient.SendAsync(database, HttpMethod.Post, ConfirmPath, TestTokens.Sign("Customer", Number(user)), body, key ?? Key());
+
+    private async Task<int> StartAsync(int user)
+    {
+        var reply = await ApiClient.SendAsync(
+            database, HttpMethod.Post, "/api/v1/checkout/start", TestTokens.Sign("Customer", Number(user)), null, Key());
+        reply.Status.ShouldBe(HttpStatusCode.Created);
+        return reply.Body!["idReservation"]!.GetValue<int>();
+    }
+
+    private Task<(int User, int Cart, int Address)> CustomerAsync(int? coupon, params (int Variant, int Quantity)[] lines) =>
+        CustomerAsync(coupon, $"cliente{++_users}@cobro.test", lines);
+
+    private async Task<(int User, int Cart, int Address)> CustomerAsync(int? coupon, string email, params (int Variant, int Quantity)[] lines)
+    {
+        var user = await IdAsync($"""
+            INSERT dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (1, N'{email}', N'x', N'Cliente del cobro');
+            SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+            """);
+        var address = await IdAsync($"""
+            INSERT dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
+            VALUES ({user}, N'Casa', N'Ana', N'55550000', N'5a avenida 10-20', N'Guatemala', N'Guatemala');
+            SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+            """);
+        var cart = await IdAsync($"""
+            INSERT dbo.Carts (IDUser, Status, IDCoupon) VALUES ({user}, N'Active', {(coupon is { } id ? Number(id) : "NULL")});
+            SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+            """);
+        foreach (var (variant, quantity) in lines)
+        {
+            await database.ExecuteAsync($"INSERT dbo.CartItems (IDCart, IDVariant, Quantity) VALUES ({cart}, {variant}, {quantity});");
+        }
+
+        return (user, cart, address);
+    }
+
+    private Task<int> VariantAsync(int stock, string price = "10.00", int leadDays = 0)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..12];
+        return IdAsync($"""
+            INSERT dbo.Products (IDCategory, Name, LeadTimeDays) VALUES ({_category}, N'Prueba cobro {suffix}', {leadDays});
+            INSERT dbo.Variants (IDProduct, SKU, Price, OnHandStock) VALUES (SCOPE_IDENTITY(), N'PRUEBACOB-{suffix}', {price}, {stock});
+            SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+            """);
+    }
+
+    private Task<int> CouponAsync(string type, string value, int? total = null, int? perCustomer = null) => IdAsync($"""
+        INSERT dbo.Coupons (Code, Type, Value, MinimumAmount, StartsAt, EndsAt, TotalUsageLimit, PerCustomerUsageLimit)
+        VALUES (N'PRUEBACOBRO{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}', N'{type}', {value}, 0, '2020-01-01', '2090-01-01',
+                {(total is { } t ? Number(t) : "NULL")}, {(perCustomer is { } p ? Number(p) : "NULL")});
+        SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+        """);
+
+    private Task<int> MethodAsync(string kind, bool delivery) => IdAsync($"""
+        DECLARE @id INT = (SELECT ISNULL(MAX(IDPaymentMethod), 0) + 1 FROM dbo.PaymentMethods);
+        INSERT dbo.PaymentMethods (IDPaymentMethod, Code, Name, Kind, Title, AppliesToDelivery, AppliesToPickup)
+        VALUES (@id, CONCAT(N'PRUEBACOBRO', @id), CONCAT(N'Prueba cobro ', @id), N'{kind}', CONCAT(N'Prueba cobro ', @id), {(delivery ? 1 : 0)}, 1);
+        SELECT @id AS Id;
+        """);
+
+    // Lo que dejó un pedido, sin lo que lo distingue del de otra persona: identificadores, número e instantes
+    private async Task<string> SnapshotAsync(int user)
+    {
+        var rows = await database.QueryAsync($"""
+            DECLARE @order INT = (SELECT IDOrder FROM dbo.Orders WHERE IDUser = {user});
+            SELECT Line = CONCAT_WS(N'|', N'order', IDOrderStatus, IDCoupon, CouponCode, DeliveryRecipient, DeliveryPhone, DeliveryLine1,
+                   DeliveryMunicipality, DeliveryDepartment, FulfilmentType, IDBranch, PickupBranchName, PickupBranchAddress, DeliveryNotes,
+                   RequestedDeliveryDate, Subtotal, Discount, Shipping, Total, TaxableBase, Vat) FROM dbo.Orders WHERE IDOrder = @order
+            UNION ALL SELECT CONCAT_WS(N'|', N'line', IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal, Inscription)
+                      FROM dbo.OrderLines WHERE IDOrder = @order
+            UNION ALL SELECT CONCAT_WS(N'|', N'payment', p.IDPaymentMethod, p.IDPaymentStatus, p.Amount, d.IDBankAccount)
+                      FROM dbo.Payments AS p LEFT JOIN dbo.PaymentDeposits AS d ON d.IDPayment = p.IDPayment WHERE p.IDOrder = @order
+            UNION ALL SELECT CONCAT_WS(N'|', N'paid', h.IDNewStatus, h.Source, h.Comment) FROM dbo.PaymentStatusHistory AS h
+                      JOIN dbo.Payments AS p ON p.IDPayment = h.IDPayment WHERE p.IDOrder = @order
+            UNION ALL SELECT CONCAT_WS(N'|', N'history', IDNewStatus, Comment) FROM dbo.OrderStatusHistory WHERE IDOrder = @order
+            UNION ALL SELECT CONCAT_WS(N'|', N'coupon', IDCoupon, DiscountAmount) FROM dbo.CouponUsages WHERE IDOrder = @order
+            UNION ALL SELECT CONCAT_WS(N'|', N'reservation', r.Status, CASE WHEN r.ExpiresAt = p.ExpiresAt THEN 1 ELSE 0 END)
+                      FROM dbo.Reservations AS r JOIN dbo.Payments AS p ON p.IDOrder = r.IDOrder WHERE r.IDOrder = @order
+            UNION ALL SELECT CONCAT_WS(N'|', N'cart', Status) FROM dbo.Carts WHERE IDUser = {user}
+            UNION ALL SELECT CONCAT_WS(N'|', N'audit', Module, EntityName, Action,
+                             JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(NewValue, '$.IDOrder', 0), '$.OrderNumber', N''), '$.IDPayment', 0))
+                      FROM dbo.AuditLog WHERE IDUser = {user} AND EntityName = N'Order'
+            """);
+        return string.Join('\n', rows.Select(row => (string)row["Line"]!).Order(StringComparer.Ordinal));
+    }
+
+    private async Task<int> IdAsync(string query) => (int)(await database.QueryAsync(query))[0]["Id"]!;
+}

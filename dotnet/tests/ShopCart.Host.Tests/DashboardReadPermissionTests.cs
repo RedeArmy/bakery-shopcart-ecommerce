@@ -25,7 +25,6 @@ public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture databas
     [Theory]
     [InlineData("SELECT Reason FROM dbo.Refunds")]
     [InlineData("SELECT Reason FROM dbo.Returns")]
-    [InlineData("SELECT IdempotencyKey FROM dbo.Payments")]
     [InlineData("SELECT ExternalPaymentUrl FROM dbo.Payments")]
     [InlineData("SELECT ExternalReference FROM dbo.Payments")]
     [InlineData("SELECT Source FROM dbo.PaymentStatusHistory")]

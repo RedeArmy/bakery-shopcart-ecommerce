@@ -8,7 +8,9 @@ using ShopCart.Cart.Domain;
 using ShopCart.Cart.Features;
 using ShopCart.Cart.Features.ApplyCoupon;
 using ShopCart.Cart.Features.GetCart;
+using ShopCart.Cart.Features.GetPaymentMethods;
 using ShopCart.Cart.Features.MergeCart;
+using ShopCart.Cart.Features.PlaceOrder;
 using ShopCart.Cart.Features.RemoveCoupon;
 using ShopCart.Cart.Features.RemoveItem;
 using ShopCart.Cart.Features.SetItem;
@@ -36,6 +38,10 @@ public static class CartModule
             .AddScoped<CartWriter>()
             .AddScoped<CartLinesWriter>()
             .AddScoped<ReservationWriter>()
+            .AddScoped<CheckoutReader>()
+            .AddScoped<OrderPlacer>()
+            .AddScoped<ICommandHandler<PlaceOrderCommand, CreatedOrderResponse>, PlaceOrderHandler>()
+            .AddScoped<IQueryHandler<GetPaymentMethodsQuery, PaymentMethodsViewResponse>, GetPaymentMethodsHandler>()
             .AddScoped<ICommandHandler<StartCheckoutCommand, CheckoutStartedResponse>, StartCheckoutHandler>()
             .AddScoped<IQueryHandler<GetCartQuery, CartResponse>, GetCartHandler>()
             .AddScoped<ICommandHandler<ApplyCouponCommand, CartResponse>, ApplyCouponHandler>()
@@ -58,6 +64,8 @@ public static class CartModule
         RemoveItemEndpoint.Map(cart, Policy);
         MergeCartEndpoint.Map(cart, Policy);
         StartCheckoutEndpoint.Map(cart);
+        GetPaymentMethodsEndpoint.Map(cart);
+        PlaceOrderEndpoint.Map(cart);
         return routes;
     }
 }

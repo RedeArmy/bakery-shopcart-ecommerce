@@ -16,4 +16,43 @@ public static class CheckoutRules
     public static readonly DomainError GuestNeedsAccount = new("ACCOUNT_REQUIRED", "Made-to-order products and personalisation need an account.");
 
     public static readonly DomainError SoldOut = new("CONFLICT", "One or more units are no longer available.");
+
+    // Fase 1: no hay pasarela, así que la tarjeta nunca se ofrece; la fase de pagos lo cambia
+    public const bool CardAvailable = false;
+
+    public static readonly DomainError MethodNotOffered = new("PAYMENT_METHOD_UNAVAILABLE", "The payment method is not offered for this order");
+
+    public static readonly DomainError DeliveryNeedsAddress = new("VALIDATION_ERROR", "A delivery needs an address and no branch");
+
+    public static readonly DomainError PickupNeedsBranch = new("VALIDATION_ERROR", "A pickup needs a branch and no address");
+
+    public static readonly DomainError NotesOnlyForDelivery = new("VALIDATION_ERROR", "Delivery notes apply to a delivery only");
+
+    public static readonly DomainError ReservationNotFound = new("NOT_FOUND", "Reservation not found.");
+
+    public static readonly DomainError GuestContactRequired = new("GUEST_CONTACT_REQUIRED", "A guest must give a contact email before ordering.");
+
+    public static readonly DomainError ReservationTaken = new("CONFLICT", "The reservation already belongs to another order.");
+
+    public static readonly DomainError ReservationExpired = new("RESERVATION_EXPIRED", "The reservation is no longer valid.");
+
+    public static readonly DomainError CartChanged = new("RESERVATION_EXPIRED", "The cart changed after the reservation.");
+
+    public static readonly DomainError UnitsGone = new("INSUFFICIENT_STOCK", "One or more units are no longer available.");
+
+    public static readonly DomainError BranchNotFound = new("NOT_FOUND", "Branch not found.");
+
+    public static readonly DomainError AddressNotFound = new("NOT_FOUND", "Address not found.");
+
+    public static readonly DomainError DateTooSoon = new("DELIVERY_DATE_TOO_SOON", "The requested delivery date is earlier than the lead time of the products allows.");
+
+    public static readonly DomainError BankAccountNotFound = new("NOT_FOUND", "Bank account not found.");
+
+    public static readonly DomainError DepositTooLate = new("DEPOSIT_UNAVAILABLE_FOR_DATE", "Too little time remains before the delivery date to pay by deposit.");
+
+    public static readonly DomainError CouponBusy = new("CONFLICT", "The coupon is being used by another request; retry.");
+
+    public static readonly DomainError NothingToPay = new(BusinessRule, "The order total must be greater than zero.");
+
+    public static readonly DomainError KeyInUse = new("IDEMPOTENCY_KEY_IN_USE", "The key was already used for another order.");
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
-import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
 import { createSqlPaymentsRepository } from '../../src/modules/payments/infrastructure/sql-payments-repository.js';
 import { createSqlIdempotencyStore } from '../../src/platform/db/idempotency-store.js';
@@ -202,68 +201,6 @@ const cases: Case[] = [
     (e) => createSqlPaymentsRepository(e).markRefund(1, 2, 'Processed', 't'),
     'dbo.SP_Refunds_Mark',
     ['IDActor', 'IDRefund', 'Status', 'ExternalReference'],
-  ],
-  // Checkout
-  [
-    'depositWindow',
-    (e) => createSqlCheckoutRepository(e).depositWindow(1, '2030-06-20'),
-    'dbo.SP_Payments_GetMethodsAndWindow',
-    ['IDUser', 'DeliveryDate'],
-  ],
-  [
-    'depositWindow without a date',
-    (e) => createSqlCheckoutRepository(e).depositWindow(1, null),
-    'dbo.SP_Payments_GetMethodsAndWindow',
-    ['IDUser', 'DeliveryDate'],
-  ],
-  [
-    'checkout payment methods',
-    (e) => createSqlCheckoutRepository(e).paymentMethods('Pickup'),
-    'dbo.SP_PaymentMethods_List',
-    ['Fulfilment'],
-  ],
-  [
-    'confirmCash',
-    (e) => createSqlPaymentsRepository(e).confirmCash(1, 2),
-    'dbo.SP_Payments_ConfirmCash',
-    ['IDActor', 'IDPayment'],
-    ['Outcome'],
-  ],
-  [
-    'bankAccounts',
-    (e) => createSqlCheckoutRepository(e).bankAccounts(),
-    'dbo.SP_BankAccounts_List',
-    [],
-  ],
-  [
-    'createOrder',
-    (e) =>
-      createSqlCheckoutRepository(e).createOrder({
-        userId: 1,
-        idReservation: 2,
-        fulfilmentType: 'Delivery',
-        idAddress: 3,
-        idBranch: null,
-        deliveryDate: '2030-06-20',
-        deliveryNotes: 'Ring twice',
-        idPaymentMethod: 2,
-        storedKey: 'k',
-        idBankAccount: 1,
-      }),
-    'dbo.SP_Orders_CreateOrder',
-    [
-      'IDUser',
-      'IDReservation',
-      'IDAddress',
-      'RequestedDeliveryDate',
-      'FulfilmentType',
-      'IDBranch',
-      'DeliveryNotes',
-      'IDPaymentMethod',
-      'IdempotencyKey',
-      'IDBankAccount',
-    ],
-    ['IDOrder', 'IDPayment', 'OrderNumber', 'PaymentExpiresAt'],
   ],
   // Idempotencia
   [

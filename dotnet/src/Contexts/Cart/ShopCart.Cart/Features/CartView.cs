@@ -134,8 +134,10 @@ internal static class CartView
 
         return code switch
         {
+            "VALIDATION_ERROR" => StatusCodes.Status400BadRequest,
             "NOT_FOUND" => StatusCodes.Status404NotFound,
-            "INSUFFICIENT_STOCK" or "CONFLICT" or "CART_HAS_UNAVAILABLE_LINES" => StatusCodes.Status409Conflict,
+            "INSUFFICIENT_STOCK" or "CONFLICT" or "CART_HAS_UNAVAILABLE_LINES" or "RESERVATION_EXPIRED" or "IDEMPOTENCY_KEY_IN_USE"
+                => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
     }

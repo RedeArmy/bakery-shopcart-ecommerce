@@ -60,7 +60,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   }
 
   const key = (): string => `it-${runId}-${(counter += 1)}`;
-  const deliveryDate = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString().slice(0, 10);
   // La entrega se interpreta a las 00:00 de Guatemala (UTC-6): "hoy" es el día de Guatemala, no el de UTC, que desde las 18:00
   // locales ya es el siguiente y daría tiempo para un depósito
   const today = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 10);
@@ -193,6 +192,30 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     return Number(result.recordset[0]?.['idReservation']);
   }
 
+  // Las formas de pago y la creación del pedido las sirve el backend .NET (su suite las prueba): aquí el pedido pendiente de pago se
+  // siembra con el procedimiento que sigue en la base, para probar los pagos que vienen después
+  async function placeViaProcedure(
+    token: string,
+    order: { idReservation: number; idAddress?: number; idBranch?: number; idMethod?: number },
+  ): Promise<{ idOrder: number; idPayment: number }> {
+    const idMethod = order.idMethod ?? 2;
+    const result = await admin.query(
+      `DECLARE @order INT, @payment INT;
+       EXEC dbo.SP_Orders_CreateOrder @IDUser = ${userOf(token)}, @IDReservation = ${order.idReservation},
+            @IDAddress = ${order.idAddress ?? 'NULL'}, @IDBranch = ${order.idBranch ?? 'NULL'},
+            @FulfilmentType = N'${order.idBranch === undefined ? 'Delivery' : 'Pickup'}',
+            @IDPaymentMethod = ${idMethod}, @IDBankAccount = ${idMethod === 2 ? idBankAccount : 'NULL'},
+            @IdempotencyKey = N'${key()}',
+            @IDOrder = @order OUTPUT, @IDPayment = @payment OUTPUT;
+       SELECT @order AS idOrder, @payment AS idPayment;`,
+    );
+    const row = result.recordset[0];
+    return { idOrder: num(row, 'idOrder'), idPayment: num(row, 'idPayment') };
+  }
+
+  // La cuenta donde se deposita, que se siembra al empezar
+  let idBankAccount = 0;
+
   async function putInCart(token: string, idVariantToAdd: number, quantity: number): Promise<void> {
     const idUser = userOf(token);
     await admin.query(
@@ -314,26 +337,20 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
   let idVariant: number;
   let idProduct: number;
-  let idBankAccount: number;
   let customerA: { token: string; idAddress: number };
   let customerB: { token: string; idAddress: number };
 
-  /** Carrito de la cantidad pedida → reserva → pedido de depósito. Devuelve los identificadores del pedido. */
+  /** Carrito de la cantidad pedida → reserva → pedido de depósito pendiente de pago. Devuelve los identificadores del pedido. */
   async function placeOrder(
     customer: { token: string; idAddress: number },
     quantity: number,
   ): Promise<{ idOrder: number; idPayment: number }> {
     await putInCart(customer.token, idVariant, quantity);
     const reserved = await startCheckout(customer.token);
-    const confirmed = await post(customer.token, '/checkout/confirm', {
+    return placeViaProcedure(customer.token, {
       idReservation: reserved,
       idAddress: customer.idAddress,
-      deliveryDate,
-      method: 'BANK_DEPOSIT',
-      idBankAccount,
     });
-    expect(confirmed.status).toBe(201);
-    return { idOrder: num(confirmed.body, 'idOrder'), idPayment: num(confirmed.body, 'idPayment') };
   }
 
   const uploadProof = (
@@ -393,6 +410,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       attributes: [{ name: 'Size', value: 'M' }],
     });
     await seedStock(idVariant, 20);
+
     const [bank] = (
       await admin.query(
         `INSERT INTO dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName)
@@ -417,7 +435,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
     expect((await api().get('/api/v1/admin/orders/1/payment')).status).toBe(401);
     expect((await get(customerA.token, '/admin/orders/1/payment')).status).toBe(403);
-    const noKey = await as(customerA.token, api().post('/api/v1/checkout/confirm')).send({});
+    const noKey = await as(customerA.token, api().post('/api/v1/orders/1/payment/attempts')).send(
+      {},
+    );
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
@@ -497,57 +517,13 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
   });
 
-  it('prices the cart in the database and offers the deposit with the bank accounts', async () => {
+  it('gives a customer an order waiting for its payment', async () => {
     await putInCart(customerA.token, idVariant, 2);
-
-    const methods = await get(
-      customerA.token,
-      `/checkout/payment-methods?deliveryDate=${deliveryDate}`,
-    );
-    expect(methods.status).toBe(200);
-    const offers = list(methods.body, 'methods');
-    expect(offers.find((offer) => offer['code'] === 'BANK_DEPOSIT')?.['available']).toBe(true);
-    // Sin pasarela la tarjeta no se ofrece
-    expect(offers.some((offer) => offer['kind'] === 'Card')).toBe(false);
-    expect(JSON.stringify(list(methods.body, 'bankAccounts'))).toContain(`IT Bank ${runId}`);
-
-    // Hoy mismo no hay tiempo para un depósito
-    const tooSoon = await get(customerA.token, `/checkout/payment-methods?deliveryDate=${today}`);
-    expect(
-      list(tooSoon.body, 'methods').find((offer) => offer['code'] === 'BANK_DEPOSIT')?.[
-        'available'
-      ],
-    ).toBe(false);
-  });
-
-  it('creates the order once even when the confirmation is repeated, and refuses the same key with another body', async () => {
     const reserved = await startCheckout(customerA.token);
-    const body = {
+    first = await placeViaProcedure(customerA.token, {
       idReservation: reserved,
       idAddress: customerA.idAddress,
-      deliveryDate,
-      method: 'BANK_DEPOSIT',
-      idBankAccount,
-    };
-    const sharedKey = key();
-    const created = await post(customerA.token, '/checkout/confirm', body, sharedKey);
-    expect(created.status).toBe(201);
-    expect(str(created.body, 'orderNumber')).toMatch(/^PED-\d{4}-\d{6}$/);
-    first = { idOrder: num(created.body, 'idOrder'), idPayment: num(created.body, 'idPayment') };
-
-    const replay = await post(customerA.token, '/checkout/confirm', body, sharedKey);
-    expect(replay.status).toBe(201);
-    expect(replay.headers['idempotent-replayed']).toBe('true');
-    expect(num(replay.body, 'idOrder')).toBe(first.idOrder);
-
-    const reused = await post(
-      customerA.token,
-      '/checkout/confirm',
-      { ...body, idBankAccount: idBankAccount + 1 },
-      sharedKey,
-    );
-    expect(reused.status).toBe(422);
-    expect(str(reused.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REUSED');
+    });
 
     const detail = await orderOf(customerA.token, first.idOrder);
     expect(str(detail.body, 'statusName')).toBe('PendingPayment');
@@ -889,29 +865,18 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     // Que una cuenta de invitado no pida productos por encargo ni personalización lo prueba la suite de .NET
     // Un producto del mismo día sí (el cupón, que es de las cuentas registradas, también)
     await putInCart(guest.token, idVariant, 2);
-    // Sin correo de contacto no se crea el pedido
     const idAddress = await seedAddress(guest.token, 'Guest Buyer');
     const reserved = await startCheckout(guest.token);
-    const confirmBody = {
-      idReservation: reserved,
-      idAddress,
-      deliveryDate,
-      method: 'BANK_DEPOSIT',
-      idBankAccount,
-    };
-    const withoutContact = await post(guest.token, '/checkout/confirm', confirmBody);
-    expect(withoutContact.status).toBe(422);
-    expect(str(withoutContact.body, 'error.code')).toBe('GUEST_CONTACT_REQUIRED');
-
     // Los datos de contacto los guarda el backend .NET (su suite prueba también el correo de una cuenta registrada): aquí se siembran
     const guestEmail = `it-guest-${runId}@shopcart.test`;
     await admin.query(
       `UPDATE dbo.Users SET Email = N'${guestEmail}', FullName = N'Guest Buyer', Phone = N'55551234' WHERE IDUser = ${guest.idUser}`,
     );
 
-    const confirmed = await post(guest.token, '/checkout/confirm', confirmBody);
-    expect(confirmed.status).toBe(201);
-    const idOrder = num(confirmed.body, 'idOrder');
+    const { idOrder } = await placeViaProcedure(guest.token, {
+      idReservation: reserved,
+      idAddress,
+    });
     const order = await orderOf(guest.token, idOrder);
     expect(order.status).toBe(200);
     expect(str(order.body, 'discount')).toBe('0.00');
@@ -921,55 +886,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((await get(customerB.token, `/orders/${idOrder}/payment`)).status).toBe(404);
   });
 
-  it('lets a customer pick an order up in a branch, with the date set by the system', async () => {
-    const branchName = `Branch ${runId}`;
-    const idBranch = await seedBranch(branchName);
-
-    // La fecha ya no se elige: el sistema la estima y el depósito está disponible para ella
-    await putInCart(customerA.token, idVariant, 1);
-    const methods = await get(customerA.token, '/checkout/payment-methods');
-    expect(methods.status).toBe(200);
-    expect(str(methods.body, 'estimatedDeliveryDate')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(
-      list(methods.body, 'methods').find((offer) => offer['code'] === 'BANK_DEPOSIT')?.[
-        'available'
-      ],
-    ).toBe(true);
-
-    const reserved = await startCheckout(customerA.token);
-    const idReservation = reserved;
-    // Una recogida no lleva dirección
-    const mixed = await post(customerA.token, '/checkout/confirm', {
-      idReservation,
-      fulfilmentType: 'Pickup',
-      idBranch,
-      idAddress: customerA.idAddress,
-      method: 'BANK_DEPOSIT',
-      idBankAccount,
-    });
-    expect(mixed.status).toBe(400);
-    const confirmed = await post(customerA.token, '/checkout/confirm', {
-      idReservation,
-      fulfilmentType: 'Pickup',
-      idBranch,
-      method: 'BANK_DEPOSIT',
-      idBankAccount,
-    });
-    expect(confirmed.status).toBe(201);
-    const idOrder = num(confirmed.body, 'idOrder');
-
-    // El pedido guarda la sucursal y ninguna dirección; otro cliente no lo ve
-    const order = await orderOf(customerA.token, idOrder);
-    expect(str(order.body, 'fulfilmentType')).toBe('Pickup');
-    expect(str(order.body, 'pickupBranchName')).toBe(branchName);
-    expect(field(order.body, 'deliveryLine1')).toBeNull();
-    expect(str(order.body, 'requestedDeliveryDate')).toBe(
-      str(methods.body, 'estimatedDeliveryDate'),
-    );
-    expect((await orderOf(customerB.token, idOrder)).status).toBe(404);
-  });
-
-  it('offers a cash method only for pickups and lets an operator confirm the payment', async () => {
+  it('lets an operator confirm a cash payment', async () => {
     // El alta, la edición y la baja de los métodos de pago las sirve el backend .NET (su propia suite las prueba):
     // aquí el método se siembra en la base para comprobar lo que el checkout y los cobros hacen con él
     const title = `Cash ${runId}`;
@@ -985,35 +902,14 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((await get(customerA.token, '/bank-accounts')).status).toBe(200);
     expect((await api().get('/api/v1/bank-accounts')).status).toBe(401);
 
-    // Un cliente con carrito: para una entrega no hay efectivo; para una recogida sí
     await putInCart(customerA.token, idVariant, 1);
-    const forDelivery = await get(customerA.token, '/checkout/payment-methods?fulfilment=Delivery');
-    expect(JSON.stringify(forDelivery.body)).not.toContain(title);
-    const forPickup = await get(customerA.token, '/checkout/payment-methods?fulfilment=Pickup');
-    expect(JSON.stringify(forPickup.body)).toContain(title);
-
     const idBranch = await seedBranch(`Cash branch ${runId}`);
     const reserved = await startCheckout(customerA.token);
-    const idReservation = reserved;
-
-    // El efectivo no se acepta para una entrega a domicilio
-    const delivery = await post(customerA.token, '/checkout/confirm', {
-      idReservation,
-      idAddress: customerA.idAddress,
-      idPaymentMethod: idCash,
-    });
-    expect(delivery.status).toBe(422);
-    expect(str(delivery.body, 'error.code')).toBe('PAYMENT_METHOD_UNAVAILABLE');
-
-    const confirmed = await post(customerA.token, '/checkout/confirm', {
-      idReservation,
-      fulfilmentType: 'Pickup',
+    const { idOrder, idPayment } = await placeViaProcedure(customerA.token, {
+      idReservation: reserved,
       idBranch,
-      idPaymentMethod: idCash,
+      idMethod: idCash,
     });
-    expect(confirmed.status).toBe(201);
-    const idOrder = num(confirmed.body, 'idOrder');
-    const idPayment = num(confirmed.body, 'idPayment');
 
     // El pago queda pendiente, es de efectivo y no admite comprobante
     const payments = (await get(customerA.token, `/orders/${idOrder}/payment`)).body as Json[];
@@ -1042,24 +938,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(str(again.body, 'outcome')).toBe('AlreadyApproved');
     // Un depósito no es un pago en efectivo
     expect((await post(operator, `/admin/payments/999999/confirm-cash`, {})).status).toBe(404);
-
-    // Un método desactivado deja de ofrecerse; al reactivarlo vuelve
-    const offered = async (): Promise<string> =>
-      JSON.stringify(
-        (await get(customerB.token, '/checkout/payment-methods?fulfilment=Pickup')).body,
-      );
-    const activate = (active: number): Promise<Json[]> =>
-      rowsOf(
-        `UPDATE dbo.PaymentMethods SET IsActive = ${active} WHERE IDPaymentMethod = ${idCash}; SELECT 1 AS Done;`,
-      );
-    await putInCart(customerB.token, idVariant, 1);
-    await activate(0);
-    expect(await offered()).not.toContain(title);
-    await activate(1);
-    expect(await offered()).toContain(title);
-    await admin.query(
-      `DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM dbo.Carts WHERE IDUser = ${userOf(customerB.token)})`,
-    );
   });
 
   it('keeps the money and the stock reconciled after all the flows', async () => {
@@ -1087,7 +965,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(80);
+    expect(recorder.responses.length).toBeGreaterThan(65);
     expect(violations).toEqual([]);
   });
 });

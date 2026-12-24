@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { storedKeyOf } from '../../checkout/index.js';
 import { requireUser } from '../../../platform/http/authentication.js';
 import type { RouteKit } from '../../../platform/http/route-kit.js';
 import { pageQuery, positiveInt, money } from '../../../platform/http/serialise.js';
@@ -12,6 +11,7 @@ import { POLICIES } from '../../../platform/rate-limit/rate-limit.js';
 import { AppError } from '../../../shared-kernel/index.js';
 import type { PaymentsService, ProofDownload } from '../application/payments-service.js';
 import type { PaymentsRepository } from '../application/payments-repository.js';
+import { storedKeyOf } from '../application/stored-key.js';
 
 const idParam = z.object({ id: positiveInt });
 const proofParams = z.object({ id: positiveInt, proofId: positiveInt });

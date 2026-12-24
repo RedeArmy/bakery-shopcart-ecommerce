@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ShopCart.PersistenceKernel;
 
 namespace ShopCart.Cart.Infrastructure;
 
@@ -6,7 +7,11 @@ namespace ShopCart.Cart.Infrastructure;
 /// El carrito se lee y se escribe con SQL directo sobre unos pocos tipos sin tabla: la lectura junta carritos, variantes, existencias,
 /// cupones y categorías, y el esquema lo crean los scripts V* (ADR-0032), no EF. Los permisos son los de V0045 y V0047.
 /// </summary>
-internal sealed class CartDbContext(DbContextOptions<CartDbContext> options) : DbContext(options);
+internal sealed class CartDbContext(DbContextOptions<CartDbContext> options) : DbContext(options)
+{
+    // Lo único que se guarda con EF es la entrada de la bitácora del pedido creado
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.MapAuditedWrites();
+}
 
 internal sealed record CartHeader(int Id, int? UserId, int? CouponId);
 

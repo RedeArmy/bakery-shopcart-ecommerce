@@ -597,12 +597,12 @@ public sealed class CouponAdministrationTests(ShopCartDatabaseFixture database) 
     [InlineData("INSERT INTO dbo.Coupons (Code, Type, Value, StartsAt, EndsAt, UsageCount) VALUES (N'PRUEBACUPAPP3', N'FixedAmount', 1.00, '2030-01-01', '2030-02-01', 3)", false)]
     [InlineData("UPDATE dbo.Coupons SET IsActive = IsActive WHERE Code = N'PRUEBACUPNADA'", true)]
     [InlineData("UPDATE dbo.Coupons SET Code = Code WHERE Code = N'PRUEBACUPNADA'", false)]
-    [InlineData("UPDATE dbo.Coupons SET UsageCount = UsageCount WHERE Code = N'PRUEBACUPNADA'", false)]
+    [InlineData("UPDATE dbo.Coupons SET UsageCount = UsageCount WHERE Code = N'PRUEBACUPNADA'", true)]
     [InlineData("DELETE FROM dbo.Coupons WHERE Code = N'PRUEBACUPNADA'", true)]
     [InlineData("UPDATE dbo.Carts SET IDCoupon = NULL WHERE IDCoupon = -1", true)]
     [InlineData("UPDATE dbo.Carts SET CreatedAt = CreatedAt WHERE IDCoupon = -1", false)]
     [InlineData("DELETE FROM dbo.CouponUsages", false)]
-    [InlineData("INSERT INTO dbo.CouponUsages (IDCoupon, IDUser, IDOrder, DiscountAmount) VALUES (1, 1, 1, 1)", false)]
+    [InlineData("INSERT INTO dbo.CouponUsages (IDCoupon, IDUser, IDOrder, DiscountAmount) SELECT 1, 1, 1, 1 WHERE 1 = 0", true)]
     public async Task The_application_account_writes_only_what_the_administration_needs(string statement, bool allowed)
     {
         var error = await database.AsApplicationAsync(statement);

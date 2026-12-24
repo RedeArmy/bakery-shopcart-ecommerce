@@ -277,6 +277,27 @@ public sealed partial class BodyReader
         return allowed[0];
     }
 
+    /// <summary>Una de las opciones permitidas que puede faltar, pero no ser nula. Distingue mayúsculas.</summary>
+    public string? OptionalChoice(string name, IReadOnlyList<string> allowed) => TryGet(name, out _) ? RequiredChoice(name, allowed) : null;
+
+    /// <summary>Un día <c>yyyy-MM-dd</c> que puede faltar o ser nulo, como <c>z.iso.date().nullish()</c>.</summary>
+    public DateOnly? OptionalDay(string name)
+    {
+        if (!TryGet(name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind == JsonValueKind.String
+            && DateOnly.TryParseExact(value.GetString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day))
+        {
+            return day;
+        }
+
+        Fail(name, "Expected an ISO 8601 date, such as 2026-03-01");
+        return null;
+    }
+
     /// <summary>Una lista que puede faltar o ser nula, con un lector por elemento.</summary>
     public IReadOnlyList<BodyReader>? OptionalList(string name, int maxItems)
     {
