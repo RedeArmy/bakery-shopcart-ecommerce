@@ -116,6 +116,28 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
   }
 
+  // Lo que deja una devolución de una unidad: la línea, la existencia, el estado y el reembolso pendiente
+  async function returnOneUnit(idOrder: number, idOrderLine: number): Promise<void> {
+    await admin.query(
+      `INSERT INTO dbo.Returns (IDOrder, Type, Reason, RefundAmount, IDUser)
+       SELECT IDOrder, N'Partial', N'Crushed box', UnitPrice, IDUser FROM dbo.OrderLines CROSS APPLY
+              (SELECT IDUser FROM dbo.Orders WHERE Orders.IDOrder = OrderLines.IDOrder) AS o WHERE IDOrderLine = ${idOrderLine};
+       DECLARE @return INT = SCOPE_IDENTITY();
+       INSERT INTO dbo.ReturnLines (IDReturn, IDOrderLine, Quantity, RefundAmount)
+       SELECT @return, IDOrderLine, 1, UnitPrice FROM dbo.OrderLines WHERE IDOrderLine = ${idOrderLine};
+       UPDATE dbo.OrderLines SET ReturnedQuantity = 1 WHERE IDOrderLine = ${idOrderLine};
+       UPDATE v SET OnHandStock = v.OnHandStock + 1
+       FROM dbo.Variants AS v JOIN dbo.OrderLines AS l ON l.IDVariant = v.IDVariant WHERE l.IDOrderLine = ${idOrderLine};
+       INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser, IDOrder)
+       SELECT v.IDVariant, 4, 1, v.OnHandStock, N'Return', (SELECT IDUser FROM dbo.Orders WHERE IDOrder = ${idOrder}), ${idOrder}
+       FROM dbo.Variants AS v JOIN dbo.OrderLines AS l ON l.IDVariant = v.IDVariant WHERE l.IDOrderLine = ${idOrderLine};
+       UPDATE dbo.Orders SET IDOrderStatus = 7 WHERE IDOrder = ${idOrder};
+       INSERT INTO dbo.Refunds (IDPayment, IDReturn, Amount, Reason, Status)
+       SELECT p.IDPayment, @return, r.RefundAmount, N'Return: Crushed box', N'Pending'
+       FROM dbo.Payments AS p JOIN dbo.Returns AS r ON r.IDReturn = @return WHERE p.IDOrder = ${idOrder} AND p.IDPaymentStatus = 3;`,
+    );
+  }
+
   async function createStaff(
     role: number,
     label: string,
@@ -588,21 +610,11 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(await onHandOf(idVariant)).toBe(18);
   });
 
-  it('returns one unit of a delivered order and refunds it', async () => {
+  it('refunds the unit returned from a delivered order', async () => {
     await deliver(first.idOrder);
 
-    const returned = await post(operator, `/admin/orders/${first.idOrder}/returns`, {
-      reason: 'Crushed box',
-      lines: [{ idOrderLine, quantity: 1 }],
-    });
-    expect(returned.status).toBe(201);
-    expect(str(returned.body, 'refundAmount')).toBe('100.00');
-    const tooMany = await post(operator, `/admin/orders/${first.idOrder}/returns`, {
-      reason: 'Again',
-      lines: [{ idOrderLine, quantity: 2 }],
-    });
-    expect(tooMany.status).toBe(422);
-    expect(str(tooMany.body, 'error.code')).toBe('RETURN_QUANTITY_EXCEEDED');
+    // La devolución la registra el backend .NET: aquí se siembra lo que deja para probar el reembolso
+    await returnOneUnit(first.idOrder, idOrderLine);
 
     const pending = await get(administrator, '/admin/refunds?status=Pending');
     const refund = (pending.body as Json[]).find((row) => row['idPayment'] === first.idPayment);

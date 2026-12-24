@@ -6,12 +6,12 @@ using Shouldly;
 namespace ShopCart.Host.Tests;
 
 /// <summary>
-/// Cambiar el estado y cancelar pedidos. Lo que escribe .NET se compara con lo que escribían SP_Orders_ChangeStatus y
-/// SP_Orders_Cancel, que la base de pruebas conserva como referencia, sobre dos pedidos iguales.
+/// Cambiar el estado, cancelar y devolver pedidos. Lo que escribe .NET se compara con lo que escribían los procedimientos, que
+/// la base de pruebas conserva como referencia, sobre dos pedidos iguales.
 /// </summary>
 [Trait("Category", "Database")]
 [Collection(SharedDatabase.Name)]
-public sealed class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed partial class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
 {
     // cspell:disable
     private const string Cleanup = """
@@ -27,6 +27,8 @@ public sealed class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncL
         ENABLE TRIGGER dbo.TR_PaymentStatusHistory_Immutable ON dbo.PaymentStatusHistory;
         ENABLE TRIGGER dbo.TR_OrderStatusHistory_Immutable ON dbo.OrderStatusHistory;
         ENABLE TRIGGER dbo.TR_InventoryMovements_Immutable ON dbo.InventoryMovements;
+        DELETE FROM dbo.ReturnLines WHERE IDReturn IN (SELECT IDReturn FROM dbo.Returns WHERE IDOrder IN (SELECT IDOrder FROM @orders));
+        DELETE FROM dbo.Returns WHERE IDOrder IN (SELECT IDOrder FROM @orders);
         DELETE FROM dbo.Payments WHERE IDOrder IN (SELECT IDOrder FROM @orders);
         DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT IDReservation FROM dbo.Reservations WHERE IDOrder IN (SELECT IDOrder FROM @orders));
         DELETE FROM dbo.Reservations WHERE IDOrder IN (SELECT IDOrder FROM @orders);
@@ -242,7 +244,7 @@ public sealed class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncL
         ApiClient.SendAsync(database, method, path, TestTokens.Sign(role, actor.ToString(CultureInfo.InvariantCulture)), json, $"prueba-esc-{Guid.NewGuid():N}");
 
     // Un pedido con dos unidades sueltas y tres paquetes de seis, con lo que tendría en ese estado: reserva si no se ha pagado y pago aprobado si ya
-    private async Task<int> OrderAsync(int status, string fulfilment)
+    private async Task<int> OrderAsync(int status, string fulfilment, decimal unitDiscount = 0m, decimal packDiscount = 0m)
     {
         var number = $"ESC-{Guid.NewGuid():N}"[..20];
         var delivery = fulfilment == "Delivery";
@@ -254,8 +256,11 @@ public sealed class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncL
                     '2030-05-01', 170.00, 0, 0, 170.00, 151.79, 18.21, {(status == 1 ? "NULL" : "'2030-04-01'")});
             DECLARE @order INT = SCOPE_IDENTITY();
             INSERT dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal, ReturnedQuantity)
-            SELECT @order, v.IDVariant, p.IDCategory, v.SKU, N'Pan', N'', IIF(v.IDVariant = {_unit}, 2, 3), v.Price, 0, v.Price * IIF(v.IDVariant = {_unit}, 2, 3), 0
-            FROM dbo.Variants AS v JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct WHERE v.IDVariant IN ({_unit}, {_pack});
+            SELECT @order, v.IDVariant, p.IDCategory, v.SKU, N'Pan', N'', IIF(v.IDVariant = {_unit}, 2, 3), v.Price,
+                   d.LineDiscount, v.Price * IIF(v.IDVariant = {_unit}, 2, 3) - d.LineDiscount, 0
+            FROM dbo.Variants AS v JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
+            CROSS APPLY (SELECT LineDiscount = CAST(IIF(v.IDVariant = {_unit}, {Amount(unitDiscount)}, {Amount(packDiscount)}) AS DECIMAL(18,2))) AS d
+            WHERE v.IDVariant IN ({_unit}, {_pack});
             INSERT dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt)
             VALUES (@order, 2, {(status == 1 ? 1 : 3)}, 170.00, N'{number}', '2030-01-01');
             IF {status} = 1
@@ -271,6 +276,8 @@ public sealed class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncL
         return await IdAsync($"SELECT IDOrder AS Id FROM dbo.Orders WHERE OrderNumber = N'{number}'");
     }
 
+    private static string Amount(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+
     // Lo que deja un cambio, sin lo que distingue a un pedido de su gemelo (identificadores, número y hora)
     private async Task<string> SnapshotAsync(int order)
     {
@@ -280,7 +287,7 @@ public sealed class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncL
             UNION ALL SELECT CONCAT(N'payment ', IDPaymentStatus) FROM dbo.Payments WHERE IDOrder = {order}
             UNION ALL SELECT CONCAT(N'refund ', r.Amount, N' ', r.Status, N' ', r.IDReturn, N' [', r.Reason, N']')
                       FROM dbo.Refunds AS r JOIN dbo.Payments AS p ON p.IDPayment = r.IDPayment WHERE p.IDOrder = {order}
-            UNION ALL SELECT CONCAT(N'movement ', IDVariant, N' ', IDInventoryMovementType, N' ', Quantity, N' ', IDUser, N' ', LEFT(Reason, 22))
+            UNION ALL SELECT CONCAT(N'movement ', IDVariant, N' ', IDInventoryMovementType, N' ', Quantity, N' ', IDUser, N' ', LEFT(Reason, CHARINDEX(N' order ', Reason) + 6))
                       FROM dbo.InventoryMovements WHERE IDOrder = {order}
             UNION ALL SELECT CONCAT(N'audit ', Action, N' ', PreviousValue, N' ', NewValue, N' ', IDUser)
                       FROM dbo.AuditLog WHERE Module = N'Orders' AND EntityName = N'Order' AND EntityKey = N'{order}'

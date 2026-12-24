@@ -29,6 +29,7 @@ public static class OrdersModule
             .AddScoped<OrderWriter>()
             .AddScoped<ICommandHandler<CancelOrderCommand, bool>, CancelOrderHandler>()
             .AddScoped<ICommandHandler<ChangeOrderStatusCommand, bool>, ChangeOrderStatusHandler>()
+            .AddScoped<ICommandHandler<RegisterReturnCommand, ReturnRegisteredResponse>, RegisterReturnHandler>()
             .AddScoped<IQueryHandler<ListOrdersQuery, PagedResult<OrderSummaryResponse>>, ListOrdersHandler>()
             .AddScoped<IQueryHandler<GetOrderQuery, OrderDetailResponse?>, GetOrderHandler>()
             .AddScoped<IQueryHandler<TrackOrderQuery, OrderTrackingResponse?>, TrackOrderHandler>();
@@ -46,6 +47,7 @@ public static class OrdersModule
         GetOrderEndpoint.Map(orders);
         CancelOrderEndpoint.Map(orders);
         ChangeOrderStatusEndpoint.Map(orders);
+        RegisterReturnEndpoint.Map(orders);
         return routes;
     }
 }

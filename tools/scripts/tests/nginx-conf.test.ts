@@ -170,7 +170,7 @@ describe('docker/nginx/nginx.conf', () => {
     '~ ^/api/v1/admin/variants/[^/]+(?:/price)?$',
     '= /api/v1/admin/payment-methods',
     '~ ^/api/v1/admin/payment-methods/[^/]+$',
-    '~ ^/api/v1/(?:(?:admin/)?orders(?:/[^/]+)?|orders/[^/]+/cancel|admin/orders/[^/]+/status)$',
+    '~ ^/api/v1/(?:(?:admin/)?orders(?:/[^/]+)?|orders/[^/]+/cancel|admin/orders/[^/]+/(?:status|returns))$',
   ])('sends every method of %s to .NET', (selector) => {
     const location = locations.find((candidate) => candidate.selector === selector);
     expect(location?.body).toMatch(/proxy_pass http:\/\/dotnet_upstream;/);
@@ -194,7 +194,7 @@ describe('docker/nginx/nginx.conf', () => {
   });
 
   // Leer, cancelar y cambiar de estado un pedido es de .NET; pagar y devolver siguen en Express
-  it('sends the order routes to .NET and leaves returns and payments in Express', () => {
+  it('sends the order routes to .NET and leaves payments in Express', () => {
     const orders = locations.find((candidate) => candidate.selector.includes('?orders'));
     const pattern = new RegExp(orders?.selector.replace(/^~ /, '') ?? '');
     for (const path of [
@@ -205,15 +205,11 @@ describe('docker/nginx/nginx.conf', () => {
       'admin/orders',
       'admin/orders/5',
       'admin/orders/5/status',
+      'admin/orders/5/returns',
     ]) {
       expect(pattern.test(`/api/v1/${path}`)).toBe(true);
     }
-    for (const path of [
-      'orders/5/payment',
-      'orders/5/payment/proofs',
-      'admin/orders/5/returns',
-      'admin/orders/5/payment',
-    ]) {
+    for (const path of ['orders/5/payment', 'orders/5/payment/proofs', 'admin/orders/5/payment']) {
       expect(pattern.test(`/api/v1/${path}`)).toBe(false);
     }
   });

@@ -59,7 +59,7 @@ internal sealed class CancelOrderHandler(OrderWriter writer) : ICommandHandler<C
             }
 
             await writer.MoveAsync(command.OrderId, order.StatusId, OrderStatuses.Cancelled, command.Actor, reason, now, token);
-            await writer.RestockAsync(command.OrderId, order.OrderNumber, command.Actor, now, token);
+            await writer.RestockOrderAsync(command.OrderId, order.OrderNumber, command.Actor, now, token);
             await writer.OpenRefundAsync(payment, reason, now, token);
             return Result.Success(true);
         }, cancellationToken);

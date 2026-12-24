@@ -2,7 +2,6 @@ import type { Express } from 'express';
 import { createAuditModule } from './modules/audit/index.js';
 import { createCheckoutModule } from './modules/checkout/index.js';
 import { createDashboardModule } from './modules/dashboard/index.js';
-import { createOrdersModule } from './modules/orders/index.js';
 import { createPaymentsModule } from './modules/payments/index.js';
 import type { Env } from './platform/config/env.js';
 import { createExecutor } from './platform/db/executor.js';
@@ -113,7 +112,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
   const routers = [
     // Fase 1: sin pasarela de tarjeta; la Fase 2 la activa con las credenciales de Recurrente
     createCheckoutModule(kit, { cardAvailable: false }).router,
-    createOrdersModule(kit).router,
     createPaymentsModule(kit, createLocalDiskStorage(env.PAYMENT_PROOFS_DIR)).router,
     createDashboardModule(kit).router,
     createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown', () => jobs.status())

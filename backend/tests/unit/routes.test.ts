@@ -12,7 +12,6 @@ import {
 } from '../../src/modules/checkout/index.js';
 import type { CheckoutRepositoryPort } from '../../src/modules/checkout/index.js';
 import { createDashboardRouter } from '../../src/modules/dashboard/index.js';
-import { createOrdersRouter } from '../../src/modules/orders/index.js';
 import {
   PaymentsService,
   createPaymentsRouter,
@@ -403,30 +402,6 @@ describe('dashboard routes', () => {
         await request(app)
           .get('/admin/dashboard/abandoned-carts?size=101')
           .set(as('1:Administrator'))
-      ).status,
-    ).toBe(400);
-  });
-});
-
-describe('order routes', () => {
-  it('registers a return of the staff and validates its lines', async () => {
-    const { repository, calls } = fake({
-      registerReturn: { idReturn: 1, idRefund: 2, refundAmount: '55.45' },
-    });
-    const app = appWith(createOrdersRouter(kit, repository));
-    const returned = await request(app)
-      .post('/admin/orders/4/returns')
-      .set(as('2:Operator'))
-      .send({ reason: 'Crushed', lines: [{ idOrderLine: 3, quantity: 1 }] });
-    expect(returned.status).toBe(201);
-    expect(returned.body).toEqual({ idReturn: 1, idRefund: 2, refundAmount: '55.45' });
-    expect(calls.at(-1)?.args).toEqual([2, 4, 'Crushed', [{ idOrderLine: 3, quantity: 1 }]]);
-    expect(
-      (
-        await request(app)
-          .post('/admin/orders/4/returns')
-          .set(as('2:Operator'))
-          .send({ reason: 'x', lines: [] })
       ).status,
     ).toBe(400);
   });

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
 import { createSqlCheckoutRepository } from '../../src/modules/checkout/infrastructure/sql-checkout-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
-import { createSqlOrdersRepository } from '../../src/modules/orders/infrastructure/sql-orders-repository.js';
 import { createSqlPaymentsRepository } from '../../src/modules/payments/infrastructure/sql-payments-repository.js';
 import { createSqlIdempotencyStore } from '../../src/platform/db/idempotency-store.js';
 import type { ProcedureExecutor } from '../../src/platform/db/execute-procedure.js';
@@ -101,14 +100,6 @@ const cases: Case[] = [
     [],
   ],
   // Pedidos
-  [
-    'registerReturn',
-    (e) =>
-      createSqlOrdersRepository(e).registerReturn(1, 2, 'r', [{ idOrderLine: 3, quantity: 1 }]),
-    'dbo.SP_Returns_Register',
-    ['IDActor', 'IDOrder', 'Reason', 'Lines'],
-    ['IDReturn', 'IDRefund', 'RefundAmountText'],
-  ],
   // Pagos
   [
     'paymentsOfOrder',

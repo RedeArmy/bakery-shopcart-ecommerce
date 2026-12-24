@@ -35,10 +35,7 @@ CREATE PROCEDURE Test_Dashboard.ReturnUnits
     @IDOrder INT, @SKU NVARCHAR(40), @Quantity INT
 AS
 BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Lines NVARCHAR(200), @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
-    SET @Lines = Test_Lifecycle.Lines(Test_Lifecycle.LineOf(@IDOrder, @SKU), @Quantity);
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Test return', @Lines = @Lines,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
+    EXEC Test_Lifecycle.ReturnUnits @IDOrder = @IDOrder, @SKU = @SKU, @Quantity = @Quantity;
 END;
 GO
 

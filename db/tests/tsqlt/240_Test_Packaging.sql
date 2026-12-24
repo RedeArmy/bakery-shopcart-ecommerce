@@ -160,7 +160,6 @@ BEGIN
 END;
 GO
 
-
 -- Reserva -------------------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Packaging.[test reserving bags and dozens of the same product adds their units on the shared stock]
@@ -295,27 +294,6 @@ BEGIN
     EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Exit;
     EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @OnBag;
     EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @LineQuantity;   -- el pedido cuenta paquetes, no unidades
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test returning one bag puts 6 units back]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Unit INT = Test_Shop.VariantId(N'CHAMP-UNIT');
-    DECLARE @IDReturn INT, @IDRefund INT, @Amount DECIMAL(18,2);
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    DECLARE @IDLine INT = Test_Lifecycle.LineOf(@IDOrder, N'CHAMP-BAG6'), @Lines NVARCHAR(200);
-    SET @Lines = Test_Lifecycle.Lines(@IDLine, 1);
-    DECLARE @Sold INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-
-    EXEC dbo.SP_Returns_Register @IDActor = @Operator, @IDOrder = @IDOrder, @Reason = N'Crushed bag', @Lines = @Lines,
-         @IDReturn = @IDReturn OUTPUT, @IDRefund = @IDRefund OUTPUT, @RefundAmount = @Amount OUTPUT;
-
-    DECLARE @Restored INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-    DECLARE @Entry INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDOrder = @IDOrder AND IDVariant = @Unit AND IDInventoryMovementType = 4 AND Quantity = 6 AND ResultingBalance = 42);
-    EXEC tSQLt.AssertEquals @Expected = 36, @Actual = @Sold;
-    EXEC tSQLt.AssertEquals @Expected = 42, @Actual = @Restored;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Entry;
 END;
 GO
 
