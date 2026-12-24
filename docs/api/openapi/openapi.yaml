@@ -5188,6 +5188,8 @@ components:
           type: string
         bankName:
           type: string
+          nullable: true
+          description: Null when the deposit was made without choosing a bank account
         referenceNumber:
           type: string
           nullable: true
