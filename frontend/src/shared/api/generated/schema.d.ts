@@ -2135,7 +2135,8 @@ export interface components {
             amount: components["schemas"]["MoneyText"];
             idPaymentStatus?: number;
             statusName: string;
-            bankName?: string;
+            /** @description Null when the deposit was made without choosing a bank account */
+            bankName?: string | null;
             referenceNumber?: string | null;
             /** Format: date */
             depositDate?: string | null;

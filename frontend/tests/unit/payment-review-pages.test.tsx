@@ -61,6 +61,17 @@ const cash = (extra = {}) => ({
 });
 
 describe('the deposit review queue', () => {
+  it('leaves the bank out when the deposit was made without choosing an account', async () => {
+    await signInAs('Operator');
+    installFakeApi({
+      'GET /api/v1/admin/payments/deposits': json(queue([deposit({ bankName: null })])),
+    });
+    renderApp('/admin/payments/deposits');
+
+    expect(await screen.findByText('REF-9981')).toBeDefined();
+    expect(screen.queryByText('Banco')).toBeNull();
+  });
+
   it('asks for the deposits under review and shows what the customer said, to compare with the bank', async () => {
     await signInAs('Operator');
     const { calls } = installFakeApi({
