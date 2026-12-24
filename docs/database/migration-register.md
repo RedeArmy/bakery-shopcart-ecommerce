@@ -100,6 +100,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0054 | `V0054__retire_the_return_procedure_and_the_order_rule_functions.sql` | Retire the return procedure and the order rule functions | Objects | Medium | Draft |
 | V0055 | `V0055__grant_the_stock_reservation_to_the_dotnet_role.sql` | Grant the stock reservation to the .NET role | Security | Medium | Draft |
 | V0056 | `V0056__retire_the_cart_read_and_the_reservation_procedures.sql` | Retire the cart read and the reservation procedures | Objects | Medium | Draft |
+| V0057 | `V0057__grant_the_order_creation_to_the_dotnet_role.sql` | Grant the order creation to the .NET role | Security | High | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1162,6 +1163,25 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0057: Grant the order creation to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0057__grant_the_order_creation_to_the_dotnet_role.sql` |
+| SHA-256 | `3f6acae1f94b264090bbb89bfdd1f6a59dc63ade8816243723f6f21b4f5975ba` |
+| Description | Lets the .NET backend offer the payment methods and create the order waiting for its payment |
+| Objects created, altered or dropped | Grants only |
+| Key rules | The application may insert orders, lines, payments, their histories and coupon usages, change only `OrderNumber` of an order it creates and `IDOrder` and `ExpiresAt` of a reservation, and count a coupon use (`UsageCount`), which the coupon administration still cannot set when it creates one (V0044) |
+| Depends on | V0056 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Additive. `SP_Orders_CreateOrder` stays in the database until the SQL tests stop using it |
+| Rollback | `REVOKE` the grants of this script |
+| Tests | `CheckoutConfirmTests`, `CouponAdministrationTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1258,3 +1278,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 23 December 2026 | V0051 and V0052 added: order status changes and cancellation for the .NET role, and the status, cancel and detail procedures retired | Eder Yafeth Garcia Quiroa |
 | 23 December 2026 | V0053 and V0054 added: order returns for the .NET role, and the return procedure and the order rule functions retired | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0055 and V0056 added: the stock reservation for the .NET role, and the cart read and the reservation procedure retired | Eder Yafeth Garcia Quiroa |
+| 24 December 2026 | V0057 added: the order creation for the .NET role | Eder Yafeth Garcia Quiroa |

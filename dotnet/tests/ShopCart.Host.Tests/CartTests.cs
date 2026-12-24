@@ -448,13 +448,16 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
     [InlineData("DELETE FROM dbo.CartItems WHERE 1 = 0")]
     [InlineData("SELECT IDReservation, IDCart, Status FROM dbo.Reservations")]
     [InlineData("SELECT IDReservation, IDVariant, Quantity FROM dbo.ReservationLines")]
+    [InlineData("SELECT IDUser, ExpiresAt FROM dbo.Reservations")]
+    // La llave guardada es un resumen: el pedido la lee para reconocer una confirmación repetida
+    [InlineData("SELECT IdempotencyKey, ExpiresAt FROM dbo.Payments")]
     public async Task The_application_account_reads_and_changes_only_what_the_cart_needs(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
     [Theory]
     [InlineData("UPDATE dbo.CartItems SET IDCart = 1")]
     [InlineData("UPDATE dbo.Carts SET CreatedAt = SYSUTCDATETIME()")]
-    [InlineData("SELECT IDUser FROM dbo.Reservations")]
+    [InlineData("SELECT CreatedAt FROM dbo.Reservations")]
     [InlineData("DELETE FROM dbo.Reservations")]
     [InlineData("UPDATE dbo.Reservations SET Status = N'Released'")]
     [InlineData("SELECT EmailKey FROM dbo.Users")]
