@@ -112,8 +112,7 @@ public sealed class ListBranchesTests(ShopCartDatabaseFixture database) : IAsync
 
     private async Task<(HttpStatusCode Status, JsonNode Body)> Get()
     {
-        await using var factory = new DatabaseApiFactory(database.ConnectionString);
-        using var client = factory.CreateClient();
+        using var client = database.CreateClient();
         using var response = await client.GetAsync(Path, TestContext.Current.CancellationToken);
         return (response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonNode>(TestContext.Current.CancellationToken))!);
     }

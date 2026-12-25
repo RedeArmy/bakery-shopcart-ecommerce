@@ -21,6 +21,12 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
         InitialCatalog = DatabaseName,
     }.ConnectionString;
 
+    private SharedHosts? _hosts;
+
+    /// <summary>Un cliente del Host compartido que apunta a esta base.</summary>
+    internal HttpClient CreateClient(string? staffSecondFactor = null, FixedClock? clock = null) =>
+        LazyInitializer.EnsureInitialized(ref _hosts, () => new SharedHosts(ConnectionString)).CreateClient(staffSecondFactor, clock);
+
     public async ValueTask InitializeAsync()
     {
         await _container.StartAsync();
@@ -58,7 +64,15 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
             REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM shopcart_app;
             """);
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        if (_hosts is not null)
+        {
+            await _hosts.DisposeAsync();
+        }
+
+        await _container.DisposeAsync();
+    }
 
     public async Task ExecuteAsync(string sql)
     {
