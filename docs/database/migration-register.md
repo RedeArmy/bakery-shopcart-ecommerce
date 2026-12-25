@@ -101,6 +101,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0055 | `V0055__grant_the_stock_reservation_to_the_dotnet_role.sql` | Grant the stock reservation to the .NET role | Security | Medium | Draft |
 | V0056 | `V0056__retire_the_cart_read_and_the_reservation_procedures.sql` | Retire the cart read and the reservation procedures | Objects | Medium | Draft |
 | V0057 | `V0057__grant_the_order_creation_to_the_dotnet_role.sql` | Grant the order creation to the .NET role | Security | High | Draft |
+| V0058 | `V0058__retire_the_order_creation_procedures_and_functions.sql` | Retire the order creation procedures and functions | Refactor | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1179,6 +1180,25 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | `REVOKE` the grants of this script |
 | Tests | `CheckoutConfirmTests`, `CouponAdministrationTests` |
 | Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
+| Pull request | #150 |
+| Reviewer | Repository owner |
+
+### V0058: Retire the order creation procedures and functions
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0058__retire_the_order_creation_procedures_and_functions.sql` |
+| SHA-256 | `0692078ba3e751b315455c96feadc5f6e7a3bcfd7f6ecfd25133acddf77c4f8c` |
+| Description | Removes the order creation, the payment method offer and the functions that only they used: the .NET backend does both and computes the amounts and the dates |
+| Objects created, altered or dropped | Drops `SP_Orders_CreateOrder`, `SP_Payments_GetMethodsAndWindow`, `FU_Cart_Totals`, `FU_Coupons_DiscountCalculation`, `FU_Coupons_Status`, `FU_Coupons_Rejection`, `FU_Catalogue_CurrentPrice`, `FU_Checkout_EstimatedDeliveryDate`, `FU_Payments_DepositWindow` and `FU_Money_VatIncluded` |
+| Key rules | Their last versions stay in `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures`, as the oracle of the parity tests. The SQL suites seed their orders directly |
+| Depends on | V0057 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Breaking for an application version that still calls them: deploy the backends of this version first |
+| Rollback | Recreate the objects from the git history |
+| Tests | `CheckoutConfirmTests`, `PricingParityTests`, the tSQLt, concurrency and integration suites |
+| Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
@@ -1279,3 +1299,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 23 December 2026 | V0053 and V0054 added: order returns for the .NET role, and the return procedure and the order rule functions retired | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0055 and V0056 added: the stock reservation for the .NET role, and the cart read and the reservation procedure retired | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0057 added: the order creation for the .NET role | Eder Yafeth Garcia Quiroa |
+| 24 December 2026 | V0058 added: the order creation procedures and functions retired | Eder Yafeth Garcia Quiroa |

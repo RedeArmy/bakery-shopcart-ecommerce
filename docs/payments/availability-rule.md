@@ -9,7 +9,7 @@ cardAvailable =
  AND the probe GET /api/test answered 200 (latest check)
 
 depositAvailable = at least one active BankAccount exists
-                   AND FU_Payments_DepositWindow leaves >= MinDepositHours for the chosen delivery date
+                   AND DeliveryWindow leaves >= MinDepositHours for the chosen delivery date
 ```
 
 - An empty value in `.env` means **not configured**. **Without credentials only bank deposit is offered.**

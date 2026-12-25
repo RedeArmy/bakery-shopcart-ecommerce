@@ -80,7 +80,7 @@ export function divRoundHalfEven(n: bigint, d: bigint): bigint {
 A category discount is distributed across eligible lines. **Allocating "the remainder to the last line" always biases the same line**; the standard (the *money allocation* pattern) is the **largest-remainder method**: deterministic, with an exact sum. Example: Q10.00 across three equal lines gives `3.34 + 3.33 + 3.33 = 10.00`.
 
 ```sql
--- Dentro de SP_Orders_CreateOrder y FU_Coupons_DiscountCalculation
+-- La forma en SQL del reparto; la aplicación lo hace en C# (ShopCart.Pricing)
 -- @Lines(IDLine INT, WeightCents BIGINT): importe elegible de cada línea, en centavos
 -- Todo entero: la división y el módulo son exactos. Cota: totales < Q10,000,000 => producto < 1e18 < 9.22e18 (BIGINT)
 WITH Base AS (
