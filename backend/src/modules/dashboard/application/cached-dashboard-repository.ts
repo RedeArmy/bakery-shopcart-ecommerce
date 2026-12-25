@@ -1,4 +1,3 @@
-import type { Page, Row } from '../../../platform/http/serialise.js';
 import type { DashboardRepository } from './dashboard-repository.js';
 
 export interface ReportCacheOptions {
@@ -62,10 +61,6 @@ export function createCachedDashboardRepository(
       cached(`categories|${JSON.stringify(range)}`, () => inner.salesByCategory(range)),
     topProducts: (range, top) =>
       cached(`top|${JSON.stringify(range)}|${String(top)}`, () => inner.topProducts(range, top)),
-    abandonedCarts: (page, size) =>
-      cached<Page<Row>>(`abandoned|${String(page)}|${String(size)}`, () =>
-        inner.abandonedCarts(page, size),
-      ),
     dataVersion: () => inner.dataVersion(),
   };
 }

@@ -38,7 +38,16 @@ BEGIN
     SET @Now = ISNULL(@Now, SYSUTCDATETIME());
     DECLARE @Minutes INT = ISNULL((SELECT CAST(SettingValue AS INT) FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes'), 15);
 
-    EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = @IDUser, @IDCart = @IDCart;
+    -- Una reserva anterior del carrito se libera antes: solo puede haber una activa
+    UPDATE v SET ReservedStock = v.ReservedStock - u.Units
+    FROM dbo.Variants AS v
+    JOIN (SELECT sv.IDStockHolder, Units = SUM(rl.Quantity * sv.UnitsPerPack)
+          FROM dbo.Reservations AS r
+          JOIN dbo.ReservationLines AS rl ON rl.IDReservation = r.IDReservation
+          JOIN dbo.Variants AS sv ON sv.IDVariant = rl.IDVariant
+          WHERE r.IDCart = @IDCart AND r.IDOrder IS NULL AND r.Status = N'Active'
+          GROUP BY sv.IDStockHolder) AS u ON u.IDStockHolder = v.IDVariant;
+    UPDATE dbo.Reservations SET Status = N'Released' WHERE IDCart = @IDCart AND IDOrder IS NULL AND Status = N'Active';
 
     UPDATE v SET ReservedStock = v.ReservedStock + u.Units
     FROM dbo.Variants AS v

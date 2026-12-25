@@ -102,6 +102,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0056 | `V0056__retire_the_cart_read_and_the_reservation_procedures.sql` | Retire the cart read and the reservation procedures | Objects | Medium | Draft |
 | V0057 | `V0057__grant_the_order_creation_to_the_dotnet_role.sql` | Grant the order creation to the .NET role | Security | High | Draft |
 | V0058 | `V0058__retire_the_order_creation_procedures_and_functions.sql` | Retire the order creation procedures and functions | Refactor | Medium | Draft |
+| V0059 | `V0059__grant_the_reservation_release_to_the_dotnet_role.sql` | Grant the reservation release to the .NET role | Security | Medium | Draft |
+| V0060 | `V0060__retire_the_release_payment_method_list_and_abandoned_cart_procedures.sql` | Retire three procedures with no caller | Objects | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1202,6 +1204,44 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | #152 |
 | Reviewer | Repository owner |
 
+### V0059: Grant the reservation release to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0059__grant_the_reservation_release_to_the_dotnet_role.sql` |
+| SHA-256 | `12a0a7390d6478b2272dc06d42f675080a0b96f37ce2b497a5388ff9a8e26b20` |
+| Description | Lets the application role change the status of a reservation, so that the .NET backend releases the reservation of a cart |
+| Objects created, altered or dropped | `GRANT UPDATE (Status) ON dbo.Reservations TO shopcart_writer` |
+| Key rules | The role still cannot delete a reservation nor change its creation date |
+| Depends on | V0055 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Additive |
+| Rollback | Revoke the grant |
+| Tests | `CartTests` (permissions), `CartLinesTests`, `CheckoutStartTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0060: Retire three procedures with no caller
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0060__retire_the_release_payment_method_list_and_abandoned_cart_procedures.sql` |
+| SHA-256 | `472b647809ddd0000f56f48e263e4834ee84b281f9475f2370be05622cf9e0e7` |
+| Description | Removes the release of a cart reservation, the payment method list and the abandoned cart report: the .NET backend does the three |
+| Objects created, altered or dropped | Drops `SP_Inventory_ReleaseCartReservation`, `SP_PaymentMethods_List` and `SP_Dashboard_AbandonedCarts` |
+| Key rules | Their last versions stay in `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures`, as the oracle of the parity tests |
+| Depends on | V0059 |
+| Data migration | None |
+| Online impact | Metadata only |
+| Compatibility | Breaking for an application version that still calls them: deploy the backends of this version first |
+| Rollback | Recreate the objects from the git history |
+| Tests | `CartLinesTests`, `CheckoutStartTests`, `DashboardReportsTests`, `PaymentMethodAdministrationTests`, the tSQLt, concurrency and integration suites |
+| Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1300,3 +1340,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 24 December 2026 | V0055 and V0056 added: the stock reservation for the .NET role, and the cart read and the reservation procedure retired | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0057 added: the order creation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0058 added: the order creation procedures and functions retired | Eder Yafeth Garcia Quiroa |
+| 24 December 2026 | V0059 and V0060 added: the reservation release for the .NET role, and three procedures with no caller retired | Eder Yafeth Garcia Quiroa |

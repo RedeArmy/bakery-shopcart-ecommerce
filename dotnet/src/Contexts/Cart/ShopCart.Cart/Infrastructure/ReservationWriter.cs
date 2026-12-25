@@ -66,8 +66,7 @@ internal sealed class ReservationWriter(CartDbContext database)
             await LockHoldersAsync(cartId, wanted, cancel);
 
             // Una reserva anterior del mismo carrito (un reintento) se libera dentro de esta transacción
-            await database.Database.ExecuteSqlAsync(
-                $"EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = {userId}, @IDCart = {cartId}", cancel);
+            await database.ReleaseReservationAsync(cartId, cancel);
 
             var inactive = await database.Database.SqlQuery<int>($"""
                 SELECT TOP (1) 1 AS Value FROM dbo.CartItems AS ci JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant
@@ -109,17 +108,10 @@ internal sealed class ReservationWriter(CartDbContext database)
     // Las variantes que guardan la existencia de lo que se pide y de la reserva anterior, que puede incluir algo que ya no está
     private async Task LockHoldersAsync(int cartId, IReadOnlyList<WantedUnits> wanted, CancellationToken cancellationToken)
     {
-        var previous = await database.Database.SqlQuery<int>($"""
-            SELECT DISTINCT v.IDStockHolder AS Value
-            FROM dbo.Reservations AS r
-            JOIN dbo.ReservationLines AS rl ON rl.IDReservation = r.IDReservation
-            JOIN dbo.Variants AS v ON v.IDVariant = rl.IDVariant
-            WHERE r.IDCart = {cartId} AND r.IDOrder IS NULL AND r.Status = N'Active'
-            """).ToListAsync(cancellationToken);
+        var previous = await database.ReservedHoldersAsync(cartId, cancellationToken);
         foreach (var holder in wanted.Select(item => item.HolderId).Union(previous).Order())
         {
-            await database.Database.SqlQuery<int>($"SELECT IDVariant AS Value FROM dbo.Variants WITH (UPDLOCK, ROWLOCK) WHERE IDVariant = {holder}")
-                .ToListAsync(cancellationToken);
+            await database.LockHolderAsync(holder, cancellationToken);
         }
     }
 }
