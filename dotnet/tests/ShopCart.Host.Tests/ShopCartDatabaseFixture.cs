@@ -48,7 +48,17 @@ public sealed class ShopCartDatabaseFixture : IAsyncLifetime
         }
 
         await ProvisionApplicationAccountAsync(connection);
+        await CreateTestTokenAccountsAsync(connection);
     }
+
+    // Los tokens de prueba nombran estas cuentas (TestTokens): el personal y las escrituras exigen que la cuenta exista y esté activa
+    private static async Task CreateTestTokenAccountsAsync(SqlConnection connection) =>
+        await ExecuteAsync(connection, """
+            SET IDENTITY_INSERT dbo.Users ON;
+            INSERT INTO dbo.Users (IDUser, IDRole, Email, PasswordHash, FullName)
+            VALUES (7, 3, N'cuenta7@tokens.test', N'!', N'Token test account'), (8, 3, N'cuenta8@tokens.test', N'!', N'Token test account');
+            SET IDENTITY_INSERT dbo.Users OFF;
+            """);
 
     /// <summary>
     /// Lo que hace <c>provisionAppLogin</c> del ejecutor Node al final de cada arranque (db/runner/src/database.ts): la cuenta de la

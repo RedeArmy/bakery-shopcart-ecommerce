@@ -29,7 +29,7 @@ internal static class AuthenticationLimits
 internal sealed class SessionIssuer(AccessTokenIssuer access)
 {
     public SessionResponse Build(ProfileRow account, string refreshToken) =>
-        new(access.Issue(account.Id, account.RoleName), refreshToken, access.ExpiresInSeconds, Profile(account));
+        new(access.Issue(account.Id, account.RoleName, account.TokenVersion), refreshToken, access.ExpiresInSeconds, Profile(account));
 
     public static UserProfileResponse Profile(ProfileRow account) =>
         new(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, account.IsGuest);

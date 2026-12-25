@@ -90,7 +90,7 @@ public sealed class UserStatusTests(ShopCartDatabaseFixture database) : IAsyncLi
     public async Task A_token_of_an_account_that_is_no_longer_an_administrator_changes_nothing()
     {
         var target = await NewAccountAsync();
-        await database.ExecuteAsync("UPDATE dbo.Users SET IsActive = 0 WHERE Email = N'admin@estado.test'");
+        await database.ExecuteAsync("UPDATE dbo.Users SET IDRole = 1 WHERE Email = N'admin@estado.test'");
 
         var reply = await SetAsync(target, false);
 

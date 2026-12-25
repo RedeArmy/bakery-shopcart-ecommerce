@@ -7,6 +7,8 @@ export type RoleName = 'Customer' | 'Operator' | 'Administrator';
 export interface AccessClaims {
   idUser: number;
   role: RoleName;
+  /** La versión de los tokens de la cuenta (claim «ver»); falta en los emitidos antes de existir, y vale 0 */
+  version?: number;
 }
 
 export interface TokenConfig {
@@ -67,7 +69,10 @@ export function createTokenService(config: TokenConfig, clock: Clock) {
         if (!Number.isInteger(idUser) || typeof role !== 'string' || !ROLES.has(role)) {
           return null;
         }
-        return { idUser, role: role as RoleName };
+        const version = payload['ver'];
+        if (version === undefined) return { idUser, role: role as RoleName };
+        if (!Number.isInteger(version)) return null;
+        return { idUser, role: role as RoleName, version: version as number };
       } catch {
         return null;
       }

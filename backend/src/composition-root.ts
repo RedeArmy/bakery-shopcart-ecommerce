@@ -4,6 +4,7 @@ import { createDashboardModule } from './modules/dashboard/index.js';
 import { createPaymentsModule } from './modules/payments/index.js';
 import type { Env } from './platform/config/env.js';
 import { createExecutor } from './platform/db/executor.js';
+import { createSqlAccountState } from './platform/db/account-state.js';
 import { createSqlIdempotencyStore } from './platform/db/idempotency-store.js';
 import { createSqlJobs } from './platform/db/jobs-store.js';
 import { createDatabase } from './platform/db/pool.js';
@@ -87,11 +88,13 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
         }
       : limiter;
 
+  const accounts = createSqlAccountState(execute);
+
   const kit: RouteKit = {
     execute,
     clock,
-    authenticate: createAuthenticate(tokens),
-    optionalAuthenticate: createAuthenticate(tokens, { optional: true }),
+    authenticate: createAuthenticate(tokens, accounts),
+    optionalAuthenticate: createAuthenticate(tokens, accounts, { optional: true }),
     rateLimit,
     idempotent: createIdempotency(createSqlIdempotencyStore(execute), logger),
     role: requireRole,

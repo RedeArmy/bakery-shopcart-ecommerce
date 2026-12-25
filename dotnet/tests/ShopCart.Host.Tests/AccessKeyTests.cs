@@ -76,7 +76,7 @@ public sealed class AccessKeyTests
         var settings = Options.Create(new AccessTokenSettings { Secret = Current, PreviousSecret = Previous });
         var issuer = new AccessTokenIssuer(settings, new AccessKeys(Current, Previous), new FixedClock(DateTimeOffset.UtcNow));
 
-        var token = issuer.Issue(7, "Customer");
+        var token = issuer.Issue(7, "Customer", 0);
 
         var header = JsonNode.Parse(Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(token.Split('.')[0])))!;
         header["alg"]!.GetValue<string>().ShouldBe("HS256");

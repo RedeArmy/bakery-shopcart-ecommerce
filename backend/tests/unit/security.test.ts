@@ -3,6 +3,8 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createAuthenticate, requireRole } from '../../src/platform/http/authentication.js';
+import type { AccountState } from '../../src/platform/http/authentication.js';
+import type { RoleName } from '../../src/platform/security/tokens.js';
 import { createErrorHandler } from '../../src/platform/http/error-handler.js';
 import { createIdempotency } from '../../src/platform/idempotency/idempotency.js';
 import type {
@@ -131,15 +133,23 @@ function appWith(configure: (app: express.Express) => void): express.Express {
   return app;
 }
 
+/** Toda cuenta activa y sin revocaciones: lo que necesita quien no prueba la revocación. */
+const active: AccountState = () => Promise.resolve({ isActive: true, tokenVersion: 0 });
+
 describe('authentication middleware', () => {
   const protectedApp = appWith((app) => {
-    app.get('/me', createAuthenticate(tokens), (_req, res) => {
+    app.get('/me', createAuthenticate(tokens, active), (_req, res) => {
       res.json({ ok: true });
     });
-    app.get('/admin', createAuthenticate(tokens), requireRole('Administrator'), (_req, res) => {
-      res.json({ ok: true });
-    });
-    app.get('/either', createAuthenticate(tokens, { optional: true }), (_req, res) => {
+    app.get(
+      '/admin',
+      createAuthenticate(tokens, active),
+      requireRole('Administrator'),
+      (_req, res) => {
+        res.json({ ok: true });
+      },
+    );
+    app.get('/either', createAuthenticate(tokens, active, { optional: true }), (_req, res) => {
       res.json({ ok: true });
     });
   });
@@ -164,6 +174,59 @@ describe('authentication middleware', () => {
     expect(
       (await request(protectedApp).get('/admin').set('Authorization', `Bearer ${admin}`)).status,
     ).toBe(200);
+  });
+
+  describe('revoked tokens', () => {
+    const asked: number[] = [];
+    const account = (state: Awaited<ReturnType<AccountState>>) =>
+      appWith((app) => {
+        const accounts: AccountState = (idUser) => {
+          asked.push(idUser);
+          return Promise.resolve(state);
+        };
+        app.all('/x', createAuthenticate(tokens, accounts), (_req, res) => {
+          res.json({ ok: true });
+        });
+      });
+    const call = async (
+      state: Awaited<ReturnType<AccountState>>,
+      role: RoleName,
+      method: 'get' | 'post',
+      version?: number,
+    ) => {
+      const token = await signAccess({
+        idUser: 5,
+        role,
+        ...(version === undefined ? {} : { version }),
+      });
+      return request(account(state))[method]('/x').set('Authorization', `Bearer ${token}`);
+    };
+
+    it.each([
+      ['the account does not exist', null],
+      ['the account is inactive', { isActive: false, tokenVersion: 0 }],
+      ['the version moved on', { isActive: true, tokenVersion: 1 }],
+    ])('refuses staff requests and writes when %s', async (_name, state) => {
+      const staff = await call(state, 'Operator', 'get');
+      const write = await call(state, 'Customer', 'post');
+
+      expect(staff.status).toBe(401);
+      expect(errorCode(staff)).toBe('TOKEN_INVALID');
+      expect(write.status).toBe(401);
+    });
+
+    it('accepts the current version', async () => {
+      const current = { isActive: true, tokenVersion: 3 };
+
+      expect((await call(current, 'Administrator', 'get', 3)).status).toBe(200);
+    });
+
+    it('does not ask for the account on the reads of a customer', async () => {
+      asked.length = 0;
+
+      expect((await call(null, 'Customer', 'get')).status).toBe(200);
+      expect(asked).toEqual([]);
+    });
   });
 
   it('lets a visitor through an optional route but never an invalid token', async () => {
@@ -205,7 +268,7 @@ describe('idempotency middleware', () => {
     return appWith((app) => {
       app.post(
         '/orders/:id/cancel',
-        createAuthenticate(tokens),
+        createAuthenticate(tokens, active),
         idempotent({ required: true }),
         handler,
       );
@@ -371,7 +434,7 @@ describe('rate limiting', () => {
     const app = appWith((a) => {
       a.get(
         '/x',
-        createAuthenticate(tokens),
+        createAuthenticate(tokens, active),
         limiter({ name: 'users', limit: 1, windowMs: 60_000 }),
         (_req, res) => {
           res.json({});

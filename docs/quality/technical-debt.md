@@ -1,6 +1,6 @@
 # Technical debt review
 
-Review of the system as it stands on 25 December 2026, at the end of phase 5 of the refactor plan (PR 155). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
+Review of the system as it stands on 25 December 2026, after phase 5 of the refactor plan (PR 155) and the revocable access tokens. It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
 
 ## 1. Where the system stands
 
@@ -8,9 +8,9 @@ Review of the system as it stands on 25 December 2026, at the end of phase 5 of 
 |---|---|
 | .NET API | 12 bounded contexts, vertical slices, 1 167 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders and returns are served here |
 | Express API | `payments` (attempts, proofs, review, cash, refunds), the dashboard export, the `admin/system` routes and the jobs runner |
-| Database | SQL Server, 60 migrations, 35 procedures and 9 functions |
+| Database | SQL Server, 61 migrations, 36 procedures and 9 functions |
 | Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
-| Quality gates | 20 CI checks, tSQLt, procedure coverage 35 of 35, architecture tests, gitleaks, SonarCloud |
+| Quality gates | 20 CI checks, tSQLt, procedure coverage 36 of 36, architecture tests, gitleaks, SonarCloud |
 | Pipeline time | Under 5 minutes; the `dotnet` job takes about 4 |
 
 The strangler approach works: each PR moved one slice, retired its procedures and kept the old ones as an oracle in `ReferenceProcedures`. What is left is mostly money (payments, refunds, ledger), the jobs that depend on it, and the places where the .NET side was built for one replica.
@@ -67,10 +67,8 @@ Checked against the code. What is already good is listed first so it is not "fix
 | Id | Finding | Sev | Fix |
 |---|---|---|---|
 | SEC-02 | No `Strict-Transport-Security` in `nginx.conf` or in the .NET application. TLS probably ends in front of the stack, so check where it is set. **[inferred]** | M | Add HSTS (`max-age=31536000; includeSubDomains`) at the TLS terminator; test it in the e2e suite. |
-| SEC-03 | Access tokens cannot be revoked before they expire (stateless HMAC, 15 minutes by default, `ACCESS_TOKEN_MINUTES`). A stolen token works for that long, even after sign-out or deactivation. | M | Check `IsActive` and a per-user `TokenVersion` on sensitive routes (orders, payments, staff writes), not on every read. |
 | SEC-04 | One shared HMAC secret signs tokens in Express and .NET until Express is gone. | L | Fine while both exist; once Express stops issuing or verifying, move to asymmetric keys (ES256) so only the identity slice holds the private key. |
 | SEC-08 | Money endpoints (phase 6) will need replay protection on webhooks (signature, timestamp window, event-id table). The table exists in the purge job (`Webhooks`); the verification code is part of the pending work. | M | Treat as phase 6 acceptance criteria, with a test that replays a captured webhook. |
-| SEC-09 | Staff endpoints have rate limits by account; deactivated accounts are rejected at sign-in. Confirm that a deactivated staff account's **existing** access token stops working (see SEC-03). | M | Same fix as SEC-03. |
 
 ## 5. Concurrency, bottlenecks and parallelism
 
@@ -124,13 +122,12 @@ All writers of one product's stock hit one `Variants` row (the stock holder), by
 
 ## 6. Optimisations and improvements, in order of value
 
-1. **Token-version check on sensitive routes** (SEC-03, SEC-09), before the payment endpoints move.
-2. **Isolated test data** (TD-10): data per collection or a reset between classes, so that a missed cleanup cannot break a later class. Parallel collections would shorten the suite further, but it is no longer the slowest step of a PR.
-3. **A small load test** (k6 or `NBomber`, one scenario: 200 carts reserving 20 hot variants) with a pass threshold on errors and p95, now that the whole purchase path is in one backend.
-4. **Metrics that matter**: reservation conflicts (409), deadlock retries, idempotency replays, purge counts, p95 per route.
-5. **Build dummy secrets at run time** (TD-11) so the allowlist stops growing.
-6. **Shard the in-memory limiter** (5.2, step 1).
-7. **Catalogue cache and `ETag`** before the storefront phase.
+1. **Isolated test data** (TD-10): data per collection or a reset between classes, so that a missed cleanup cannot break a later class. Parallel collections would shorten the suite further, but it is no longer the slowest step of a PR.
+2. **A small load test** (k6 or `NBomber`, one scenario: 200 carts reserving 20 hot variants) with a pass threshold on errors and p95, now that the whole purchase path is in one backend.
+3. **Metrics that matter**: reservation conflicts (409), deadlock retries, idempotency replays, purge counts, p95 per route.
+4. **Build dummy secrets at run time** (TD-11) so the allowlist stops growing.
+5. **Shard the in-memory limiter** (5.2, step 1).
+6. **Catalogue cache and `ETag`** before the storefront phase.
 
 ## 7. Next steps
 
@@ -138,7 +135,7 @@ Phase 5 is complete (PR 155). The order below is the proposed one.
 
 | Step | Work | Debt it closes |
 |---|---|---|
-| 1 | **Revocable access tokens.** A `TokenVersion` per account and an `IsActive` check on the sensitive routes of .NET and Express | SEC-03, SEC-09 |
+| 1 | **Revocable access tokens** (ADR-0043), **done** | SEC-03, SEC-09 (closed) |
 | 2 | **PR 6.1.** Payment reads in .NET: order payment, bank accounts, pending deposits, cash and refund lists | TD-03 (partly) |
 | 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owns | TD-03 (partly) |
 | 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction, and the outbox | TD-03, FD-02, FD-03 |
@@ -165,6 +162,7 @@ Independent of the phases, one documentation PR should replace the obsolete road
 |---|---|---|
 | TD-10 (speed) | The loose requests of the .NET suite share one host: the CI `dotnet` job went from 26–32 minutes to about 4. The data isolation half stays open. | PR 154 |
 | TD-16 | The five dashboard reads are gone from Express and nginx sends their routes straight to .NET. The abandoned carts procedure, which only they called, went with them (`V0060`). | PR 155 |
+| SEC-03, SEC-09 | A token version per account, checked on staff requests and on writes in both backends: deactivation, sign-out and refresh reuse stop the access tokens already issued. | ADR-0043, `V0061` |
 | TD-17 | `SP_PaymentMethods_List` is retired and kept as the oracle of the parity test (`V0060`). | PR 155 |
 | TD-01, FD-01 | The checkout, the order and the payment method list are served by .NET, so a cart has one writer and one reader, and the SQL copy of the pricing rules is gone. | PR 150, PR 152 |
 | SEC-05 | nginx declares no `log_format`, and the default one does not print request headers such as `X-Cart-Token`. | `nginx.conf` |

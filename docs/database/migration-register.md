@@ -104,6 +104,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0058 | `V0058__retire_the_order_creation_procedures_and_functions.sql` | Retire the order creation procedures and functions | Refactor | Medium | Draft |
 | V0059 | `V0059__grant_the_reservation_release_to_the_dotnet_role.sql` | Grant the reservation release to the .NET role | Security | Medium | Draft |
 | V0060 | `V0060__retire_the_release_payment_method_list_and_abandoned_cart_procedures.sql` | Retire three procedures with no caller | Objects | Low | Draft |
+| V0061 | `V0061__add_the_token_version_of_an_account.sql` | Add the token version of an account | Security | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1242,6 +1243,25 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0061: Add the token version of an account
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0061__add_the_token_version_of_an_account.sql` |
+| SHA-256 | `17a09f7d232ae3944e99944098a19bb6ce4746a1ec85a2c5a42e32d8bd048e1c` |
+| Description | Lets an access token be revoked before it expires (ADR-0043) |
+| Objects created, altered or dropped | Column `Users.TokenVersion` (`INT NOT NULL`, default 0); column grants to `shopcart_reader` and `shopcart_writer`; procedure `SP_Users_GetTokenState` comes with the objects |
+| Key rules | The version only goes up. A token without the `ver` claim counts as version 0 |
+| Depends on | V0060 |
+| Data migration | The default fills the existing accounts |
+| Online impact | Metadata only (a `NOT NULL` column with a constant default) |
+| Compatibility | Additive for the database; the new backends need it, so migrate first |
+| Rollback | Revoke the grants, drop the default constraint and the column |
+| Tests | `RevocableTokenTests`, the tSQLt, concurrency and integration suites |
+| Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1341,3 +1361,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 24 December 2026 | V0057 added: the order creation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0058 added: the order creation procedures and functions retired | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0059 and V0060 added: the reservation release for the .NET role, and three procedures with no caller retired | Eder Yafeth Garcia Quiroa |
+| 25 December 2026 | V0061 added: the token version of an account | Eder Yafeth Garcia Quiroa |

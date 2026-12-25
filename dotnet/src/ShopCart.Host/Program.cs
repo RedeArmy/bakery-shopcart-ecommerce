@@ -85,6 +85,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 builder.Services.AddRateLimiting();
 builder.Services.AddSingleton<IIdempotencyStore, SqlIdempotencyStore>();
+builder.Services.AddSingleton<IAccessTokenState, SqlAccessTokenState>();
 builder.Services.AddAccessTokenAuthentication();
 
 // «live» no toca ninguna dependencia (reiniciar el contenedor no arregla una base caída); «ready» sí, y decide si la réplica recibe tráfico

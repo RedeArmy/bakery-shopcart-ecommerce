@@ -96,7 +96,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | The refresh token is random, stored hashed and rotated | Met | Opaque token, SHA-256 with a pepper, rotation on every use |
 | Reuse of a token revokes the session family | Met | Family revoked on reuse |
 | The cookie is `HttpOnly`, `Secure` and `SameSite` | Met | `HttpOnly`, `SameSite=Strict`, path limited to `/api/v1/auth`; `Secure` follows the public URL being HTTPS |
-| A session ends when the account does | Partial | Deactivation revokes the refresh tokens; the access token lives up to 15 minutes (G-02) |
+| A session ends when the account does | Met | Deactivation revokes the refresh tokens and moves the token version; staff requests and writes refuse the old access token ([ADR-0043](../adr/0043-revocable-access-tokens.md)) |
 
 ## V8 · Authorisation
 

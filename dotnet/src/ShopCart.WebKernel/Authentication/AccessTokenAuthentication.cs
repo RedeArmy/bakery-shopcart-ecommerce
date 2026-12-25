@@ -59,6 +59,23 @@ public static partial class AccessTokenAuthentication
         return services;
     }
 
+    // El personal ve datos de otros y una escritura cambia algo: ahí se consulta la cuenta. Las lecturas de un cliente son de lo suyo y
+    // siguen sin tocar la base de datos hasta que el token vence
+    private static bool NeedsCurrentAccount(string role, string method) =>
+        role != AccessRoles.Customer || !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method));
+
+    // Un token sin «ver» (emitido antes de existir la versión) vale como versión 0, la de una cuenta que nunca se revocó
+    private static int VersionOf(ClaimsPrincipal principal)
+    {
+        if (principal.FindFirstValue("ver") is not { } text)
+        {
+            return 0;
+        }
+
+        // Una versión ilegible no coincide con la de ninguna cuenta
+        return int.TryParse(text, out var version) ? version : -1;
+    }
+
     private static string? TokenOf(string header)
     {
         if (header.Length == 0)
@@ -110,16 +127,23 @@ public static partial class AccessTokenAuthentication
                     context.Token = TokenOf(header);
                     return Task.CompletedTask;
                 },
-                OnTokenValidated = context =>
+                OnTokenValidated = async context =>
                 {
                     var subject = context.Principal?.FindFirstValue("sub");
                     var role = context.Principal?.FindFirstValue("role");
-                    if (!int.TryParse(subject, out _) || role is null || !AccessRoles.All.Contains(role))
+                    if (!int.TryParse(subject, out var userId) || role is null || !AccessRoles.All.Contains(role))
                     {
                         context.Fail("The claims are not the ones of an access token.");
+                        return;
                     }
 
-                    return Task.CompletedTask;
+                    var http = context.HttpContext;
+                    if (NeedsCurrentAccount(role, http.Request.Method)
+                        && !await http.RequestServices.GetRequiredService<IAccessTokenState>()
+                            .IsCurrentAsync(userId, VersionOf(context.Principal!)))
+                    {
+                        context.Fail("The token was revoked.");
+                    }
                 },
                 OnChallenge = context =>
                 {

@@ -46,3 +46,31 @@ BEGIN
     EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Rows;
 END;
 GO
+
+-- Estado de la cuenta que Express comprueba antes de aceptar un token (V0061) ---------------------
+
+CREATE PROCEDURE Test_Auth.[test the token state gives whether the account is active and its token version]
+AS
+BEGIN
+    UPDATE dbo.Users SET IsActive = 0, TokenVersion = 3 WHERE Email = N'customer@shopcart.test';
+    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'customer@shopcart.test');
+
+    CREATE TABLE #Actual (IsActive BIT, TokenVersion INT);
+    INSERT INTO #Actual EXEC dbo.SP_Users_GetTokenState @IDUser = @IDUser;
+
+    SELECT TOP (0) IsActive, TokenVersion INTO #Expected FROM #Actual;
+    INSERT INTO #Expected VALUES (0, 3);
+    EXEC tSQLt.AssertEqualsTable @Expected = N'#Expected', @Actual = N'#Actual';
+END;
+GO
+
+CREATE PROCEDURE Test_Auth.[test the token state of an account that does not exist has no row]
+AS
+BEGIN
+    CREATE TABLE #Actual (IsActive BIT, TokenVersion INT);
+    INSERT INTO #Actual EXEC dbo.SP_Users_GetTokenState @IDUser = -1;
+
+    DECLARE @Rows INT = (SELECT COUNT(*) FROM #Actual);
+    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Rows;
+END;
+GO

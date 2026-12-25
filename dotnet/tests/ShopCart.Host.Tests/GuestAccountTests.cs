@@ -279,12 +279,12 @@ public sealed partial class GuestAccountTests(ShopCartDatabaseFixture database)
     }
 
     [Fact]
-    public async Task Answers_404_when_the_account_of_the_token_no_longer_exists()
+    public async Task Refuses_the_token_of_an_account_that_does_not_exist()
     {
         var reply = await SaveAsync(Token(2_000_000_000), Valid(NewEmail()));
 
-        reply.Status.ShouldBe(HttpStatusCode.NotFound);
-        Code(reply).ShouldBe("NOT_FOUND");
+        reply.Status.ShouldBe(HttpStatusCode.Unauthorized);
+        Code(reply).ShouldBe("TOKEN_INVALID");
     }
 
     // V0036: la cuenta de la aplicación entra por una vista que solo admite invitados
