@@ -150,6 +150,10 @@ VALUES (N'Users', N'UserSecondFactor', CAST(@IDUser AS NVARCHAR(40)), N'Deactiva
 COMMIT;
 ```
 
+### Orphan payment proofs
+
+The job `sweepOrphanProofs` removes the stored files that no payment uses (ADR-0018). If it logs that there are too many, it has removed nothing: check that the database is the one that matches the proofs volume (for example after restoring a backup) before touching any file.
+
 ### Data retention
 
 The job `purgeExpired` (daily) deletes in batches, so it never holds a lock for long. The periods are rows of `Configuration` ([reference](configuration-reference.md)); a value that is missing, not a number or below 1 falls back to the default.
