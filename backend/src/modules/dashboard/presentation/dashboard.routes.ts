@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { RouteKit } from '../../../platform/http/route-kit.js';
-import { pageQuery } from '../../../platform/http/serialise.js';
 import { POLICIES } from '../../../platform/rate-limit/rate-limit.js';
 import type { DashboardRepository } from '../application/dashboard-repository.js';
 import { DEFAULT_TOP, REPORT_FORMATS, collectReport } from '../application/report-export.js';
@@ -14,7 +13,6 @@ const rangeQuery = z.object({ from: day.optional(), to: day.optional() });
 const salesQuery = rangeQuery.extend({
   granularity: z.enum(['day', 'week', 'month']).default('day'),
 });
-const topQuery = rangeQuery.extend({ limit: z.coerce.number().int().min(1).max(50).default(10) });
 const exportQuery = salesQuery.extend({
   format: z.enum(REPORT_FORMATS),
   limit: z.coerce.number().int().min(1).max(50).default(DEFAULT_TOP),
@@ -46,25 +44,7 @@ export function createDashboardRouter(
     to: query.to ?? null,
   });
 
-  router.get('/admin/dashboard/summary', ...administrator, async (req, res) => {
-    res.json(await repository.summary(rangeOf(rangeQuery.parse(req.query))));
-  });
-
-  router.get('/admin/dashboard/sales', ...administrator, async (req, res) => {
-    const query = salesQuery.parse(req.query);
-    res.json(await repository.salesByPeriod(rangeOf(query), query.granularity));
-  });
-
-  router.get('/admin/dashboard/sales-by-category', ...administrator, async (req, res) => {
-    res.json(await repository.salesByCategory(rangeOf(rangeQuery.parse(req.query))));
-  });
-
-  router.get('/admin/dashboard/top-products', ...administrator, async (req, res) => {
-    const query = topQuery.parse(req.query);
-    res.json(await repository.topProducts(rangeOf(query), query.limit));
-  });
-
-  // El mismo reporte que ve el panel, como archivo: pasa por el mismo repositorio (y su caché) que las pantallas
+  // Los reportes en pantalla los sirve el backend .NET; aquí queda el mismo reporte como archivo
   router.get('/admin/dashboard/export', ...administrator, async (req, res) => {
     const query = exportQuery.parse(req.query);
     const report = await collectReport(
@@ -85,11 +65,6 @@ export function createDashboardRouter(
         'Cache-Control': 'no-store',
       })
       .send(writers[query.format].write(report));
-  });
-
-  router.get('/admin/dashboard/abandoned-carts', ...administrator, async (req, res) => {
-    const query = pageQuery.parse(req.query);
-    res.json(await repository.abandonedCarts(query.page, query.size));
   });
 
   return router;

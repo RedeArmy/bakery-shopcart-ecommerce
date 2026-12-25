@@ -6,8 +6,8 @@ namespace ShopCart.Cart.Infrastructure;
 
 /// <summary>
 /// Los cambios a las líneas del carrito y la fusión del carrito del visitante. Cada uno es una transacción que bloquea el carrito, como los
-/// procedimientos que reemplaza. La reserva de existencias que se vuelve vieja al cambiar el carrito la libera <c>SP_Inventory_ReleaseCartReservation</c>,
-/// la misma que usa al apartar las unidades.
+/// procedimientos que reemplaza. La reserva de existencias que se vuelve vieja al cambiar el carrito la libera <see cref="ReservationRelease"/>,
+/// lo mismo que usa al apartar las unidades.
 /// </summary>
 internal sealed class CartLinesWriter(CartDbContext database, CartReader reader)
 {
@@ -205,9 +205,9 @@ internal sealed class CartLinesWriter(CartDbContext database, CartReader reader)
     /// <summary>Una reserva activa describe el carrito tal como estaba: al cambiarlo deja de valer y se libera. Solo una cuenta puede tenerla.</summary>
     private async Task ReleaseReservationAsync(CartOwner owner, int cartId, CancellationToken cancellationToken)
     {
-        if (owner is CartOwner.Account account)
+        if (owner is CartOwner.Account)
         {
-            await database.Database.ExecuteSqlAsync($"EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = {account.UserId}, @IDCart = {cartId}", cancellationToken);
+            await database.ReleaseReservationAsync(cartId, cancellationToken);
         }
     }
 

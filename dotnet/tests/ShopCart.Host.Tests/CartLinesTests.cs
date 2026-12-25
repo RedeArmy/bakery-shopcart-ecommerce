@@ -28,6 +28,7 @@ public sealed class CartLinesTests(ShopCartDatabaseFixture database) : IAsyncLif
         UPDATE v SET ReservedStock = 0 FROM dbo.Variants AS v WHERE v.SKU LIKE N'PRUEBALIN%';
         DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT IDReservation FROM dbo.Reservations WHERE IDCart IN (SELECT IDCart FROM @carts));
         DELETE FROM dbo.Reservations WHERE IDCart IN (SELECT IDCart FROM @carts);
+        DELETE FROM dbo.Orders WHERE OrderNumber LIKE N'PRUEBALIN%';
         DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM @carts);
         DELETE FROM dbo.Carts WHERE IDCart IN (SELECT IDCart FROM @carts);
         DELETE FROM dbo.Variants WHERE SKU LIKE N'PRUEBALIN%' AND IDStockVariant IS NOT NULL;
@@ -374,6 +375,33 @@ public sealed class CartLinesTests(ShopCartDatabaseFixture database) : IAsyncLif
         (await RemoveAsync(_cake)).Status.ShouldBe(HttpStatusCode.OK);
         (await CountAsync($"SELECT COUNT(*) AS N FROM dbo.Reservations WHERE IDCart = {cart} AND Status = N'Active'")).ShouldBe(0);
         (await database.QueryAsync($"SELECT ReservedStock AS R FROM dbo.Variants WHERE IDVariant = {_cake}"))[0]["R"].ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_release_returns_the_units_once_and_leaves_the_reservation_of_an_order()
+    {
+        (await SetAsync(_cake, 2)).Status.ShouldBe(HttpStatusCode.OK);
+        var cart = await IdAsync($"SELECT IDCart AS Id FROM dbo.Carts WHERE IDUser = {_customer}");
+
+        // La reserva ligada a un pedido la conserva el pedido: cambiar el carrito no devuelve sus unidades
+        await ReserveAsync(cart, _customer, _cake, 3);
+        var order = await IdAsync($"""
+            INSERT INTO dbo.Orders (OrderNumber, IDUser, IDOrderStatus, RequestedDeliveryDate, Subtotal, Discount, Shipping, Total, TaxableBase, Vat, FulfilmentType,
+                                    DeliveryRecipient, DeliveryPhone, DeliveryLine1, DeliveryMunicipality, DeliveryDepartment)
+            VALUES (N'PRUEBALIN-1', {_customer}, 1, CAST(SYSUTCDATETIME() AS DATE), 112, 0, 0, 112, 100, 12, N'Delivery',
+                    N'Cliente', N'55550000', N'1a calle', N'Guatemala', N'Guatemala');
+            SELECT CAST(SCOPE_IDENTITY() AS INT) AS Id;
+            """);
+        await database.ExecuteAsync($"UPDATE dbo.Reservations SET IDOrder = {order} WHERE IDCart = {cart};");
+        (await SetAsync(_cake, 1)).Status.ShouldBe(HttpStatusCode.OK);
+        (await CountAsync($"SELECT ReservedStock AS N FROM dbo.Variants WHERE IDVariant = {_cake}")).ShouldBe(3);
+        (await CountAsync($"SELECT COUNT(*) AS N FROM dbo.Reservations WHERE IDCart = {cart} AND Status = N'Active'")).ShouldBe(1);
+
+        // Sin pedido se libera, y un segundo cambio no devuelve las unidades otra vez
+        await database.ExecuteAsync($"UPDATE dbo.Reservations SET IDOrder = NULL WHERE IDCart = {cart};");
+        (await SetAsync(_cake, 2)).Status.ShouldBe(HttpStatusCode.OK);
+        (await SetAsync(_cake, 1)).Status.ShouldBe(HttpStatusCode.OK);
+        (await CountAsync($"SELECT ReservedStock AS N FROM dbo.Variants WHERE IDVariant = {_cake}")).ShouldBe(0);
     }
 
     [Fact]

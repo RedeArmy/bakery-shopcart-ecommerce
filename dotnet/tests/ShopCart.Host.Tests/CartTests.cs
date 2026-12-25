@@ -448,6 +448,8 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
     [InlineData("SELECT IDReservation, IDCart, Status FROM dbo.Reservations")]
     [InlineData("SELECT IDReservation, IDVariant, Quantity FROM dbo.ReservationLines")]
     [InlineData("SELECT IDUser, ExpiresAt FROM dbo.Reservations")]
+    // Liberar una reserva es cambiar su estado
+    [InlineData("UPDATE dbo.Reservations SET Status = N'Released' WHERE 1 = 0")]
     // La llave guardada es un resumen: el pedido la lee para reconocer una confirmación repetida
     [InlineData("SELECT IdempotencyKey, ExpiresAt FROM dbo.Payments")]
     public async Task The_application_account_reads_and_changes_only_what_the_cart_needs(string statement) =>
@@ -458,8 +460,8 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
     [InlineData("UPDATE dbo.Carts SET CreatedAt = SYSUTCDATETIME()")]
     [InlineData("SELECT CreatedAt FROM dbo.Reservations")]
     [InlineData("DELETE FROM dbo.Reservations")]
-    [InlineData("UPDATE dbo.Reservations SET Status = N'Released'")]
+    [InlineData("UPDATE dbo.Reservations SET CreatedAt = SYSUTCDATETIME()")]
     [InlineData("SELECT EmailKey FROM dbo.Users")]
-    public async Task The_application_account_cannot_move_a_line_between_carts_nor_change_or_delete_a_reservation_nor_read_the_email_key_of_the_table(string statement) =>
+    public async Task The_application_account_cannot_move_a_line_between_carts_nor_delete_a_reservation_nor_read_the_email_key_of_the_table(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 }

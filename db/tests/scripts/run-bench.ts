@@ -53,11 +53,6 @@ const CASES: readonly BenchCase[] = [
     sql: "EXEC dbo.SP_Payments_ListCash @IDPaymentStatus = 3, @Search = N'BN-4999';",
     maxReads: 10000,
   },
-  {
-    name: 'Dashboard_AbandonedCarts',
-    sql: 'EXEC dbo.SP_Dashboard_AbandonedCarts;',
-    maxReads: 2000,
-  },
   { name: 'Dashboard_Summary', sql: 'EXEC dbo.SP_Dashboard_Summary;', maxReads: 1000 },
   {
     name: 'Dashboard_SalesByPeriod, a year by day',

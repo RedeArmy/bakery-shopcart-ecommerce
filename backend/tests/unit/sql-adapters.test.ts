@@ -87,12 +87,6 @@ const cases: Case[] = [
     ['From', 'To', 'Top'],
   ],
   [
-    'dashboard abandoned carts',
-    (e) => createSqlDashboardRepository(e).abandonedCarts(1, 20),
-    'dbo.SP_Dashboard_AbandonedCarts',
-    ['PageNumber', 'PageSize'],
-  ],
-  [
     'dashboard data version',
     (e) => createSqlDashboardRepository(e).dataVersion(),
     'dbo.SP_Dashboard_DataVersion',

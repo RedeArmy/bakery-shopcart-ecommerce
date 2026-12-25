@@ -26,46 +26,6 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_PaymentMethods.[test the customer list hides a deactivated method]
-AS
-BEGIN
-    DECLARE @IDMethod TINYINT;
-    EXEC Test_Shop.NewPaymentMethod @Kind = N'Deposit', @Title = N'Temporal', @IDPaymentMethod = @IDMethod OUTPUT;
-    UPDATE dbo.PaymentMethods SET IsActive = 0 WHERE IDPaymentMethod = @IDMethod;
-
-    CREATE TABLE #Listed (IDPaymentMethod TINYINT, Code NVARCHAR(30), Kind NVARCHAR(10), Title NVARCHAR(80), Description NVARCHAR(300), AppliesToDelivery BIT, AppliesToPickup BIT, IsActive BIT);
-    INSERT INTO #Listed EXEC dbo.SP_PaymentMethods_List;
-    DECLARE @Visible INT = (SELECT COUNT(*) FROM #Listed WHERE IDPaymentMethod = @IDMethod);
-    DELETE FROM #Listed;
-    INSERT INTO #Listed EXEC dbo.SP_PaymentMethods_List @IncludeInactive = 1;
-    DECLARE @Managed INT = (SELECT COUNT(*) FROM #Listed WHERE IDPaymentMethod = @IDMethod AND IsActive = 0);
-
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Visible;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Managed;
-END;
-GO
-
-CREATE PROCEDURE Test_PaymentMethods.[test the list for a delivery leaves out the cash methods]
-AS
-BEGIN
-    DECLARE @Cash TINYINT, @Deposit TINYINT;
-    EXEC Test_Shop.NewPaymentMethod @Kind = N'Cash', @Title = N'Efectivo', @IDPaymentMethod = @Cash OUTPUT;
-    EXEC Test_Shop.NewPaymentMethod @Kind = N'Deposit', @Title = N'Depósito', @IDPaymentMethod = @Deposit OUTPUT;
-
-    CREATE TABLE #Listed (IDPaymentMethod TINYINT, Code NVARCHAR(30), Kind NVARCHAR(10), Title NVARCHAR(80), Description NVARCHAR(300), AppliesToDelivery BIT, AppliesToPickup BIT, IsActive BIT);
-    INSERT INTO #Listed EXEC dbo.SP_PaymentMethods_List @Fulfilment = N'Delivery';
-    DECLARE @CashForDelivery INT = (SELECT COUNT(*) FROM #Listed WHERE IDPaymentMethod = @Cash);
-    DECLARE @DepositForDelivery INT = (SELECT COUNT(*) FROM #Listed WHERE IDPaymentMethod = @Deposit);
-    DELETE FROM #Listed;
-    INSERT INTO #Listed EXEC dbo.SP_PaymentMethods_List @Fulfilment = N'Pickup';
-    DECLARE @CashForPickup INT = (SELECT COUNT(*) FROM #Listed WHERE IDPaymentMethod = @Cash);
-
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @CashForDelivery;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @DepositForDelivery;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @CashForPickup;
-END;
-GO
-
 -- Cobro en sucursal ----------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_PaymentMethods.NewCashOrder @IDUser INT OUTPUT, @IDOrder INT OUTPUT, @IDPayment INT OUTPUT

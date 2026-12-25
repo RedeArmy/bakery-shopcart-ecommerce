@@ -1,6 +1,6 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import { camelRow, toPage } from '../../../platform/http/serialise.js';
+import { camelRow } from '../../../platform/http/serialise.js';
 import type { Row } from '../../../platform/http/serialise.js';
 import type { DashboardRepository, DateRange } from '../application/dashboard-repository.js';
 
@@ -42,14 +42,6 @@ export function createSqlDashboardRepository(execute: ProcedureExecutor): Dashbo
         { name: 'Top', type: sql.Int, value: top },
       ]);
       return result.rows.map((row) => camelRow(row));
-    },
-
-    async abandonedCarts(page, size) {
-      const result = await execute<Row>('dbo.SP_Dashboard_AbandonedCarts', [
-        { name: 'PageNumber', type: sql.Int, value: page },
-        { name: 'PageSize', type: sql.Int, value: size },
-      ]);
-      return toPage(result.rows, page, size);
     },
 
     async dataVersion() {

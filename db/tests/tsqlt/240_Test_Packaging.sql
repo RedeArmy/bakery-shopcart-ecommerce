@@ -159,25 +159,8 @@ BEGIN
     EXEC tSQLt.AssertEquals @Expected = 9, @Actual = @Quantity;
 END;
 GO
+
 -- Reserva -------------------------------------------------------------------------------------
-
-
-CREATE PROCEDURE Test_Packaging.[test releasing the reservation gives the units back to the shared stock]
-AS
-BEGIN
-    DECLARE @IDReservation INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 2;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-    DECLARE @Held INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
-
-    DECLARE @IDCart INT = Test_Shop.CartIdOf(N'ana@shopcart.test');
-    EXEC dbo.SP_Inventory_ReleaseCartReservation @IDUser = @Ana, @IDCart = @IDCart;
-
-    DECLARE @Released INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
-    EXEC tSQLt.AssertEquals @Expected = 12, @Actual = @Held;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Released;
-END;
-GO
 
 CREATE PROCEDURE Test_Packaging.[test an expired reservation gives the units back to the shared stock]
 AS

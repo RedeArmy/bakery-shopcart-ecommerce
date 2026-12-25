@@ -22,8 +22,6 @@ function counting() {
     },
     salesByCategory: () => Promise.resolve([]),
     topProducts: (_range, top) => Promise.resolve([{ top }]),
-    abandonedCarts: (page, size) =>
-      Promise.resolve({ items: [], page, size, total: state.computed }),
     dataVersion: () => {
       state.versionReads += 1;
       return Promise.resolve(state.version);
@@ -88,7 +86,7 @@ describe('the report cache', () => {
     expect(state.computed).toBe(2);
   });
 
-  it('keeps a different report for each range, granularity, limit and page', async () => {
+  it('keeps a different report for each range, granularity and limit', async () => {
     const { state, inner } = counting();
     const { repository } = cacheOver(inner);
 
@@ -100,8 +98,6 @@ describe('the report cache', () => {
 
     expect(await repository.topProducts(RANGE, 5)).toEqual([{ top: 5 }]);
     expect(await repository.topProducts(RANGE, 10)).toEqual([{ top: 10 }]);
-    expect((await repository.abandonedCarts(2, 5)).page).toBe(2);
-    expect((await repository.abandonedCarts(1, 5)).page).toBe(1);
     expect(await repository.salesByCategory(RANGE)).toEqual([]);
   });
 
