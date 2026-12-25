@@ -1,16 +1,16 @@
 # Technical debt review
 
-Review of the system as it stands on 24 December 2026, after the checkout moved to .NET and its procedures were retired (PR 152). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
+Review of the system as it stands on 24 December 2026, after the reservations of a cart stopped depending on a procedure (PR 5.6). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
 
 ## 1. Where the system stands
 
 | Area | State |
 |---|---|
-| .NET API | 12 bounded contexts, vertical slices, 1 165 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders and returns are served here |
+| .NET API | 12 bounded contexts, vertical slices, 1 167 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders and returns are served here |
 | Express API | `payments` (attempts, proofs, review, cash, refunds), the dashboard export, the `admin/system` routes and the jobs runner |
-| Database | SQL Server, 58 migrations, 38 procedures and 9 functions |
-| Edge | nginx routes by path, and for some admin reads by method, to Express or .NET; coarse `limit_req` per IP |
-| Quality gates | 20 CI checks, tSQLt, procedure coverage 38 of 38, architecture tests, gitleaks, SonarCloud |
+| Database | SQL Server, 60 migrations, 35 procedures and 9 functions |
+| Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
+| Quality gates | 20 CI checks, tSQLt, procedure coverage 35 of 35, architecture tests, gitleaks, SonarCloud |
 
 The strangler approach works: each PR moved one slice, retired its procedures and kept the old ones as an oracle in `ReferenceProcedures`. What is left is mostly money (payments, refunds, ledger), the jobs that depend on it, and the places where the .NET side was built for one replica.
 
@@ -20,18 +20,16 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-02 | **Two procedures are still called from C#.** The cart and the checkout release a reservation with `SP_Inventory_ReleaseCartReservation`, and cancelling an order runs `SP_Orders_CancelPending`, although the rest of the reservation is already written in C#. | M | `ReservationWriter`, `CartLinesWriter`, `OrderWriter` | The release has no other caller: move it into the same transaction and retire it (step 1 of section 7). The cancellation is shared with payment procedures and moves with phase 6. |
+| TD-02 | **One procedure that changes state is still called from C#.** Cancelling an order runs `SP_Orders_CancelPending`, which payment procedures share. | M | `OrderWriter` | It moves with phase 6. |
 | TD-03 | **Express still owns the payments.** Proofs, review, cash and refunds run through procedures; the order they pay is created by .NET. | H | `backend/src/modules/payments` | Phase 6. |
 | TD-04 | **Rate limiting is per process.** `MemoryRateLimitStore` is a dictionary behind one `lock`. Two replicas double every limit, and a restart resets them. Already recorded as risk 10. | M | `WebKernel/RateLimiting/MemoryRateLimitStore.cs` | Phase 7: shared store (see section 5.2). |
 | TD-06 | **Anonymous writes create rows.** Every new visitor token that sets a line creates a `Carts` row (and a `CartItems` row). Purge exists (`SP_Retention_Purge`) but there is no cap per IP on carts created, and no metric on the purge result. **[inferred]** from the code path. | M | `CartLinesWriter.CreateCart`, `R0344__SP_Retention_Purge.sql` | Cap creations per IP per hour; export the purge counters as metrics and alert on growth. |
-| TD-10 | **Test data cleanup is by hand.** Test classes delete their own rows. A missed table leaves rows that break a later class; the classes share one database, so they cannot run in parallel. The full suite took between 50 and 90 minutes on a developer machine. | M | `[Collection(SharedDatabase.Name)]` in `dotnet/tests/ShopCart.Host.Tests` | A database per collection, or `Respawn` (plan, section 3.12), then allow collection parallelism. |
+| TD-10 | **Test data cleanup is by hand.** Test classes delete their own rows. A missed table leaves rows that break a later class; the classes share one database, so they cannot run in parallel. Loose requests share a host, so the full suite takes about 7 to 12 minutes on a developer machine; the tests still run one class at a time. | M | `[Collection(SharedDatabase.Name)]` in `dotnet/tests/ShopCart.Host.Tests` | A database per collection, or `Respawn` (plan, section 3.12), then allow collection parallelism. |
 | TD-11 | **Secret scanner noise.** Two PRs in a row failed `secrets` on dummy literals in tests (a UUID, an idempotency key), and each fix grew the allowlist in `.gitleaks.toml`. | L | `.gitleaks.toml` | Build such values from a helper (`Guid.NewGuid()` at run time, or a prefix concatenated in code) so no literal is ever committed; keep the allowlist for historical commits only. |
 | TD-12 | **A flaky Windows job.** `windows-smoke` failed once on a dashboard-pages test and passed on re-run. It has not been seen again. | L | PR 141 history | Find the timing dependency and replace it with a condition wait; a test that flakes twice is fixed or removed within a week. |
 | TD-13 | **Raw SQL inside EF contexts.** The cart, coupons and inventory slices use `SqlQuery` and `ExecuteSql` for locking and set-based updates. It is the right call for `UPDLOCK`, but column aliases must match record property names by hand, and a rename compiles and fails at run time. | L | `CartDbContext`, `CartLinesWriter` | Keep raw SQL, but give each query a test that runs it once (most already do through the HTTP tests); add a naming analyser rule later. |
 | TD-14 | **Repeated wiring.** `DatabaseSettings.ConnectionString(builder.Configuration)` appears eleven times in `Program.cs`; each module registers its own `DbContext`. | L | `Program.cs` | One `AddShopCartData(connectionString)` that registers the pool settings once. |
 | TD-15 | **The roadmap in the repository is obsolete.** `ROADMAP.md` and `STATUS.md` still describe the deadlines of the original challenge (last update 9 November), and the plan that drives the work is local only. | M | `docs/progress/ROADMAP.md`, `docs/progress/STATUS.md`, `.git/info/exclude` | Replace both with the phases of section 7; keep the research notes local. |
-| TD-16 | **Express reads that nobody can reach.** nginx sends the `GET` dashboard reports to .NET, but Express still declares the five routes and their tests. | L | `backend/src/modules/dashboard`, `nginx.conf` (`admin_reads_upstream`) | Remove the routes and keep what the export uses. |
-| TD-17 | **A procedure that only tests call.** Neither backend calls `SP_PaymentMethods_List` any more; a .NET parity test and tSQLt still do. | L | `R0336__SP_PaymentMethods_List.sql` | Retire it with the next migration and move it to the reference procedures. |
 
 ## 3. Debt the next phases will create
 
@@ -125,7 +123,7 @@ All writers of one product's stock hit one `Variants` row (the stock holder), by
 ## 6. Optimisations and improvements, in order of value
 
 1. **Token-version check on sensitive routes** (SEC-03), before the payment endpoints move.
-2. **Faster test suite** (TD-10): isolated data per collection and parallel collections. It is now the slowest step of every PR.
+2. **Isolated test data** (TD-10): data per collection or a reset between classes, so that a missed cleanup cannot break a later class. Parallel collections would shorten the suite further, but it is no longer the slowest step of a PR.
 3. **A small load test** (k6 or `NBomber`, one scenario: 200 carts reserving 20 hot variants) with a pass threshold on errors and p95, now that the whole purchase path is in one backend.
 4. **Metrics that matter**: reservation conflicts (409), deadlock retries, idempotency replays, purge counts, p95 per route.
 5. **Build dummy secrets at run time** (TD-11) so the allowlist stops growing.
@@ -136,7 +134,7 @@ All writers of one product's stock hit one `Variants` row (the stock holder), by
 
 | Step | Work | Debt it closes |
 |---|---|---|
-| 1 | **PR 5.6, end of phase 5.** Release reservations in C# and retire `SP_Inventory_ReleaseCartReservation`; retire `SP_PaymentMethods_List`, which only tests call; remove the unreachable dashboard reads from Express | TD-02 (release half), TD-16, TD-17 |
+| 1 | **PR 5.6, end of phase 5**, **done** | TD-02 (release half), TD-16, TD-17 (closed) |
 | 2 | **PR 6.1.** Payment reads in .NET: order payment, bank accounts, pending deposits, cash and refund lists | TD-03 (partly) |
 | 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owns | TD-03 (partly) |
 | 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction; token-version check and outbox | TD-03, FD-02, FD-03, SEC-03, SEC-09 |
@@ -159,6 +157,8 @@ Independent of the phases, one documentation PR should replace the obsolete road
 
 | Id | What was done | Where |
 |---|---|---|
+| TD-16 | The five dashboard reads are gone from Express and nginx sends their routes straight to .NET. The abandoned carts procedure, which only they called, went with them (`V0060`). | PR 5.6 |
+| TD-17 | `SP_PaymentMethods_List` is retired and kept as the oracle of the parity test (`V0060`). | PR 5.6 |
 | TD-01, FD-01 | The checkout, the order and the payment method list are served by .NET, so a cart has one writer and one reader, and the SQL copy of the pricing rules is gone. | PR 150, PR 152 |
 | SEC-05 | nginx declares no `log_format`, and the default one does not print request headers such as `X-Cart-Token`. | `nginx.conf` |
 | SEC-07 | NuGet audit runs on every restore, transitive packages included, and any warning fails the build. | `Directory.Build.props` |
