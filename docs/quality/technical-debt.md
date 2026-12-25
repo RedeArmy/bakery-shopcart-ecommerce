@@ -1,6 +1,6 @@
 # Technical debt review
 
-Review of the system as it stands on 24 December 2026, after the reservations of a cart stopped depending on a procedure (PR 5.6). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
+Review of the system as it stands on 25 December 2026, at the end of phase 5 of the refactor plan (PR 155). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
 
 ## 1. Where the system stands
 
@@ -11,6 +11,7 @@ Review of the system as it stands on 24 December 2026, after the reservations of
 | Database | SQL Server, 60 migrations, 35 procedures and 9 functions |
 | Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
 | Quality gates | 20 CI checks, tSQLt, procedure coverage 35 of 35, architecture tests, gitleaks, SonarCloud |
+| Pipeline time | Under 5 minutes; the `dotnet` job takes about 4 |
 
 The strangler approach works: each PR moved one slice, retired its procedures and kept the old ones as an oracle in `ReferenceProcedures`. What is left is mostly money (payments, refunds, ledger), the jobs that depend on it, and the places where the .NET side was built for one replica.
 
@@ -30,6 +31,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-13 | **Raw SQL inside EF contexts.** The cart, coupons and inventory slices use `SqlQuery` and `ExecuteSql` for locking and set-based updates. It is the right call for `UPDLOCK`, but column aliases must match record property names by hand, and a rename compiles and fails at run time. | L | `CartDbContext`, `CartLinesWriter` | Keep raw SQL, but give each query a test that runs it once (most already do through the HTTP tests); add a naming analyser rule later. |
 | TD-14 | **Repeated wiring.** `DatabaseSettings.ConnectionString(builder.Configuration)` appears eleven times in `Program.cs`; each module registers its own `DbContext`. | L | `Program.cs` | One `AddShopCartData(connectionString)` that registers the pool settings once. |
 | TD-15 | **The roadmap in the repository is obsolete.** `ROADMAP.md` and `STATUS.md` still describe the deadlines of the original challenge (last update 9 November), and the plan that drives the work is local only. | M | `docs/progress/ROADMAP.md`, `docs/progress/STATUS.md`, `.git/info/exclude` | Replace both with the phases of section 7; keep the research notes local. |
+| TD-18 | **Card payments are decided but not built.** The settings of the Recurrente provider, a `/webhooks/` route in nginx and a comment in the Express application announce them; there is no adapter and no webhook handler, and the settings differ from the current provider API (a public key that is not used, a switch that defaults to on). | M | `backend/src/platform/config/payments.ts`, `CheckoutRules.CardAvailable`, ADR-0042 | Build them in phase 6 as ADR-0042 describes (switch and provider port), with SEC-08. |
 
 ## 3. Debt the next phases will create
 
@@ -122,7 +124,7 @@ All writers of one product's stock hit one `Variants` row (the stock holder), by
 
 ## 6. Optimisations and improvements, in order of value
 
-1. **Token-version check on sensitive routes** (SEC-03), before the payment endpoints move.
+1. **Token-version check on sensitive routes** (SEC-03, SEC-09), before the payment endpoints move.
 2. **Isolated test data** (TD-10): data per collection or a reset between classes, so that a missed cleanup cannot break a later class. Parallel collections would shorten the suite further, but it is no longer the slowest step of a PR.
 3. **A small load test** (k6 or `NBomber`, one scenario: 200 carts reserving 20 hot variants) with a pass threshold on errors and p95, now that the whole purchase path is in one backend.
 4. **Metrics that matter**: reservation conflicts (409), deadlock retries, idempotency replays, purge counts, p95 per route.
@@ -132,18 +134,22 @@ All writers of one product's stock hit one `Variants` row (the stock holder), by
 
 ## 7. Next steps
 
+Phase 5 is complete (PR 155). The order below is the proposed one.
+
 | Step | Work | Debt it closes |
 |---|---|---|
-| 1 | **PR 5.6, end of phase 5**, **done** | TD-02 (release half), TD-16, TD-17 (closed) |
+| 1 | **Revocable access tokens.** A `TokenVersion` per account and an `IsActive` check on the sensitive routes of .NET and Express | SEC-03, SEC-09 |
 | 2 | **PR 6.1.** Payment reads in .NET: order payment, bank accounts, pending deposits, cash and refund lists | TD-03 (partly) |
 | 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owns | TD-03 (partly) |
-| 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction; token-version check and outbox | TD-03, FD-02, FD-03, SEC-03, SEC-09 |
-| 5 | **PR 6.4.** Refunds and order cancellation in C#; retire the payment procedures | TD-02, FD-02 |
-| 6 | **7 · Platform and scale.** Jobs as .NET hosted services, shared rate limit, object storage, retention | TD-04, TD-06, FD-04 |
-| 7 | **8 · Closure.** Dashboard export and `admin/system` in .NET, Express and the Node runner removed | FD-05, FD-10, TD-14 |
-| 8 | 9, 10, 11 (product and storefront), then 13 (ERP) | FD-06, FD-07, FD-08, FD-09 |
+| 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction, and the outbox | TD-03, FD-02, FD-03 |
+| 5 | **PR 6.4.** Card switch, provider port, Recurrente and simulator adapters, checkout creation; the card stays off | TD-18 (partly) |
+| 6 | **PR 6.5.** Signed webhook, check on return, reconciliation and the customer screens | TD-18, SEC-08 |
+| 7 | **PR 6.6.** Refunds and order cancellation in C#; retire the payment procedures | TD-02, FD-02 |
+| 8 | **7 · Platform and scale.** Jobs as .NET hosted services, shared rate limit, object storage, retention | TD-04, TD-06, FD-04 |
+| 9 | **8 · Closure.** Dashboard export and `admin/system` in .NET, Express and the Node runner removed | FD-05, FD-10, TD-14 |
+| 10 | 9, 10, 11 (product and storefront), then 13 (ERP) | FD-06, FD-07, FD-08, FD-09 |
 
-Card payments are part of phase 6 in the plan, but no provider is integrated today. Decide whether they are still wanted before PR 6.3, because they bring webhooks and replay protection (SEC-08) with them.
+Card payments are wanted (ADR-0042). Before PR 6.4 a Recurrente sandbox with test keys is needed, and the processor of the account has to be confirmed, because it decides whether partial refunds are possible.
 
 Independent of the phases, one documentation PR should replace the obsolete roadmap and status (TD-15).
 
@@ -157,8 +163,9 @@ Independent of the phases, one documentation PR should replace the obsolete road
 
 | Id | What was done | Where |
 |---|---|---|
-| TD-16 | The five dashboard reads are gone from Express and nginx sends their routes straight to .NET. The abandoned carts procedure, which only they called, went with them (`V0060`). | PR 5.6 |
-| TD-17 | `SP_PaymentMethods_List` is retired and kept as the oracle of the parity test (`V0060`). | PR 5.6 |
+| TD-10 (speed) | The loose requests of the .NET suite share one host: the CI `dotnet` job went from 26–32 minutes to about 4. The data isolation half stays open. | PR 154 |
+| TD-16 | The five dashboard reads are gone from Express and nginx sends their routes straight to .NET. The abandoned carts procedure, which only they called, went with them (`V0060`). | PR 155 |
+| TD-17 | `SP_PaymentMethods_List` is retired and kept as the oracle of the parity test (`V0060`). | PR 155 |
 | TD-01, FD-01 | The checkout, the order and the payment method list are served by .NET, so a cart has one writer and one reader, and the SQL copy of the pricing rules is gone. | PR 150, PR 152 |
 | SEC-05 | nginx declares no `log_format`, and the default one does not print request headers such as `X-Cart-Token`. | `nginx.conf` |
 | SEC-07 | NuGet audit runs on every restore, transitive packages included, and any warning fails the build. | `Directory.Build.props` |
