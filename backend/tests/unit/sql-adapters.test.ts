@@ -144,27 +144,6 @@ const cases: Case[] = [
     ['IDPayment', 'ExpiresAt'],
   ],
   [
-    'listDeposits',
-    (e) =>
-      createSqlPaymentsRepository(e).listDeposits({
-        statusId: 2,
-        from: null,
-        to: null,
-        search: null,
-        page: 1,
-        size: 20,
-      }),
-    'dbo.SP_Payments_ListPendingDeposits',
-    ['IDPaymentStatus', 'From', 'To', 'PageNumber', 'PageSize', 'Search'],
-  ],
-  [
-    'listCash',
-    (e) =>
-      createSqlPaymentsRepository(e).listCash({ statusId: 1, search: 'PED-1', page: 1, size: 20 }),
-    'dbo.SP_Payments_ListCash',
-    ['IDPaymentStatus', 'Search', 'PageNumber', 'PageSize'],
-  ],
-  [
     'approve',
     (e) => createSqlPaymentsRepository(e).approve(1, 2),
     'dbo.SP_Payments_ApproveDeposit',
@@ -177,18 +156,6 @@ const cases: Case[] = [
     'dbo.SP_Payments_RejectDeposit',
     ['IDActor', 'IDPayment', 'Reason'],
     ['Outcome'],
-  ],
-  [
-    'listBankAccounts',
-    (e) => createSqlPaymentsRepository(e).listBankAccounts(),
-    'dbo.SP_BankAccounts_List',
-    [],
-  ],
-  [
-    'listRefunds',
-    (e) => createSqlPaymentsRepository(e).listRefunds(null, 100),
-    'dbo.SP_Refunds_List',
-    ['Status', 'Limit'],
   ],
   [
     'markRefund',

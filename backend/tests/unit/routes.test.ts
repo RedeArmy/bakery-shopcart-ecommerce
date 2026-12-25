@@ -450,39 +450,12 @@ describe('payments', () => {
 
   it('keeps the review and the refunds in the hands of the right roles', async () => {
     const { app, calls } = build({
-      listDeposits: { items: [], page: 1, size: 20, total: 0 },
-      listCash: { items: [], page: 1, size: 20, total: 0 },
       approve: 'Approved',
       confirmCash: 'Approved',
       reject: 'Rejected',
-      listBankAccounts: [],
-      listRefunds: [],
       markRefund: undefined,
       createAttempt: { idPayment: 12, expiresAt: 'x' },
     });
-    expect((await request(app).get('/admin/payments/deposits').set(as('7:Customer'))).status).toBe(
-      403,
-    );
-    await request(app).get('/admin/payments/deposits?status=Rejected').set(as('2:Operator'));
-    expect(calls.at(-1)?.args[0]).toMatchObject({
-      statusId: 4,
-      search: null,
-      page: 1,
-      size: 20,
-    });
-    await request(app).get('/admin/payments/deposits?search=%20PED-1%20').set(as('2:Operator'));
-    expect(calls.at(-1)?.args[0]).toMatchObject({ statusId: 2, search: 'PED-1' });
-    // Los cobros en efectivo: pendientes por omisión, con el texto de búsqueda tal cual; un cliente no los ve
-    expect((await request(app).get('/admin/payments/cash').set(as('7:Customer'))).status).toBe(403);
-    await request(app).get('/admin/payments/cash').set(as('2:Operator'));
-    expect(calls.at(-1)?.args[0]).toEqual({ statusId: 1, search: null, page: 1, size: 20 });
-    await request(app)
-      .get('/admin/payments/cash?status=Approved&search=%20PED-1%20')
-      .set(as('2:Operator'));
-    expect(calls.at(-1)?.args[0]).toEqual({ statusId: 3, search: 'PED-1', page: 1, size: 20 });
-    expect(
-      (await request(app).get('/admin/payments/cash?status=Nope').set(as('2:Operator'))).status,
-    ).toBe(400);
     expect(
       (await request(app).post('/admin/payments/11/approve').set(as('2:Operator')).send({})).body,
     ).toEqual({ outcome: 'Approved' });
@@ -498,10 +471,6 @@ describe('payments', () => {
       .send({});
     expect(cash.body).toEqual({ outcome: 'Approved' });
     expect(calls.at(-1)?.args).toEqual([2, 12]);
-    // Las cuentas se muestran al cliente que paga; no se eligen
-    expect((await request(app).get('/bank-accounts').set(as('7:Customer'))).status).toBe(200);
-    expect(calls.at(-1)?.method).toBe('listBankAccounts');
-    expect((await request(app).get('/bank-accounts')).status).toBe(401);
     expect(
       (await request(app).post('/admin/payments/11/reject').set(as('2:Operator')).send({})).status,
     ).toBe(400);
@@ -514,9 +483,6 @@ describe('payments', () => {
       ).body,
     ).toEqual({ outcome: 'Rejected' });
 
-    expect(
-      (await request(app).get('/admin/refunds?status=Pending').set(as('1:Administrator'))).status,
-    ).toBe(200);
     expect(
       (
         await request(app)
@@ -543,10 +509,6 @@ describe('payments', () => {
     expect(attempt.status).toBe(201);
     expect(calls.find((call) => call.method === 'createAttempt')?.args[2] as string).toMatch(
       /^[0-9a-f]{64}$/,
-    );
-    expect((await request(app).get('/orders/4/payment').set(as('7:Customer'))).status).toBe(200);
-    expect((await request(app).get('/admin/orders/4/payment').set(as('2:Operator'))).status).toBe(
-      200,
     );
   });
 });

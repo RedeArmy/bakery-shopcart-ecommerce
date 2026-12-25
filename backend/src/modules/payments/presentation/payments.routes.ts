@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../../platform/http/authentication.js';
 import type { RouteKit } from '../../../platform/http/route-kit.js';
-import { pageQuery, positiveInt, money } from '../../../platform/http/serialise.js';
+import { positiveInt, money } from '../../../platform/http/serialise.js';
 import type { Row } from '../../../platform/http/serialise.js';
 import { createSingleFileUpload } from '../../../platform/http/upload.js';
 import { unwrap } from '../../../platform/http/unwrap.js';
@@ -15,7 +15,6 @@ import { storedKeyOf } from '../application/stored-key.js';
 
 const idParam = z.object({ id: positiveInt });
 const proofParams = z.object({ id: positiveInt, proofId: positiveInt });
-const instant = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 
 const proofFields = z.object({
   referenceNumber: z.string().trim().min(1).max(40),
@@ -25,24 +24,6 @@ const proofFields = z.object({
 const attemptBody = z.object({ idBankAccount: positiveInt.nullish() }).default({});
 const rejectBody = z.object({ reason: z.string().trim().min(1).max(250) });
 
-const DEPOSIT_STATUS = { Pending: 1, UnderReview: 2, Approved: 3, Rejected: 4 } as const;
-const depositsQuery = pageQuery.extend({
-  status: z.enum(['Pending', 'UnderReview', 'Approved', 'Rejected']).default('UnderReview'),
-  from: instant.optional(),
-  to: instant.optional(),
-  search: z.string().trim().max(100).optional(),
-});
-
-const CASH_STATUS = { Pending: 1, Approved: 3, Expired: 6 } as const;
-const cashQuery = pageQuery.extend({
-  status: z.enum(['Pending', 'Approved', 'Expired']).default('Pending'),
-  search: z.string().trim().max(100).optional(),
-});
-
-const refundsQuery = z.object({
-  status: z.enum(['Pending', 'Processed', 'Failed']).optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(100),
-});
 const refundBody = z.object({
   status: z.enum(['Processed', 'Failed']),
   externalReference: z.string().trim().max(80).nullish(),
@@ -75,16 +56,6 @@ export function createPaymentsRouter(
   const required = kit.idempotent({ required: true });
 
   // --- Cliente ---------------------------------------------------------------------------
-
-  router.get('/orders/:id/payment', ...customer, async (req, res) => {
-    const { id } = idParam.parse(req.params);
-    res.json(await repository.paymentsOfOrder(requireUser(req).idUser, false, id));
-  });
-
-  // Las cuentas donde depositar son información para quien paga: se ven en la pantalla de pago, sin elegir ninguna
-  router.get('/bank-accounts', ...customer, async (_req, res) => {
-    res.json(await repository.listBankAccounts());
-  });
 
   // Después de un rechazo el depósito es terminal: el cliente abre otro intento para el mismo pedido
   router.post('/orders/:id/payment/attempts', ...customer, write, required, async (req, res) => {
@@ -149,38 +120,6 @@ export function createPaymentsRouter(
 
   // --- Personal --------------------------------------------------------------------------
 
-  router.get('/admin/orders/:id/payment', ...staff, async (req, res) => {
-    const { id } = idParam.parse(req.params);
-    res.json(await repository.paymentsOfOrder(requireUser(req).idUser, true, id));
-  });
-
-  router.get('/admin/payments/deposits', ...staff, async (req, res) => {
-    const query = depositsQuery.parse(req.query);
-    res.json(
-      await repository.listDeposits({
-        statusId: DEPOSIT_STATUS[query.status],
-        from: query.from ?? null,
-        to: query.to ?? null,
-        search: query.search ?? null,
-        page: query.page,
-        size: query.size,
-      }),
-    );
-  });
-
-  // Quien atiende en la sucursal busca aquí el pedido que el cliente viene a pagar en efectivo
-  router.get('/admin/payments/cash', ...staff, async (req, res) => {
-    const query = cashQuery.parse(req.query);
-    res.json(
-      await repository.listCash({
-        statusId: CASH_STATUS[query.status],
-        search: query.search ?? null,
-        page: query.page,
-        size: query.size,
-      }),
-    );
-  });
-
   router.get(
     '/admin/payments/:id/proofs/:proofId',
     ...staff,
@@ -226,13 +165,7 @@ export function createPaymentsRouter(
     },
   );
 
-  // Cuentas bancarias: ver es del administrador porque aquí aparecen también las desactivadas
-  // Reembolsos: los abre una cancelación, una devolución o un pago tardío; solo el administrador los cierra
-  router.get('/admin/refunds', ...administrator, async (req, res) => {
-    const query = refundsQuery.parse(req.query);
-    res.json(await repository.listRefunds(query.status ?? null, query.limit));
-  });
-
+  // Reembolsos: los abre una cancelación, una devolución o un pago tardío; solo el administrador los cierra. La lista es de .NET
   router.patch('/admin/refunds/:id', ...administrator, write, required, async (req, res) => {
     const { id } = idParam.parse(req.params);
     const body = refundBody.parse(req.body);

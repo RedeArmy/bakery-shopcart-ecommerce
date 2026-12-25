@@ -104,6 +104,21 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     return { status: 200, body: { ...row, lines: JSON.parse(row['lines'] as string) as Json[] } };
   }
 
+  // Las lecturas de los pagos son del backend .NET: el estado de los intentos se mira con el procedimiento que Express usa para el comprobante
+  async function paymentsOf(token: string, idOrder: number): Promise<Json[]> {
+    const result = await admin.query(
+      `EXEC dbo.SP_Payments_GetByOrder @IDActor = ${userOf(token)}, @AsStaff = 0, @IDOrder = ${idOrder};`,
+    );
+    return (result.recordset as Json[]).map((row) => ({
+      idPaymentStatus: row['IDPaymentStatus'],
+      statusName: row['StatusName'],
+      methodKind: row['MethodKind'],
+      rejectionReason: row['RejectionReason'],
+      attemptsRejected: row['AttemptsRejected'],
+      proofs: JSON.parse(row['Proofs'] as string) as Json[],
+    }));
+  }
+
   // Deja un pedido pagado como entregado, con los pasos en su historial
   async function deliver(idOrder: number): Promise<void> {
     await inOrder([3, 4, 5], (status) =>
@@ -469,8 +484,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   // --- Público y seguridad ----------------------------------------------------------------
 
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
-    expect((await api().get('/api/v1/admin/orders/1/payment')).status).toBe(401);
-    expect((await get(customerA.token, '/admin/orders/1/payment')).status).toBe(403);
+    expect((await api().get('/api/v1/admin/payments/1/proofs/1')).status).toBe(401);
+    expect((await get(customerA.token, '/admin/payments/1/proofs/1')).status).toBe(403);
     const noKey = await as(customerA.token, api().post('/api/v1/orders/1/payment/attempts')).send(
       {},
     );
@@ -569,7 +584,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   it('keeps every order, payment and proof away from another customer', async () => {
     expect((await orderOf(customerB.token, first.idOrder)).status).toBe(404);
-    expect((await get(customerB.token, `/orders/${first.idOrder}/payment`)).status).toBe(404);
     expect(
       (await uploadProof(customerB.token, first.idOrder, `STOLEN-${runId}`, '200.00')).status,
     ).toBe(404);
@@ -600,9 +614,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(proof.status).toBe(201);
     const idProof = num(proof.body, 'idPaymentProof');
 
-    const payment = await get(customerA.token, `/orders/${first.idOrder}/payment`);
-    expect(num((payment.body as Json[])[0], 'idPaymentStatus')).toBe(2);
-    expect(list((payment.body as Json[])[0], 'proofs')).toHaveLength(1);
+    const [payment] = await paymentsOf(customerA.token, first.idOrder);
+    expect(num(payment, 'idPaymentStatus')).toBe(2);
+    expect(list(payment, 'proofs')).toHaveLength(1);
 
     const download = await get(
       customerA.token,
@@ -624,12 +638,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     ).toBe(403);
   });
 
-  it('shows the deposit in the review queue and lets an operator approve it once', async () => {
-    const queue = await get(operator, '/admin/payments/deposits');
-    expect(list(queue.body, 'items').some((item) => item['idPayment'] === first.idPayment)).toBe(
-      true,
-    );
-
+  it('lets an operator approve a deposit once', async () => {
     const approved = await post(operator, `/admin/payments/${first.idPayment}/approve`);
     expect(approved.status).toBe(200);
     expect(str(approved.body, 'outcome')).toBe('Approved');
@@ -647,9 +656,11 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     // La devolución la registra el backend .NET: aquí se siembra lo que deja para probar el reembolso
     await returnOneUnit(first.idOrder, idOrderLine);
 
-    const pending = await get(administrator, '/admin/refunds?status=Pending');
-    const refund = (pending.body as Json[]).find((row) => row['idPayment'] === first.idPayment);
-    expect(str(refund, 'amountText')).toBe('100.00');
+    const [refund] = await rowsOf(
+      `SELECT IDRefund AS idRefund, CONVERT(VARCHAR(20), Amount) AS amount FROM dbo.Refunds
+       WHERE IDPayment = ${first.idPayment} AND Status = N'Pending'`,
+    );
+    expect(str(refund, 'amount')).toBe('100.00');
     expect(
       (
         await patch(operator, `/admin/refunds/${num(refund, 'idRefund')}`, {
@@ -683,9 +694,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
     expect(str(rejected.body, 'outcome')).toBe('Rejected');
 
-    const payments = await get(customerB.token, `/orders/${order.idOrder}/payment`);
-    expect(str((payments.body as Json[])[0], 'rejectionReason')).toBe('Blurry photo');
-    expect(num((payments.body as Json[])[0], 'attemptsRejected')).toBe(1);
+    const [rejection] = await paymentsOf(customerB.token, order.idOrder);
+    expect(str(rejection, 'rejectionReason')).toBe('Blurry photo');
+    expect(num(rejection, 'attemptsRejected')).toBe(1);
 
     const attempt = await post(customerB.token, `/orders/${order.idOrder}/payment/attempts`, {});
     expect(attempt.status).toBe(201);
@@ -729,12 +740,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(expire.lastCounts?.['expiredOrders']).toBeGreaterThanOrEqual(1);
     const cancelled = await orderOf(customerB.token, order.idOrder);
     expect(str(cancelled.body, 'statusName')).toBe('Cancelled');
-    expect(
-      str(
-        (await get(customerB.token, `/orders/${order.idOrder}/payment`)).body as unknown,
-        '0.statusName',
-      ),
-    ).toBe('Expired');
+    expect(str((await paymentsOf(customerB.token, order.idOrder))[0], 'statusName')).toBe(
+      'Expired',
+    );
     // Lo reservado volvió: el stock físico no cambió porque nunca se pagó
     const after = await onHandOf(idVariant);
     expect(after).toBe(before);
@@ -824,7 +832,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(str(order.body, 'total')).toBe('200.00');
     // Es del invitado y de nadie más
     expect((await orderOf(customerA.token, idOrder)).status).toBe(404);
-    expect((await get(customerB.token, `/orders/${idOrder}/payment`)).status).toBe(404);
   });
 
   it('lets an operator confirm a cash payment', async () => {
@@ -839,10 +846,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
     const idCash = num(stored, 'IDPaymentMethod');
 
-    // Las cuentas se ven (no se eligen) para quien paga
-    expect((await get(customerA.token, '/bank-accounts')).status).toBe(200);
-    expect((await api().get('/api/v1/bank-accounts')).status).toBe(401);
-
     await putInCart(customerA.token, idVariant, 1);
     const idBranch = await seedBranch(`Cash branch ${runId}`);
     const reserved = await startCheckout(customerA.token);
@@ -853,19 +856,11 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
 
     // El pago queda pendiente, es de efectivo y no admite comprobante
-    const payments = (await get(customerA.token, `/orders/${idOrder}/payment`)).body as Json[];
+    const payments = await paymentsOf(customerA.token, idOrder);
     expect(payments[0]?.['methodKind']).toBe('Cash');
     expect(payments[0]?.['statusName']).toBe('Pending');
     const proof = await uploadProof(customerA.token, idOrder, `CASH-${runId}`, '1.00');
     expect(proof.status).toBe(422);
-
-    // Quien atiende lo encuentra en la lista de cobros en efectivo, por su número de pedido; el cliente no la ve
-    expect((await get(customerA.token, '/admin/payments/cash')).status).toBe(403);
-    const pendingCash = await get(operator, '/admin/payments/cash');
-    expect(list(pendingCash.body, 'items').map((row) => row['idPayment'])).toContain(idPayment);
-    const orderNumber = str((await orderOf(customerA.token, idOrder)).body, 'orderNumber');
-    const found = await get(operator, `/admin/payments/cash?search=${orderNumber}`);
-    expect(list(found.body, 'items').map((row) => row['idPayment'])).toEqual([idPayment]);
 
     // Lo confirma quien atiende, no el cliente; confirmar dos veces no cambia nada
     expect(
@@ -906,7 +901,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(40);
+    expect(recorder.responses.length).toBeGreaterThan(30);
     expect(violations).toEqual([]);
   });
 });
