@@ -33,14 +33,13 @@ CREATE PROCEDURE Test_Lifecycle.Place
     @Email NVARCHAR(256), @SKU NVARCHAR(40), @Quantity INT, @Key NVARCHAR(64), @Method TINYINT, @IDOrder INT OUTPUT, @IDPayment INT OUTPUT
 AS
 BEGIN
-    DECLARE @IDUser INT = Test_Shop.UserId(@Email), @Address INT = Test_Orders.AddressId(@Email);
+    DECLARE @IDUser INT = Test_Shop.UserId(@Email);
     DECLARE @Bank INT = CASE WHEN @Method = 2 THEN Test_Orders.BankId(N'Test Bank') END;
-    DECLARE @IDReservation INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
+    DECLARE @IDReservation INT;
     EXEC Test_Orders.AddLine @Email = @Email, @SKU = @SKU, @Quantity = @Quantity;
     EXEC Test_Orders.Reserve @Email = @Email, @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @IDUser, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-20',
-         @IDPaymentMethod = @Method, @IdempotencyKey = @Key, @IDBankAccount = @Bank, @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
+    EXEC Test_Shop.SeedOrder @IDUser = @IDUser, @IDReservation = @IDReservation, @IDPaymentMethod = @Method, @Key = @Key, @IDBankAccount = @Bank,
+         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
 END;
 GO
 

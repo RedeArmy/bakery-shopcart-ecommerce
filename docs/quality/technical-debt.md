@@ -20,7 +20,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-01 | **A second copy of the pricing and date rules is still in SQL.** The application uses only C# (`ShopCart.Pricing`, `DeliveryWindow`, `OrderPlacer`); `SP_Orders_CreateOrder`, `SP_Payments_GetMethodsAndWindow` and their functions remain because the SQL tests build their orders with them. | M | `FU_Cart_Totals`, `R0300__SP_Orders_CreateOrder.sql` | Next change of phase 5: seed the SQL tests directly and retire them. Until then keep the parity tests. |
 | TD-02 | **Reserved stock is written only by a procedure, and the cart code calls it by `EXEC`.** Correct today (ownership chaining), but it is the last place where C# depends on a stored procedure to change state. | M | `CartLinesWriter.ReleaseReservation` | Phase 5: give `Reservations` and `ReservationLines` to the .NET role and write the stock inside the same EF transaction with the existing ordered locks. |
 | TD-03 | **Express still owns the payments.** Proofs, review, cash and refunds run through procedures; the order they pay is now created by .NET. | H | `backend/src/modules/payments` | Phase 6. |
 | TD-04 | **Rate limiting is per process.** `MemoryRateLimitStore` is a dictionary behind one `lock`. Two replicas double every limit, and a restart resets them. Already recorded as risk 10. | M | `WebKernel/RateLimiting/MemoryRateLimitStore.cs` | Phase 7: shared store (see section 5.2). |
@@ -144,7 +143,7 @@ The refactor plan has the phases; this is the order that retires the most debt p
 | Step | Phase | Why now | Debt it closes |
 |---|---|---|---|
 | 1 | Hardening PR (no phase), **done** except TD-11 | Cheap, independent, protects every later step | TD-05, TD-07, TD-08, TD-09, SEC-01, SEC-06 (closed); TD-11 open |
-| 2 | **5 · Orders and prices** (`SP_Cart_Get`, `FU_Cart_Totals`, reservation, `PlaceOrder`) | The cart is already in .NET; the checkout is the next hop and the biggest remaining procedure | TD-01, TD-02, TD-03, FD-01, FD-02, FD-03 |
+| 2 | **5 · Orders and prices** (`SP_Cart_Get`, `FU_Cart_Totals`, reservation, `PlaceOrder`) | The cart is already in .NET; the checkout is the next hop and the biggest remaining procedure | TD-02, TD-03, FD-01, FD-02, FD-03 |
 | 3 | **6 · Payments** | Needs the outbox and the money rules from step 2 | SEC-08, FD-02 |
 | 4 | **7 · Platform and scale** | Jobs and the shared limiter must exist before Express goes | TD-04, TD-06, FD-04 |
 | 5 | **8 · Closure** | Only now can procedures and Express be removed safely | FD-05, FD-10, TD-14 |

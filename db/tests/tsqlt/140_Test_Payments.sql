@@ -45,14 +45,13 @@ CREATE PROCEDURE Test_Payments.PlaceOrder
     @Email NVARCHAR(256), @Method TINYINT, @Key NVARCHAR(64), @IDOrder INT OUTPUT, @IDPayment INT OUTPUT
 AS
 BEGIN
-    DECLARE @IDUser INT = Test_Shop.UserId(@Email), @Address INT = Test_Orders.AddressId(@Email);
+    DECLARE @IDUser INT = Test_Shop.UserId(@Email);
     DECLARE @Bank INT = CASE WHEN @Method = 2 THEN Test_Orders.BankId(N'Test Bank') END;
-    DECLARE @IDReservation INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
+    DECLARE @IDReservation INT;
     EXEC Test_Orders.AddExampleLines @Email = @Email;
     EXEC Test_Orders.Reserve @Email = @Email, @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @IDUser, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-20',
-         @IDPaymentMethod = @Method, @IdempotencyKey = @Key, @IDBankAccount = @Bank, @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
+    EXEC Test_Shop.SeedOrder @IDUser = @IDUser, @IDReservation = @IDReservation, @IDPaymentMethod = @Method, @Key = @Key, @IDBankAccount = @Bank,
+         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
 END;
 GO
 
@@ -176,14 +175,12 @@ CREATE PROCEDURE Test_Payments.[test the money ledger of a coupon order is the d
 AS
 BEGIN
     DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @IDOrder INT, @IDPayment INT, @Outcome VARCHAR(20), @IDReservation INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    DECLARE @Address INT = Test_Orders.AddressId(N'ana@shopcart.test');
+    DECLARE @IDOrder INT, @IDPayment INT, @Outcome VARCHAR(20), @IDReservation INT;
     EXEC Test_Orders.AddExampleLines @Email = N'ana@shopcart.test';
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
     EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-20',
-         @IDPaymentMethod = 1, @IdempotencyKey = N'key-1', @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
+    EXEC Test_Shop.SeedOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDPaymentMethod = 1, @Key = N'key-1', @Discount = 24.54,
+         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
 
     EXEC dbo.SP_Payments_ConfirmPayment @IDPayment = @IDPayment, @ReceivedAmount = 220.91, @Source = N'Webhook', @Outcome = @Outcome OUTPUT;
 
@@ -639,14 +636,13 @@ CREATE PROCEDURE Test_Payments.[test the third rejection cancels the order and r
 AS
 BEGIN
     DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Ana INT = Test_Shop.UserId(N'ana@shopcart.test');
-    DECLARE @Address INT = Test_Orders.AddressId(N'ana@shopcart.test'), @Bank INT = Test_Orders.BankId(N'Test Bank');
-    DECLARE @IDOrder INT, @First INT, @Second INT, @Third INT, @Expires DATETIME2(3), @Outcome VARCHAR(30), @IDReservation INT, @Number NVARCHAR(20), @Expires2 DATETIME2(3);
+    DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');
+    DECLARE @IDOrder INT, @First INT, @Second INT, @Third INT, @Expires DATETIME2(3), @Outcome VARCHAR(30), @IDReservation INT;
     EXEC Test_Orders.AddExampleLines @Email = N'ana@shopcart.test';
     UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'WELCOME10') WHERE IDUser = @Ana AND Status = N'Active';
     EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-20',
-         @IDPaymentMethod = 2, @IdempotencyKey = N'key-1', @IDBankAccount = @Bank, @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @First OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires2 OUTPUT;
+    EXEC Test_Shop.SeedOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDPaymentMethod = 2, @Key = N'key-1', @IDBankAccount = @Bank, @Discount = 24.54,
+         @IDOrder = @IDOrder OUTPUT, @IDPayment = @First OUTPUT;
 
     EXEC Test_Payments.Proof @Email = N'ana@shopcart.test', @IDPayment = @First, @Hash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', @Reference = N'1', @Amount = 220.91;
     EXEC dbo.SP_Payments_RejectDeposit @IDActor = @Operator, @IDPayment = @First, @Reason = N'Attempt 1', @Now = '2030-06-01T13:00:00', @Outcome = @Outcome OUTPUT;

@@ -412,11 +412,9 @@ async function idempotencyRace(pool: sql.ConnectionPool): Promise<void> {
   check('only one row exists per key', rows.recordset[0]?.Rows, keys.length);
 }
 
-interface OrderAttempt {
-  outcome: 'created' | 'conflict' | 'other';
-  idOrder: number | null;
-  idPayment: number | null;
-  message: string;
+interface SeededOrder {
+  idOrder: number;
+  idPayment: number;
 }
 
 // La reserva la hace el backend .NET: aquí se siembra lo que deja para competir por lo que viene después
@@ -460,8 +458,9 @@ async function createAddresses(
   return new Map(result.recordset.map((row) => [row.IDUser, row.IDAddress]));
 }
 
-// A SQL error is a result, not a crash: the guarantees are about what the database answers under contention
-async function placeOrder(
+// Las reglas de la creación del pedido las prueba la suite del backend .NET: aquí el pedido pendiente de pago se siembra, sin
+// ninguna de ellas, para disputar los pagos que vienen después
+async function seedOrder(
   pool: sql.ConnectionPool,
   cart: Cart,
   reservation: number,
@@ -469,38 +468,49 @@ async function placeOrder(
   key: string,
   method = 1,
   bank: number | null = null,
-): Promise<OrderAttempt> {
-  try {
-    const result = await pool
-      .request()
-      .input('IDUser', sql.Int, cart.IDUser)
-      .input('IDReservation', sql.Int, reservation)
-      .input('IDAddress', sql.Int, address)
-      .input('RequestedDeliveryDate', sql.Date, new Date(Date.UTC(2099, 0, 1)))
-      .input('IDPaymentMethod', sql.TinyInt, method)
-      .input('IDBankAccount', sql.Int, bank)
-      .input('IdempotencyKey', sql.NVarChar(64), key)
-      .output('IDOrder', sql.Int)
-      .output('IDPayment', sql.Int)
-      .output('OrderNumber', sql.NVarChar(20))
-      .output('PaymentExpiresAt', sql.DateTime2(3))
-      .execute('dbo.SP_Orders_CreateOrder');
-    return {
-      outcome: 'created',
-      idOrder: result.output['IDOrder'] as number,
-      idPayment: result.output['IDPayment'] as number,
-      message: '',
-    };
-  } catch (error) {
-    const number = (error as { number?: unknown }).number;
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      outcome: number === 50409 ? 'conflict' : 'other',
-      idOrder: null,
-      idPayment: null,
-      message,
-    };
-  }
+): Promise<SeededOrder> {
+  const result = await pool
+    .request()
+    .input('user', sql.Int, cart.IDUser)
+    .input('cart', sql.Int, cart.IDCart)
+    .input('reservation', sql.Int, reservation)
+    .input('address', sql.Int, address)
+    .input('key', sql.NVarChar(64), key)
+    .input('method', sql.TinyInt, method)
+    .input('bank', sql.Int, bank).query<SeededOrder>(`
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    DECLARE @order INT, @payment INT, @expires DATETIME2(3) = DATEADD(DAY, 1, SYSUTCDATETIME());
+    DECLARE @total DECIMAL(18,2) = (SELECT SUM(ci.Quantity * v.Price) FROM dbo.CartItems AS ci
+                                    JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant WHERE ci.IDCart = @cart);
+    DECLARE @base DECIMAL(18,2) = ROUND(@total / 1.12, 2);
+    INSERT INTO dbo.Orders
+      (OrderNumber, IDUser, IDOrderStatus, DeliveryRecipient, DeliveryPhone, DeliveryLine1, DeliveryMunicipality, DeliveryDepartment,
+       FulfilmentType, RequestedDeliveryDate, Subtotal, Discount, Shipping, Total, TaxableBase, Vat)
+    SELECT CONCAT(N'TMP-', @reservation), @user, 1, Recipient, Phone, Line1, Municipality, Department, N'Delivery', '2099-01-01',
+           @total, 0, 0, @total, @base, @total - @base
+    FROM dbo.Addresses WHERE IDAddress = @address;
+    SET @order = SCOPE_IDENTITY();
+    UPDATE dbo.Orders SET OrderNumber = CONCAT(N'RACE-', @order) WHERE IDOrder = @order;
+    INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal)
+    SELECT @order, v.IDVariant, p.IDCategory, v.SKU, p.Name, N'', ci.Quantity, v.Price, 0, ci.Quantity * v.Price
+    FROM dbo.CartItems AS ci JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
+    WHERE ci.IDCart = @cart;
+    INSERT INTO dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt)
+    VALUES (@order, @method, 1, @total, @key, @expires);
+    SET @payment = SCOPE_IDENTITY();
+    IF EXISTS (SELECT 1 FROM dbo.PaymentMethods WHERE IDPaymentMethod = @method AND Kind = N'Deposit')
+      INSERT INTO dbo.PaymentDeposits (IDPayment, IDBankAccount) VALUES (@payment, @bank);
+    INSERT INTO dbo.PaymentStatusHistory (IDPayment, IDNewStatus, IDUser, Source) VALUES (@payment, 1, @user, N'Customer');
+    INSERT INTO dbo.OrderStatusHistory (IDOrder, IDNewStatus, IDUser) VALUES (@order, 1, @user);
+    UPDATE dbo.Reservations SET IDOrder = @order, ExpiresAt = @expires WHERE IDReservation = @reservation;
+    UPDATE dbo.Carts SET Status = N'Converted' WHERE IDCart = @cart;
+    COMMIT TRANSACTION;
+    SELECT @order AS idOrder, @payment AS idPayment;
+  `);
+  const [order] = result.recordset;
+  if (order === undefined) throw new Error('The order was not seeded.');
+  return order;
 }
 
 async function scalar(pool: sql.ConnectionPool, query: string): Promise<number> {
@@ -508,175 +518,6 @@ async function scalar(pool: sql.ConnectionPool, query: string): Promise<number> 
   return result.recordset[0]?.Value ?? -1;
 }
 
-// Doble clic sobre "confirmar compra": diez solicitudes con la misma llave y la misma reserva crean un solo pedido
-async function orderDoubleClick(pool: sql.ConnectionPool): Promise<void> {
-  console.log('\n10 simultaneous order requests with the same key and reservation');
-  const [variant = 0] = await createVariants(pool, 'odc', [10]);
-  const [cart] = await createCarts(pool, 'odc', 1);
-  if (cart === undefined) throw new Error('The cart was not created.');
-  await addLines(pool, [{ IDCart: cart.IDCart, IDVariant: variant, Quantity: 2 }]);
-  const addresses = await createAddresses(pool, 'odc');
-  const reservation = await reserveCart(pool, cart);
-
-  const attempts = await Promise.all(
-    Array.from({ length: 10 }, () =>
-      placeOrder(pool, cart, reservation, addresses.get(cart.IDUser) ?? 0, 'race-double-click'),
-    ),
-  );
-  const created = attempts.filter((attempt) => attempt.outcome === 'created');
-  console.log(
-    `  created ${created.length}, conflict ${attempts.filter((a) => a.outcome === 'conflict').length}, other ${attempts.filter((a) => a.outcome === 'other').length}`,
-  );
-  check('every request gets an answer', created.length, 10);
-  check(
-    'all of them are the same order',
-    new Set(created.map((attempt) => attempt.idOrder)).size,
-    1,
-  );
-  check(
-    'only one order exists',
-    await scalar(
-      pool,
-      "SELECT Value = COUNT(*) FROM dbo.Orders AS o JOIN dbo.Users AS u ON u.IDUser = o.IDUser WHERE u.Email LIKE N'race-odc-%';",
-    ),
-    1,
-  );
-  check(
-    'only one payment exists',
-    await scalar(
-      pool,
-      "SELECT Value = COUNT(*) FROM dbo.Payments AS p JOIN dbo.Orders AS o ON o.IDOrder = p.IDOrder JOIN dbo.Users AS u ON u.IDUser = o.IDUser WHERE u.Email LIKE N'race-odc-%';",
-    ),
-    1,
-  );
-  check('the units stay reserved once', await reservedStock(pool, variant), 2);
-  await checkInvariant(pool, 'order double click', [variant]);
-}
-
-interface CouponRace {
-  variant: number;
-  attempts: OrderAttempt[];
-}
-
-/**
- * Monta una disputa por un cupón y la lanza: cada cuenta tiene un carrito con el cupón puesto y una reserva, y todas piden el
- * pedido a la vez. `coupon` es la sentencia que crea el cupón (con el código RACE-<code>) y `prepare` deja la base lista
- * antes de crear las direcciones (por ejemplo, volver alias a las cuentas).
- */
-async function raceForCoupon(
-  pool: sql.ConnectionPool,
-  options: { tag: string; accounts: number; code: string; coupon: string; prepare?: string },
-): Promise<CouponRace> {
-  const { tag, accounts, code, coupon, prepare } = options;
-  await pool.request().batch(coupon);
-  const [variant = 0] = await createVariants(pool, tag, [50]);
-  const carts = await createCarts(pool, tag, accounts);
-  if (prepare !== undefined) await pool.request().batch(prepare);
-  await addLines(
-    pool,
-    carts.map((cart) => ({ IDCart: cart.IDCart, IDVariant: variant, Quantity: 1 })),
-  );
-  const addresses = await createAddresses(pool, tag);
-  await pool
-    .request()
-    .batch(
-      `UPDATE c SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'${code}') FROM dbo.Carts AS c JOIN dbo.Users AS u ON u.IDUser = c.IDUser WHERE u.Email LIKE N'race-${tag}-%';`,
-    );
-  const reservations = await Promise.all(carts.map((cart) => reserveCart(pool, cart)));
-  const attempts = await Promise.all(
-    carts.map((cart, index) =>
-      placeOrder(
-        pool,
-        cart,
-        reservations[index] ?? 0,
-        addresses.get(cart.IDUser) ?? 0,
-        `race-${tag}-${index}`,
-      ),
-    ),
-  );
-  return { variant, attempts };
-}
-
-const countUsages = (pool: sql.ConnectionPool, tag: string): Promise<number> =>
-  scalar(
-    pool,
-    `SELECT Value = COUNT(*) FROM dbo.CouponUsages AS cu JOIN dbo.Users AS u ON u.IDUser = cu.IDUser WHERE u.Email LIKE N'race-${tag}-%';`,
-  );
-
-// Veinte clientes se disputan el último uso de un cupón: exactamente uno se lleva el descuento y los otros pedidos no se crean
-async function lastCouponUse(pool: sql.ConnectionPool): Promise<void> {
-  const buyers = 20;
-  console.log(`\n${buyers} customers compete for the last use of a coupon`);
-  const { variant, attempts } = await raceForCoupon(pool, {
-    tag: 'cpn',
-    accounts: buyers,
-    code: 'RACE-ONE',
-    coupon:
-      "INSERT INTO dbo.Coupons (Code, Type, Value, MinimumAmount, StartsAt, EndsAt, TotalUsageLimit) VALUES (N'RACE-ONE', N'Percentage', 10.00, 0, '2020-01-01', '2099-12-31', 1);",
-  });
-  const created = attempts.filter((attempt) => attempt.outcome === 'created').length;
-  const exhausted = attempts.filter(
-    (attempt) => attempt.outcome === 'conflict' && attempt.message.startsWith('COUPON_EXHAUSTED'),
-  ).length;
-  console.log(
-    `  created ${created}, coupon exhausted ${exhausted}, other ${buyers - created - exhausted}`,
-  );
-  check('exactly one order takes the last use', created, 1);
-  check('every other order is refused as exhausted', exhausted, buyers - 1);
-  check(
-    'the coupon counts exactly one use',
-    await scalar(pool, "SELECT Value = UsageCount FROM dbo.Coupons WHERE Code = N'RACE-ONE';"),
-    1,
-  );
-  check('one coupon usage was recorded', await countUsages(pool, 'cpn'), 1);
-  check(
-    'the winner got the discount',
-    await scalar(
-      pool,
-      "SELECT Value = COUNT(*) FROM dbo.Orders AS o JOIN dbo.Users AS u ON u.IDUser = o.IDUser WHERE u.Email LIKE N'race-cpn-%' AND o.Discount = 1.00;",
-    ),
-    1,
-  );
-  check(
-    'the refused orders left their stock reserved, untouched',
-    await reservedStock(pool, variant),
-    buyers,
-  );
-  await checkInvariant(pool, 'last coupon use', [variant]);
-}
-
-// Diez cuentas de la misma persona (el mismo correo con la etiqueta +algo) piden a la vez un cupón de un uso por cliente: el
-// bloqueo es por la clave del correo, así que solo una se lleva el descuento y las demás ven el uso de la primera
-async function aliasCouponRace(pool: sql.ConnectionPool): Promise<void> {
-  const accounts = 10;
-  console.log(
-    `\n${accounts} accounts of the same person compete for a coupon of one use per customer`,
-  );
-  const { variant, attempts } = await raceForCoupon(pool, {
-    tag: 'als',
-    accounts,
-    code: 'RACE-PER',
-    coupon:
-      "INSERT INTO dbo.Coupons (Code, Type, Value, MinimumAmount, StartsAt, EndsAt, PerCustomerUsageLimit) VALUES (N'RACE-PER', N'Percentage', 10.00, 0, '2020-01-01', '2099-12-31', 1);",
-    // Todas pasan a ser alias de la misma persona: race-als-same+<id>@... tiene la clave race-als-same@...
-    prepare:
-      "UPDATE dbo.Users SET Email = CONCAT(N'race-als-same+', IDUser, N'@shopcart.test') WHERE Email LIKE N'race-als-%';",
-  });
-  const created = attempts.filter((attempt) => attempt.outcome === 'created').length;
-  const alreadyUsed = attempts.filter((attempt) =>
-    attempt.message.startsWith('COUPON_ALREADY_USED'),
-  ).length;
-  console.log(
-    `  created ${created}, coupon already used ${alreadyUsed}, other ${accounts - created - alreadyUsed}`,
-  );
-  check('exactly one account takes the coupon', created, 1);
-  check('every other alias is refused as already used', alreadyUsed, accounts - 1);
-  check('one coupon usage was recorded for the person', await countUsages(pool, 'als'), 1);
-  await checkInvariant(pool, 'alias coupon race', [variant]);
-}
-
-// Una confirmación de pago llega varias veces a la vez (un webhook reintentado, dos operadores): el pago se aprueba una sola
-// vez, el stock baja una sola vez y el libro de dinero cobra una sola vez
 async function paymentConfirmRace(pool: sql.ConnectionPool): Promise<void> {
   const confirmations = 20;
   console.log(`\n${confirmations} simultaneous confirmations of the same payment`);
@@ -686,14 +527,14 @@ async function paymentConfirmRace(pool: sql.ConnectionPool): Promise<void> {
   await addLines(pool, [{ IDCart: cart.IDCart, IDVariant: variant, Quantity: 2 }]);
   const addresses = await createAddresses(pool, 'pcf');
   const reservation = await reserveCart(pool, cart);
-  const order = await placeOrder(
+  const order = await seedOrder(
     pool,
     cart,
     reservation,
     addresses.get(cart.IDUser) ?? 0,
     'race-confirm',
   );
-  const idPayment = order.idPayment ?? 0;
+  const idPayment = order.idPayment;
 
   const outcomes = await Promise.all(
     Array.from({ length: confirmations }, () => confirmPayment(pool, idPayment, '20.00')),
@@ -734,7 +575,7 @@ async function paymentConfirmRace(pool: sql.ConnectionPool): Promise<void> {
     'the order is paid',
     await scalar(
       pool,
-      `SELECT Value = IDOrderStatus FROM dbo.Orders WHERE IDOrder = ${order.idOrder ?? 0};`,
+      `SELECT Value = IDOrderStatus FROM dbo.Orders WHERE IDOrder = ${order.idOrder};`,
     ),
     2,
   );
@@ -766,7 +607,7 @@ async function approveVersusReject(pool: sql.ConnectionPool): Promise<void> {
   const reservations = await Promise.all(carts.map((cart) => reserveCart(pool, cart)));
   const orders = await Promise.all(
     carts.map((cart, index) =>
-      placeOrder(
+      seedOrder(
         pool,
         cart,
         reservations[index] ?? 0,
@@ -777,9 +618,6 @@ async function approveVersusReject(pool: sql.ConnectionPool): Promise<void> {
       ),
     ),
   );
-  const notCreated = orders.filter((order) => order.outcome !== 'created');
-  if (notCreated.length > 0) console.log(`  first order failure: ${notCreated[0]?.message ?? ''}`);
-  check('every deposit order was created', payments - notCreated.length, payments);
   await Promise.all(
     carts.map((cart, index) =>
       registerProof(pool, cart.IDUser, orders[index]?.idPayment ?? 0, index),
@@ -788,8 +626,8 @@ async function approveVersusReject(pool: sql.ConnectionPool): Promise<void> {
 
   const results = await Promise.all(
     orders.flatMap((order) => [
-      reviewDeposit(pool, 'dbo.SP_Payments_ApproveDeposit', operator, order.idPayment ?? 0),
-      reviewDeposit(pool, 'dbo.SP_Payments_RejectDeposit', operator, order.idPayment ?? 0),
+      reviewDeposit(pool, 'dbo.SP_Payments_ApproveDeposit', operator, order.idPayment),
+      reviewDeposit(pool, 'dbo.SP_Payments_RejectDeposit', operator, order.idPayment),
     ]),
   );
   const unexpected = results.filter((result) => result !== 'ok' && result !== 'refused').length;
@@ -950,7 +788,7 @@ async function expireRace(pool: sql.ConnectionPool): Promise<void> {
     buyers
       .slice(0, orders)
       .map((cart, index) =>
-        placeOrder(
+        seedOrder(
           pool,
           cart,
           reservations[index] ?? 0,
@@ -960,11 +798,6 @@ async function expireRace(pool: sql.ConnectionPool): Promise<void> {
           bank,
         ),
       ),
-  );
-  check(
-    'every order was created',
-    placed.filter((order) => order.outcome === 'created').length,
-    orders,
   );
 
   // Se hacen vencer los plazos de los pagos pendientes y de las reservas de los carritos que no confirmaron
@@ -996,7 +829,7 @@ async function expireRace(pool: sql.ConnectionPool): Promise<void> {
     true,
   );
 
-  const ids = placed.map((order) => order.idOrder ?? 0).join(',');
+  const ids = placed.map((order) => order.idOrder).join(',');
   check(
     'every expired order is cancelled',
     await scalar(
@@ -1188,9 +1021,7 @@ async function main(): Promise<number> {
     const scenarios = [
       () => ledgerEntries(pool),
       () => idempotencyRace(pool),
-      () => orderDoubleClick(pool),
-      () => lastCouponUse(pool),
-      () => aliasCouponRace(pool),
+
       () => paymentConfirmRace(pool),
       () => approveVersusReject(pool),
       () => jobLock(pool, settings),

@@ -39,7 +39,7 @@ Los nueve módulos del enunciado están construidos de punta a punta: la base de
 | RF-08 Tablero y reportes | Completo, con sus gráficas en el frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Bitácora | Completo | [Modelo de datos](docs/database/er-diagram.md) |
 
-Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 355 de base de datos (tSQLt), 15 escenarios de concurrencia con conexiones reales, 17 flujos HTTP contra SQL Server y más de 550 pruebas unitarias.
+Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 286 de base de datos (tSQLt), 7 escenarios de concurrencia con conexiones reales, 17 flujos HTTP contra SQL Server y más de 550 pruebas unitarias.
 
 ## 3. Arquitectura
 
@@ -113,11 +113,11 @@ El enunciado deja algunas decisiones a propósito. Estas son las posturas tomada
 | Sesión | Access token JWT de 15 minutos; refresh token opaco con rotación y detección de reutilización, entregado en una cookie `HttpOnly; SameSite=Strict` (el cuerpo lo repite para Postman); bloqueo progresivo de la cuenta |
 | Dinero | `DECIMAL(18,2)` en tablas, `BIGINT` en centavos en los cálculos, redondeo half-even una sola vez y cadenas decimales en la API |
 
-**Estándar de nomenclatura.** El enunciado define el formato (`SP_Módulo_Proceso`, `VW_`, `FU_`, llaves `ID<Entidad>`, primera letra de cada palabra en mayúscula) y da ejemplos en español, como `SP_Pedidos_CrearPedido`. Se cumple el formato en todos los objetos, y los nombres están en inglés británico por decisión del equipo ([ADR-0024](docs/adr/0024-language-and-spelling-conventions.md)): `SP_Orders_CreateOrder`, `IDProduct`. El [glosario](docs/glossary.md) da la equivalencia de cada término del enunciado.
+**Estándar de nomenclatura.** El enunciado define el formato (`SP_Módulo_Proceso`, `VW_`, `FU_`, llaves `ID<Entidad>`, primera letra de cada palabra en mayúscula) y da ejemplos en español, como `SP_Pedidos_CrearPedido`. Se cumple el formato en todos los objetos, y los nombres están en inglés británico por decisión del equipo ([ADR-0024](docs/adr/0024-language-and-spelling-conventions.md)): `SP_Payments_ConfirmPayment`, `IDProduct`. El [glosario](docs/glossary.md) da la equivalencia de cada término del enunciado.
 
 ## 6. Modelo de datos y ciclo de vida
 
-El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 41 tablas, 40 procedimientos almacenados, 17 funciones de tabla, 6 vistas y 11 triggers. Resumen de las relaciones principales:
+El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 41 tablas, 38 procedimientos almacenados, 9 funciones de tabla, 6 vistas y 11 triggers. Resumen de las relaciones principales:
 
 ```mermaid
 erDiagram
@@ -270,10 +270,10 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 | Qué se prueba | Comando |
 |---|---|
 | Unitarias del backend, del runner y de los scripts | `npm test` |
-| 355 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
+| 286 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
 | 10 escenarios de concurrencia con conexiones reales | `npm run sql:concurrency` |
 | Flujos HTTP contra SQL Server (17) | `npm run test:integration -w backend`, con el servidor de pruebas migrado ([comandos](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
-| Cobertura de procedimientos por pruebas (40 de 40) | `npm run sql:coverage` |
+| Cobertura de procedimientos por pruebas (38 de 38) | `npm run sql:coverage` |
 | Tiempos de listados y reportes con 50 000 pedidos | `npm run sql:bench` |
 
 ## 9. Comandos
@@ -334,7 +334,7 @@ La regla de cuándo se ofrece el depósito según la fecha de entrega está en [
 
 ## 14. Estado de la entrega
 
-**Fase 1, base de datos y backend: completa.** 57 migraciones, 40 procedimientos, la API de 95 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
+**Fase 1, base de datos y backend: completa.** 58 migraciones, 38 procedimientos, la API de 95 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. Los crea el runner, las existencias y los cupones por sus procedimientos, y repetir el paso no duplica nada ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)). La colección de Postman sigue creando sus propios datos.
 

@@ -16,14 +16,6 @@ END;
 GO
 -- Funciones ----------------------------------------------------------------------------------
 
-CREATE PROCEDURE Test_Cart.[test the cart totals function returns nothing for a cart that does not exist]
-AS
-BEGIN
-    DECLARE @Rows INT = (SELECT COUNT(*) FROM dbo.FU_Cart_Totals(-1, SYSUTCDATETIME()));
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Rows;
-END;
-GO
-
 CREATE PROCEDURE Test_Cart.[test cents are written as text with two decimals]
 AS
 BEGIN
@@ -35,19 +27,5 @@ BEGIN
     EXEC tSQLt.AssertEqualsString @Expected = N'0.05', @Actual = @Small;
     EXEC tSQLt.AssertEqualsString @Expected = N'245.91', @Actual = @Normal;
     EXEC tSQLt.AssertEqualsString @Expected = N'9999999999999.99', @Actual = @Large;
-END;
-GO
-
-CREATE PROCEDURE Test_Cart.[test the current price function gives cents and whether the variant can be bought]
-AS
-BEGIN
-    DECLARE @C INT = Test_Shop.VariantId(N'C-CUPCAKE');
-    DECLARE @Cents BIGINT = (SELECT PriceCents FROM dbo.FU_Catalogue_CurrentPrice(@C));
-    DECLARE @Before INT = (SELECT CAST(IsAvailable AS INT) FROM dbo.FU_Catalogue_CurrentPrice(@C));
-    UPDATE dbo.Products SET IsActive = 0 WHERE Name = N'Velvet cupcakes';
-    DECLARE @After INT = (SELECT CAST(IsAvailable AS INT) FROM dbo.FU_Catalogue_CurrentPrice(@C));
-    EXEC tSQLt.AssertEquals @Expected = 5545, @Actual = @Cents;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Before;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @After;
 END;
 GO

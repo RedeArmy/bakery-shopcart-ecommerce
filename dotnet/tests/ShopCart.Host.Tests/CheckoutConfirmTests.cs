@@ -9,8 +9,8 @@ using Shouldly;
 namespace ShopCart.Host.Tests;
 
 /// <summary>
-/// Las formas de pago y la creación del pedido. Lo que escribe .NET se compara con lo que escribe SP_Orders_CreateOrder, que sigue en
-/// la base, y las fechas con las funciones de SQL.
+/// Las formas de pago y la creación del pedido. Lo que escribe .NET se compara con lo que escribía SP_Orders_CreateOrder, y las fechas
+/// con las funciones de SQL: el proyecto de pruebas conserva ambos en <c>ReferenceProcedures</c>.
 /// </summary>
 [Trait("Category", "Database")]
 [Collection(SharedDatabase.Name)]
@@ -222,6 +222,79 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : IAs
         replies.Count(reply => reply.Status == HttpStatusCode.Created).ShouldBe(1);
         replies.Count(reply => reply.Status == (HttpStatusCode)status).ShouldBe(5);
         (await IdAsync($"SELECT UsageCount AS Id FROM dbo.Coupons WHERE IDCoupon = {coupon}")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_closed_branch_or_a_retired_method_creates_nothing()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10), 1));
+        var reservation = await StartAsync(customer.User);
+        var body = Body(reservation, "Pickup", _deposit, null);
+
+        await database.ExecuteAsync($"UPDATE dbo.Branches SET IsActive = 0 WHERE IDBranch = {_branch}");
+        Refused(await ConfirmAsync(customer.User, body), HttpStatusCode.NotFound, "NOT_FOUND", "Branch not found.");
+        await database.ExecuteAsync($"UPDATE dbo.PaymentMethods SET IsActive = 0 WHERE IDPaymentMethod = {_deposit}");
+        Refused(await ConfirmAsync(customer.User, body),
+            HttpStatusCode.UnprocessableEntity, "PAYMENT_METHOD_UNAVAILABLE", "The payment method is not offered for this order");
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_coupon_that_covers_the_whole_cart_is_not_an_order()
+    {
+        var coupon = await CouponAsync("FixedAmount", "10.00");
+        var customer = await CustomerAsync(coupon, (await VariantAsync(10), 1));
+        var reservation = await StartAsync(customer.User);
+
+        var reply = await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address));
+
+        reply.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(0);
+        (await IdAsync($"SELECT UsageCount AS Id FROM dbo.Coupons WHERE IDCoupon = {coupon}")).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_guest_with_a_contact_email_orders_but_never_with_a_coupon()
+    {
+        var variant = await VariantAsync(10, "45.00");
+        var coupon = await CouponAsync("FixedAmount", "10.00");
+        var guest = await CustomerAsync(null, (variant, 1));
+        var withCoupon = await CustomerAsync(null, (variant, 1));
+        var reservation = await StartAsync(guest.User);
+        var other = await StartAsync(withCoupon.User);
+        await database.ExecuteAsync($"""
+            UPDATE dbo.Users SET IsGuest = 1, PasswordHash = N'!', FullName = N'Invitado del cobro' WHERE IDUser IN ({guest.User}, {withCoupon.User});
+            -- Un cupón que llegara al carrito por otro camino, no por la aplicación de cupones
+            UPDATE dbo.Carts SET IDCoupon = {coupon} WHERE IDCart = {withCoupon.Cart};
+            """);
+
+        var created = await ConfirmAsync(guest.User, Body(reservation, "Delivery", _deposit, guest.Address));
+        var refused = await ConfirmAsync(withCoupon.User, Body(other, "Delivery", _deposit, withCoupon.Address));
+
+        created.Status.ShouldBe(HttpStatusCode.Created);
+        refused.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        refused.Body!["error"]!["code"]!.GetValue<string>().ShouldBe("ACCOUNT_REQUIRED");
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {withCoupon.User}")).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_key_already_used_for_another_order_is_a_conflict()
+    {
+        var variant = await VariantAsync(10);
+        var customer = await CustomerAsync(null, (variant, 1));
+        var key = Key();
+        var first = await ConfirmAsync(customer.User, Body(await StartAsync(customer.User), "Delivery", _deposit, customer.Address), key);
+        await database.ExecuteAsync($"""
+            DELETE FROM dbo.IdempotentRequests WHERE IdempotencyKey = N'{key}';
+            INSERT dbo.Carts (IDUser, Status) VALUES ({customer.User}, N'Active');
+            INSERT dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (SCOPE_IDENTITY(), {variant}, 1);
+            """);
+
+        var second = await ConfirmAsync(customer.User, Body(await StartAsync(customer.User), "Delivery", _deposit, customer.Address), key);
+
+        first.Status.ShouldBe(HttpStatusCode.Created);
+        Refused(second, HttpStatusCode.Conflict, "IDEMPOTENCY_KEY_IN_USE", "The key was already used for another order.");
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(1);
     }
 
     [Fact]

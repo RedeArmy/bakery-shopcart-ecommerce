@@ -1,7 +1,7 @@
 /* =====================================================================
-   Objeto   : Test_Guests y Test_GuestOrders (clases de pruebas tSQLt)
-   Version  : 1.2.0
-   Cambio   : Cuentas de invitado: la vista de alta y contacto (V0036), cupones por correo y pedido
+   Objeto   : Test_Guests (clase de pruebas tSQLt)
+   Version  : 1.3.0
+   Cambio   : Cuentas de invitado: la vista de alta y contacto (V0036), cuentas reales (el pedido de un invitado lo prueba el backend .NET)
    Autor    : Equipo ShopCart   Fecha: 2026-11-06
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
    ===================================================================== */
@@ -116,86 +116,5 @@ BEGIN
     -- Sin código no hay hash que guardar
     DECLARE @Columns INT = (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Users') AND name = N'GuestRecoveryHash');
     EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Columns;
-END;
-GO
-
--- Cupones: solo cuentas registradas -----------------------------------------------------------
-
--- Pedido y reserva ---------------------------------------------------------------------------
-
-EXEC tSQLt.NewTestClass 'Test_GuestOrders';
-GO
-
-CREATE PROCEDURE Test_GuestOrders.SetUp
-AS
-BEGIN
-    EXEC Test_Orders.SetUp;
-END;
-GO
-
--- Un invitado con una dirección propia y un carrito de productos del mismo día
-CREATE PROCEDURE Test_GuestOrders.NewGuestWithCart @IDUser INT OUTPUT, @IDAddress INT OUTPUT
-AS
-BEGIN
-    DECLARE @IDCart INT, @Cookie INT = Test_Shop.VariantId(N'B-COOKIE');
-    EXEC Test_Shop.NewGuest @IDUser = @IDUser OUTPUT;
-    EXEC Test_Shop.PutLine @IDUser = @IDUser, @IDVariant = @Cookie, @Quantity = 2, @Now = '2030-06-01T12:00:00', @IDCart = @IDCart OUTPUT;
-    INSERT INTO dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
-    VALUES (@IDUser, N'Home', N'Guest', N'55550000', N'5th Avenue 10-20', N'Guatemala', N'Guatemala');
-    SET @IDAddress = SCOPE_IDENTITY();
-END;
-GO
-
-CREATE PROCEDURE Test_GuestOrders.[test a guest cannot create an order without a contact email]
-AS
-BEGIN
-    DECLARE @Guest INT, @Address INT, @IDReservation INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    EXEC Test_GuestOrders.NewGuestWithCart @IDUser = @Guest OUTPUT, @IDAddress = @Address OUTPUT;
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
-    EXEC Test_Shop.HoldCart @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
-    DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'GUEST_CONTACT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @Guest, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-10',
-         @IDPaymentMethod = 2, @IDBankAccount = @Bank, @IdempotencyKey = N'key-guest-1', @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_GuestOrders.[test a guest with a contact email creates its own order]
-AS
-BEGIN
-    DECLARE @Guest INT, @Address INT, @IDReservation INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    EXEC Test_GuestOrders.NewGuestWithCart @IDUser = @Guest OUTPUT, @IDAddress = @Address OUTPUT;
-    UPDATE dbo.Users SET Email = N'buyer@example.test', FullName = N'Buyer', Phone = N'55551234' WHERE IDUser = @Guest;
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
-    EXEC Test_Shop.HoldCart @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
-    DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');
-
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @Guest, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-10',
-         @IDPaymentMethod = 2, @IDBankAccount = @Bank, @IdempotencyKey = N'key-guest-2', @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-
-    DECLARE @Owner INT = (SELECT IDUser FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    EXEC tSQLt.AssertEquals @Expected = @Guest, @Actual = @Owner;
-END;
-GO
-
-CREATE PROCEDURE Test_GuestOrders.[test an order of a guest cannot carry a coupon even if the cart had one]
-AS
-BEGIN
-    DECLARE @Guest INT, @Address INT, @IDReservation INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    EXEC Test_GuestOrders.NewGuestWithCart @IDUser = @Guest OUTPUT, @IDAddress = @Address OUTPUT;
-    UPDATE dbo.Users SET Email = N'coupon.guest@example.test' WHERE IDUser = @Guest;
-    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = @Guest);
-    -- Un cupón que llegara al carrito por otro camino (no por la aplicación de cupones, que lo rechaza)
-    UPDATE dbo.Carts SET IDCoupon = (SELECT IDCoupon FROM dbo.Coupons WHERE Code = N'ONCE10') WHERE IDCart = @IDCart;
-    EXEC Test_Shop.HoldCart @IDUser = @Guest, @IDCart = @IDCart, @Now = '2030-06-01T12:00:00', @IDReservation = @IDReservation OUTPUT;
-    DECLARE @Bank INT = Test_Orders.BankId(N'Test Bank');
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'ACCOUNT_REQUIRED%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @Guest, @IDReservation = @IDReservation, @IDAddress = @Address, @RequestedDeliveryDate = '2030-06-10',
-         @IDPaymentMethod = 2, @IDBankAccount = @Bank, @IdempotencyKey = N'key-guest-3', @Now = '2030-06-01T12:05:00',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
 END;
 GO

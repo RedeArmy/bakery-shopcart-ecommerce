@@ -2,7 +2,7 @@
 
 ## Flow
 
-1. The customer chooses `BANK_DEPOSIT` in checkout. The order is created as `PendingPayment` with a payment in `Pending` and a deadline from `FU_Payments_DepositWindow`.
+1. The customer chooses `BANK_DEPOSIT` in checkout. The order is created as `PendingPayment` with a payment in `Pending` and a deadline from `DeliveryWindow`.
 2. The customer sees the bank account(s), the **reference = order number**, the exact amount and a countdown.
 3. The customer deposits the money and uploads a proof (image or PDF) with the bank reference, date and deposited amount. The payment becomes `UnderReview` and the reservation stops expiring.
 4. An Operator reviews the queue, opens the proof and **approves** (the order becomes `Paid`, stock is decremented, a ledger charge is written) or **rejects** with a mandatory reason.

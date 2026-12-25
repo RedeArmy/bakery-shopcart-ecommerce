@@ -66,90 +66,17 @@ BEGIN
 END;
 GO
 
--- Pedidos --------------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_PaymentMethods.[test a delivery cannot be paid with cash]
-AS
-BEGIN
-    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3), @IDAddress INT;
-    DECLARE @Cash TINYINT;
-    EXEC Test_PickupOrders.NewReservation @IDUser = @User OUTPUT, @IDReservation = @IDReservation OUTPUT, @IDBranch = @Branch OUTPUT;
-    EXEC Test_Shop.NewPaymentMethod @Kind = N'Cash', @Title = N'Efectivo', @IDPaymentMethod = @Cash OUTPUT;
-    EXEC Test_Shop.NewAddress @IDUser = @User, @IDAddress = @IDAddress OUTPUT;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%PAYMENT_METHOD_UNAVAILABLE%';
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @User, @IDReservation = @IDReservation, @IDAddress = @IDAddress, @IDPaymentMethod = @Cash,
-         @IdempotencyKey = N'key-cash-1', @Now = '2030-06-01T12:05:00', @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT,
-         @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_PaymentMethods.[test a deactivated method cannot be used for an order]
-AS
-BEGIN
-    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    DECLARE @Cash TINYINT;
-    EXEC Test_PickupOrders.NewReservation @IDUser = @User OUTPUT, @IDReservation = @IDReservation OUTPUT, @IDBranch = @Branch OUTPUT;
-    EXEC Test_Shop.NewPaymentMethod @Kind = N'Cash', @Title = N'Efectivo', @IDPaymentMethod = @Cash OUTPUT;
-    UPDATE dbo.PaymentMethods SET IsActive = 0 WHERE IDPaymentMethod = @Cash;
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%PAYMENT_METHOD_UNAVAILABLE%';
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @User, @IDReservation = @IDReservation, @FulfilmentType = N'Pickup', @IDBranch = @Branch,
-         @IDPaymentMethod = @Cash, @IdempotencyKey = N'key-cash-2', @Now = '2030-06-01T12:05:00', @IDOrder = @IDOrder OUTPUT,
-         @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-END;
-GO
-
-CREATE PROCEDURE Test_PaymentMethods.[test a pickup paid in cash has a pending payment with no deposit that lasts until the end of the estimated day]
-AS
-BEGIN
-    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    DECLARE @Cash TINYINT;
-    EXEC Test_PickupOrders.NewReservation @IDUser = @User OUTPUT, @IDReservation = @IDReservation OUTPUT, @IDBranch = @Branch OUTPUT;
-    EXEC Test_Shop.NewPaymentMethod @Kind = N'Cash', @Title = N'Efectivo', @IDPaymentMethod = @Cash OUTPUT;
-
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @User, @IDReservation = @IDReservation, @FulfilmentType = N'Pickup', @IDBranch = @Branch,
-         @IDPaymentMethod = @Cash, @IdempotencyKey = N'key-cash-3', @Now = '2030-06-01T12:05:00', @IDOrder = @IDOrder OUTPUT,
-         @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-
-    DECLARE @Pending INT = (SELECT COUNT(*) FROM dbo.Payments WHERE IDPayment = @IDPayment AND IDPaymentStatus = 1 AND IDPaymentMethod = @Cash);
-    DECLARE @Deposits INT = (SELECT COUNT(*) FROM dbo.PaymentDeposits WHERE IDPayment = @IDPayment);
-    -- El día estimado es el 2 de junio: vence cuando termina en Guatemala (UTC-6), es decir el 3 de junio a las 06:00 UTC
-    DECLARE @Ends NVARCHAR(30) = CONVERT(NVARCHAR(30), @Expires, 126);
-
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Pending;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Deposits;
-    EXEC tSQLt.AssertEqualsString @Expected = N'2030-06-03T06:00:00', @Actual = @Ends;
-END;
-GO
-
-CREATE PROCEDURE Test_PaymentMethods.[test a deposit needs no bank account any more]
-AS
-BEGIN
-    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
-    EXEC Test_PickupOrders.NewReservation @IDUser = @User OUTPUT, @IDReservation = @IDReservation OUTPUT, @IDBranch = @Branch OUTPUT;
-
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @User, @IDReservation = @IDReservation, @FulfilmentType = N'Pickup', @IDBranch = @Branch,
-         @IDPaymentMethod = 2, @IdempotencyKey = N'key-dep-1', @Now = '2030-06-01T12:05:00', @IDOrder = @IDOrder OUTPUT,
-         @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
-
-    DECLARE @NoAccount INT = (SELECT COUNT(*) FROM dbo.PaymentDeposits WHERE IDPayment = @IDPayment AND IDBankAccount IS NULL);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @NoAccount;
-END;
-GO
-
 -- Cobro en sucursal ----------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_PaymentMethods.NewCashOrder @IDUser INT OUTPUT, @IDOrder INT OUTPUT, @IDPayment INT OUTPUT
 AS
 BEGIN
-    DECLARE @IDReservation INT, @Branch INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
+    DECLARE @IDReservation INT, @Branch INT;
     DECLARE @Cash TINYINT;
     EXEC Test_PickupOrders.NewReservation @IDUser = @IDUser OUTPUT, @IDReservation = @IDReservation OUTPUT, @IDBranch = @Branch OUTPUT;
     EXEC Test_Shop.NewPaymentMethod @Kind = N'Cash', @Title = N'Efectivo', @IDPaymentMethod = @Cash OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @IDUser, @IDReservation = @IDReservation, @FulfilmentType = N'Pickup', @IDBranch = @Branch,
-         @IDPaymentMethod = @Cash, @IdempotencyKey = N'key-cash-9', @Now = '2030-06-01T12:05:00', @IDOrder = @IDOrder OUTPUT,
-         @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
+    EXEC Test_Shop.SeedOrder @IDUser = @IDUser, @IDReservation = @IDReservation, @IDPaymentMethod = @Cash, @Key = N'key-cash-9', @IDBranch = @Branch,
+         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
 END;
 GO
 
@@ -187,12 +114,11 @@ GO
 CREATE PROCEDURE Test_PaymentMethods.[test a deposit payment is not a cash payment]
 AS
 BEGIN
-    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3), @Outcome VARCHAR(30);
+    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT, @Outcome VARCHAR(30);
     DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
     EXEC Test_PickupOrders.NewReservation @IDUser = @User OUTPUT, @IDReservation = @IDReservation OUTPUT, @IDBranch = @Branch OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @User, @IDReservation = @IDReservation, @FulfilmentType = N'Pickup', @IDBranch = @Branch,
-         @IDPaymentMethod = 2, @IdempotencyKey = N'key-dep-2', @Now = '2030-06-01T12:05:00', @IDOrder = @IDOrder OUTPUT,
-         @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
+    EXEC Test_Shop.SeedOrder @IDUser = @User, @IDReservation = @IDReservation, @IDPaymentMethod = 2, @Key = N'key-dep-2', @IDBranch = @Branch,
+         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
 
     EXEC tSQLt.ExpectException @ExpectedErrorNumber = 50404;
     EXEC dbo.SP_Payments_ConfirmCash @IDActor = @Admin, @IDPayment = @IDPayment, @Outcome = @Outcome OUTPUT;
@@ -231,11 +157,10 @@ GO
 CREATE PROCEDURE Test_PaymentMethods.[test a deposit is not listed as a cash payment]
 AS
 BEGIN
-    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT, @Number NVARCHAR(20), @Expires DATETIME2(3);
+    DECLARE @User INT, @IDReservation INT, @Branch INT, @IDOrder INT, @IDPayment INT;
     EXEC Test_PickupOrders.NewReservation @IDUser = @User OUTPUT, @IDReservation = @IDReservation OUTPUT, @IDBranch = @Branch OUTPUT;
-    EXEC dbo.SP_Orders_CreateOrder @IDUser = @User, @IDReservation = @IDReservation, @FulfilmentType = N'Pickup', @IDBranch = @Branch,
-         @IDPaymentMethod = 2, @IdempotencyKey = N'key-dep-3', @Now = '2030-06-01T12:05:00', @IDOrder = @IDOrder OUTPUT,
-         @IDPayment = @IDPayment OUTPUT, @OrderNumber = @Number OUTPUT, @PaymentExpiresAt = @Expires OUTPUT;
+    EXEC Test_Shop.SeedOrder @IDUser = @User, @IDReservation = @IDReservation, @IDPaymentMethod = 2, @Key = N'key-dep-3', @IDBranch = @Branch,
+         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
 
     CREATE TABLE #Cash (IDPayment INT, IDOrder INT, OrderNumber NVARCHAR(20), CustomerName NVARCHAR(120), CustomerEmail NVARCHAR(256), Amount VARCHAR(25),
                        IDPaymentStatus TINYINT, StatusName NVARCHAR(30), PickupBranchName NVARCHAR(80), RequestedDeliveryDate DATE,
