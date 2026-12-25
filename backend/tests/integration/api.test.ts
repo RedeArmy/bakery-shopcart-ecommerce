@@ -193,20 +193,48 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   }
 
   // Las formas de pago y la creación del pedido las sirve el backend .NET (su suite las prueba): aquí el pedido pendiente de pago se
-  // siembra con el procedimiento que sigue en la base, para probar los pagos que vienen después
-  async function placeViaProcedure(
+  // siembra sin ninguna de sus reglas, para probar los pagos que vienen después. Sin sucursal es una entrega a la dirección dada
+  async function seedPendingOrder(
     token: string,
     order: { idReservation: number; idAddress?: number; idBranch?: number; idMethod?: number },
   ): Promise<{ idOrder: number; idPayment: number }> {
     const idMethod = order.idMethod ?? 2;
     const result = await admin.query(
-      `DECLARE @order INT, @payment INT;
-       EXEC dbo.SP_Orders_CreateOrder @IDUser = ${userOf(token)}, @IDReservation = ${order.idReservation},
-            @IDAddress = ${order.idAddress ?? 'NULL'}, @IDBranch = ${order.idBranch ?? 'NULL'},
-            @FulfilmentType = N'${order.idBranch === undefined ? 'Delivery' : 'Pickup'}',
-            @IDPaymentMethod = ${idMethod}, @IDBankAccount = ${idMethod === 2 ? idBankAccount : 'NULL'},
-            @IdempotencyKey = N'${key()}',
-            @IDOrder = @order OUTPUT, @IDPayment = @payment OUTPUT;
+      `SET XACT_ABORT ON;
+       BEGIN TRANSACTION;
+       DECLARE @user INT = ${userOf(token)}, @order INT, @payment INT, @expires DATETIME2(3) = DATEADD(DAY, 1, SYSUTCDATETIME());
+       DECLARE @cart INT = (SELECT IDCart FROM dbo.Reservations WHERE IDReservation = ${order.idReservation});
+       DECLARE @total DECIMAL(18,2) = (SELECT SUM(ci.Quantity * v.Price) FROM dbo.CartItems AS ci
+                                       JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant WHERE ci.IDCart = @cart);
+       DECLARE @base DECIMAL(18,2) = ROUND(@total / 1.12, 2);
+       INSERT INTO dbo.Orders
+         (OrderNumber, IDUser, IDOrderStatus, DeliveryRecipient, DeliveryPhone, DeliveryLine1, DeliveryMunicipality, DeliveryDepartment,
+          FulfilmentType, IDBranch, PickupBranchName, PickupBranchAddress, RequestedDeliveryDate, Subtotal, Discount, Shipping, Total,
+          TaxableBase, Vat)
+       SELECT CONCAT(N'TMP-', ${order.idReservation}), @user, 1, a.Recipient, a.Phone, a.Line1, a.Municipality, a.Department,
+              N'${order.idBranch === undefined ? 'Delivery' : 'Pickup'}', b.IDBranch, b.Name,
+              IIF(b.IDBranch IS NULL, NULL, CONCAT(b.Line1, N', ', b.Municipality, N', ', b.Department)), DATEADD(DAY, 7, CAST(SYSUTCDATETIME() AS DATE)),
+              @total, 0, 0, @total, @base, @total - @base
+       FROM (VALUES (1)) AS one (x)
+       LEFT JOIN dbo.Addresses AS a ON a.IDAddress = ${order.idAddress ?? 'NULL'}
+       LEFT JOIN dbo.Branches AS b ON b.IDBranch = ${order.idBranch ?? 'NULL'};
+       SET @order = SCOPE_IDENTITY();
+       UPDATE dbo.Orders SET OrderNumber = CONCAT(N'PED-', YEAR(SYSUTCDATETIME()), N'-', RIGHT(CONCAT(N'000000', @order), 6))
+       WHERE IDOrder = @order;
+       INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal)
+       SELECT @order, v.IDVariant, p.IDCategory, v.SKU, p.Name, N'', ci.Quantity, v.Price, 0, ci.Quantity * v.Price
+       FROM dbo.CartItems AS ci JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
+       WHERE ci.IDCart = @cart;
+       INSERT INTO dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt)
+       VALUES (@order, ${idMethod}, 1, @total, N'${key()}', @expires);
+       SET @payment = SCOPE_IDENTITY();
+       IF EXISTS (SELECT 1 FROM dbo.PaymentMethods WHERE IDPaymentMethod = ${idMethod} AND Kind = N'Deposit')
+         INSERT INTO dbo.PaymentDeposits (IDPayment, IDBankAccount) VALUES (@payment, ${idMethod === 2 ? idBankAccount : 'NULL'});
+       INSERT INTO dbo.PaymentStatusHistory (IDPayment, IDNewStatus, IDUser, Source) VALUES (@payment, 1, @user, N'Customer');
+       INSERT INTO dbo.OrderStatusHistory (IDOrder, IDNewStatus, IDUser) VALUES (@order, 1, @user);
+       UPDATE dbo.Reservations SET IDOrder = @order, ExpiresAt = @expires WHERE IDReservation = ${order.idReservation};
+       UPDATE dbo.Carts SET Status = N'Converted' WHERE IDCart = @cart;
+       COMMIT TRANSACTION;
        SELECT @order AS idOrder, @payment AS idPayment;`,
     );
     const row = result.recordset[0];
@@ -347,7 +375,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   ): Promise<{ idOrder: number; idPayment: number }> {
     await putInCart(customer.token, idVariant, quantity);
     const reserved = await startCheckout(customer.token);
-    return placeViaProcedure(customer.token, {
+    return seedPendingOrder(customer.token, {
       idReservation: reserved,
       idAddress: customer.idAddress,
     });
@@ -520,7 +548,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   it('gives a customer an order waiting for its payment', async () => {
     await putInCart(customerA.token, idVariant, 2);
     const reserved = await startCheckout(customerA.token);
-    first = await placeViaProcedure(customerA.token, {
+    first = await seedPendingOrder(customerA.token, {
       idReservation: reserved,
       idAddress: customerA.idAddress,
     });
@@ -873,7 +901,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       `UPDATE dbo.Users SET Email = N'${guestEmail}', FullName = N'Guest Buyer', Phone = N'55551234' WHERE IDUser = ${guest.idUser}`,
     );
 
-    const { idOrder } = await placeViaProcedure(guest.token, {
+    const { idOrder } = await seedPendingOrder(guest.token, {
       idReservation: reserved,
       idAddress,
     });
@@ -905,7 +933,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     await putInCart(customerA.token, idVariant, 1);
     const idBranch = await seedBranch(`Cash branch ${runId}`);
     const reserved = await startCheckout(customerA.token);
-    const { idOrder, idPayment } = await placeViaProcedure(customerA.token, {
+    const { idOrder, idPayment } = await seedPendingOrder(customerA.token, {
       idReservation: reserved,
       idBranch,
       idMethod: idCash,

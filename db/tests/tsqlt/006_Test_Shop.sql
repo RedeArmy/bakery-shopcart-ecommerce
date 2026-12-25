@@ -1,6 +1,6 @@
 /* =====================================================================
    Objeto   : Test_Shop (clase de ayuda de tSQLt, sin pruebas propias)
-   Version  : 1.1.0
+   Version  : 1.2.0
    Cambio   : Tienda de ejemplo y consultas cortas que comparten las pruebas del carrito y de los cupones
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023)
@@ -52,6 +52,72 @@ BEGIN
 
     INSERT INTO dbo.ReservationLines (IDReservation, IDVariant, Quantity)
     SELECT @IDReservation, IDVariant, Quantity FROM dbo.CartItems WHERE IDCart = @IDCart;
+END;
+GO
+
+-- Deja un pedido como lo deja el backend .NET, sin ninguna de sus reglas: la creación se prueba allí y estas pruebas solo necesitan que
+-- el pedido exista para probar lo que viene después (comprobantes, cobros, expiración y reembolsos). Con @IDBranch es una recogida; sin
+-- ella, una entrega a la dirección de la cuenta. El descuento de un cupón lo dice quien llama.
+CREATE PROCEDURE Test_Shop.SeedOrder
+  @IDUser INT, @IDReservation INT, @IDPaymentMethod TINYINT, @Key NVARCHAR(64), @IDBranch INT = NULL, @IDBankAccount INT = NULL,
+  @Discount DECIMAL(18,2) = 0, @Now DATETIME2(3) = '2030-06-01T12:05:00', @IDOrder INT = NULL OUTPUT, @IDPayment INT = NULL OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @IDCart INT = (SELECT IDCart FROM dbo.Reservations WHERE IDReservation = @IDReservation);
+    DECLARE @IDCoupon INT = (SELECT IDCoupon FROM dbo.Carts WHERE IDCart = @IDCart);
+    DECLARE @Kind NVARCHAR(10) = (SELECT Kind FROM dbo.PaymentMethods WHERE IDPaymentMethod = @IDPaymentMethod);
+    DECLARE @Subtotal DECIMAL(18,2) = (SELECT SUM(ci.Quantity * v.Price) FROM dbo.CartItems AS ci
+                                       JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant WHERE ci.IDCart = @IDCart);
+    DECLARE @Total DECIMAL(18,2) = @Subtotal - @Discount;
+    DECLARE @Base DECIMAL(18,2) = ROUND(@Total / 1.12, 2);
+    DECLARE @Date DATE = '2030-06-20';
+    DECLARE @Expires DATETIME2(3) = CASE @Kind WHEN N'Card' THEN DATEADD(MINUTE, 15, @Now) WHEN N'Cash' THEN '2030-06-21T06:00:00'
+                                               ELSE DATEADD(HOUR, 24, @Now) END;
+
+    INSERT INTO dbo.Orders
+      (OrderNumber, IDUser, IDOrderStatus, IDCoupon, CouponCode, DeliveryRecipient, DeliveryPhone, DeliveryLine1, DeliveryMunicipality,
+       DeliveryDepartment, FulfilmentType, IDBranch, PickupBranchName, PickupBranchAddress, RequestedDeliveryDate, Subtotal, Discount,
+       Shipping, Total, TaxableBase, Vat, CreatedAt)
+    SELECT CONCAT(N'TMP-', @IDReservation), @IDUser, 1, @IDCoupon, (SELECT Code FROM dbo.Coupons WHERE IDCoupon = @IDCoupon),
+           a.Recipient, a.Phone, a.Line1, a.Municipality, a.Department, IIF(@IDBranch IS NULL, N'Delivery', N'Pickup'), @IDBranch,
+           b.Name, IIF(b.IDBranch IS NULL, NULL, CONCAT(b.Line1, N', ', b.Municipality, N', ', b.Department)), @Date, @Subtotal, @Discount, 0, @Total, @Base,
+           @Total - @Base, @Now
+    FROM (VALUES (1)) AS one (x)
+    LEFT JOIN dbo.Addresses AS a ON @IDBranch IS NULL AND a.IDUser = @IDUser AND a.IsActive = 1
+    LEFT JOIN dbo.Branches AS b ON b.IDBranch = @IDBranch;
+    SET @IDOrder = SCOPE_IDENTITY();
+    UPDATE dbo.Orders SET OrderNumber = CONCAT(N'PED-2030-', RIGHT(CONCAT(N'000000', @IDOrder), 6)) WHERE IDOrder = @IDOrder;
+
+    -- El descuento entero va a la línea más cara: aquí importa que las líneas sumen el total, no el reparto
+    INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal)
+    SELECT @IDOrder, v.IDVariant, p.IDCategory, v.SKU, p.Name, N'', ci.Quantity, v.Price, x.Discount, ci.Quantity * v.Price - x.Discount
+    FROM dbo.CartItems AS ci
+    JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant
+    JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
+    CROSS APPLY (SELECT Discount = IIF(ci.IDCartItem = (SELECT TOP (1) c.IDCartItem FROM dbo.CartItems AS c
+                                                        JOIN dbo.Variants AS w ON w.IDVariant = c.IDVariant
+                                                        WHERE c.IDCart = @IDCart ORDER BY c.Quantity * w.Price DESC, c.IDCartItem),
+                                       @Discount, 0)) AS x
+    WHERE ci.IDCart = @IDCart;
+
+    IF @IDCoupon IS NOT NULL
+    BEGIN
+        UPDATE dbo.Coupons SET UsageCount = UsageCount + 1 WHERE IDCoupon = @IDCoupon;
+        INSERT INTO dbo.CouponUsages (IDCoupon, IDUser, IDOrder, DiscountAmount, CreatedAt) VALUES (@IDCoupon, @IDUser, @IDOrder, @Discount, @Now);
+    END;
+
+    INSERT INTO dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt, CreatedAt)
+    VALUES (@IDOrder, @IDPaymentMethod, 1, @Total, @Key, @Expires, @Now);
+    SET @IDPayment = SCOPE_IDENTITY();
+    IF @Kind = N'Deposit'
+        INSERT INTO dbo.PaymentDeposits (IDPayment, IDBankAccount) VALUES (@IDPayment, @IDBankAccount);
+    INSERT INTO dbo.PaymentStatusHistory (IDPayment, IDPreviousStatus, IDNewStatus, IDUser, Source, CreatedAt)
+    VALUES (@IDPayment, NULL, 1, @IDUser, N'Customer', @Now);
+    INSERT INTO dbo.OrderStatusHistory (IDOrder, IDPreviousStatus, IDNewStatus, IDUser, CreatedAt) VALUES (@IDOrder, NULL, 1, @IDUser, @Now);
+
+    UPDATE dbo.Reservations SET IDOrder = @IDOrder, ExpiresAt = @Expires WHERE IDReservation = @IDReservation;
+    UPDATE dbo.Carts SET Status = N'Converted', LastActivityAt = @Now WHERE IDCart = @IDCart;
 END;
 GO
 
