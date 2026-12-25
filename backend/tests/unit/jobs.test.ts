@@ -276,6 +276,7 @@ function fakePort(overrides: Partial<JobsPort> = {}): JobsPort {
     purgeExpired: () => Promise.resolve({ outcome: 'Ran', ...purged({ purgedIdempotency: 7 }) }),
     reconcile: () =>
       Promise.resolve({ outcome: 'Ran', amountDiscrepancies: 0, inventoryDiscrepancies: 0 }),
+    sweepOrphanProofs: () => Promise.resolve({ outcome: 'Ran', orphanFiles: 2, removedFiles: 2 }),
     ...overrides,
   };
 }
@@ -285,13 +286,28 @@ describe('job definitions', () => {
   const byName = (port: JobsPort) =>
     Object.fromEntries(buildJobs(port, config).map((definition) => [definition.name, definition]));
 
-  it('defines the three Phase 1 jobs with the configured intervals', () => {
+  it('defines the jobs with the configured intervals', () => {
     const jobs = buildJobs(fakePort(), config);
     expect(jobs.map((definition) => [definition.name, definition.intervalMs])).toEqual([
       ['expirePayments', 60_000],
       ['purgeExpired', 24 * 3600_000],
       ['reconcileAmounts', 12 * 3600_000],
+      ['sweepOrphanProofs', 24 * 3600_000],
     ]);
+  });
+
+  it('counts the orphan proofs it removed and passes on the alert of the ones it would not', async () => {
+    expect(await byName(fakePort())['sweepOrphanProofs']?.run()).toEqual({
+      outcome: 'Ran',
+      counts: { orphanFiles: 2, removedFiles: 2 },
+    });
+    const refused = await byName(
+      fakePort({
+        sweepOrphanProofs: () =>
+          Promise.resolve({ outcome: 'Ran', orphanFiles: 40, removedFiles: 0, alert: 'Too many' }),
+      }),
+    )['sweepOrphanProofs']?.run();
+    expect(refused?.alert).toBe('Too many');
   });
 
   it('turns what each procedure did into counts', async () => {

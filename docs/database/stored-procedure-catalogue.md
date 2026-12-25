@@ -19,7 +19,7 @@ Planned objects, grouped by module. Procedures marked **critical** need a tSQLt 
 | Orders (RF-07) | Listing, showing, tracking, moving forward, cancelling and returning an order are served by .NET since V0050, V0052 and V0054; `SP_Orders_CancelPending` stays because the payments and the cancellation use it |
 | Dashboard (RF-08) | **Built:** `SP_Dashboard_Summary`, `SP_Dashboard_SalesByPeriod`, `SP_Dashboard_SalesByCategory`, `SP_Dashboard_TopProducts` (the draft called it `TopTenProducts`; it takes a limit), `SP_Dashboard_DataVersion` (one cheap row, a text that changes when the orders, payments, returns, products or categories change; the backend uses it to know whether a cached report is still valid). The abandoned carts are served only by the .NET backend (V0060) |
 | Audit (RF-09) | `SP_Audit_Record` (built, internal use); the log is read by the .NET backend (V0024 retired `SP_Audit_Query`) |
-| Jobs | **Built:** `SP_Jobs_ExpirePayments`, `SP_Jobs_PurgeExpired`, `SP_Jobs_ReconcileAmounts`, `SP_Reconciliation_List` |
+| Jobs | **Built:** `SP_Jobs_ExpirePayments`, `SP_Jobs_PurgeExpired`, `SP_Jobs_ReconcileAmounts`, `SP_Reconciliation_List`; `SP_Payments_ListUnreferencedProofKeys` tells the sweep of orphan proofs which stored files no payment uses |
 | System | `SP_System_GetSchemaVersion` (built, `R0100`), `SP_System_ListObjectVersions` (built), `SP_System_WarmUp` (built, `R0102`; the backend calls it once at start-up so that the first time zone conversion, which takes seconds, is not paid by the first checkout) |
 
 ## Views and functions

@@ -4,8 +4,21 @@ import type { ProcedureExecutor } from './execute-procedure.js';
 
 type Outcome = 'Ran' | 'Skipped';
 
+/** De las claves de archivo dadas, las que ningún comprobante de pago respalda. */
+export function createSqlProofKeys(
+  execute: ProcedureExecutor,
+): (keys: readonly string[]) => Promise<string[]> {
+  return async (keys) => {
+    const result = await execute<{ StorageKey: string }>(
+      'dbo.SP_Payments_ListUnreferencedProofKeys',
+      [{ name: 'Keys', type: sql.NVarChar(sql.MAX), value: JSON.stringify(keys) }],
+    );
+    return result.rows.map((row) => row.StorageKey);
+  };
+}
+
 /** Adaptador SQL de los trabajos: el bloqueo de ejecución única y el trabajo mismo viven en SP_Jobs_*. */
-export function createSqlJobs(execute: ProcedureExecutor): JobsPort {
+export function createSqlJobs(execute: ProcedureExecutor): Omit<JobsPort, 'sweepOrphanProofs'> {
   return {
     async expirePayments(batchSize) {
       const result = await execute(

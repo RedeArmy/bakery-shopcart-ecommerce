@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -625,6 +625,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(download.status).toBe(200);
     expect(download.headers['content-type']).toContain('image/png');
     expect(download.headers['cache-control']).toContain('no-store');
+    expect(download.headers['content-security-policy']).toBe('sandbox');
     expect(Buffer.from(download.body as Buffer)).toHaveLength(PNG.length);
 
     expect(
@@ -750,10 +751,33 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((await container.jobs.runNow('purgeExpired')).lastOutcome).toBe('Ran');
     expect((await container.jobs.runNow('reconcileAmounts')).lastOutcome).toBe('Ran');
 
+    // De dos archivos sin registro se borra el que ya tiene dos días; el recién guardado y los comprobantes registrados se quedan
+    const registered = (await readdir(storageDir)).sort();
+    const [abandoned, recent] = ['1', '2'].map(
+      (digit) => `00000000-0000-4000-8000-00000000000${digit}`,
+    );
+    const twoDaysAgo = new Date(Date.now() - 48 * 3600_000);
+    await Promise.all(
+      [abandoned, recent].map((name) => writeFile(join(storageDir, name ?? ''), PNG)),
+    );
+    await Promise.all(
+      [abandoned, ...registered].map((name) =>
+        utimes(join(storageDir, name ?? ''), twoDaysAgo, twoDaysAgo),
+      ),
+    );
+    const swept = await container.jobs.runNow('sweepOrphanProofs');
+    expect(swept.lastCounts).toEqual({ orphanFiles: 1, removedFiles: 1 });
+    expect((await readdir(storageDir)).sort()).toEqual([...registered, recent].sort());
+
     expect((await get(customerB.token, '/admin/system/jobs')).status).toBe(403);
     const jobs = await get(administrator, '/admin/system/jobs');
     const names = (jobs.body as Json[]).map((job) => job['name']);
-    expect(names).toEqual(['expirePayments', 'purgeExpired', 'reconcileAmounts']);
+    expect(names).toEqual([
+      'expirePayments',
+      'purgeExpired',
+      'reconcileAmounts',
+      'sweepOrphanProofs',
+    ]);
     expect(num((jobs.body as Json[])[0], 'runs')).toBeGreaterThanOrEqual(1);
     const reconciliation = await get(administrator, '/admin/system/reconciliation');
     expect(reconciliation.status).toBe(200);

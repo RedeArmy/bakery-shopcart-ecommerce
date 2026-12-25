@@ -6,7 +6,7 @@ import type { Env } from './platform/config/env.js';
 import { createExecutor } from './platform/db/executor.js';
 import { createSqlAccountState } from './platform/db/account-state.js';
 import { createSqlIdempotencyStore } from './platform/db/idempotency-store.js';
-import { createSqlJobs } from './platform/db/jobs-store.js';
+import { createSqlJobs, createSqlProofKeys } from './platform/db/jobs-store.js';
 import { createDatabase } from './platform/db/pool.js';
 import type { Database } from './platform/db/pool.js';
 import { createWarmUp } from './platform/db/warm-up.js';
@@ -32,6 +32,7 @@ import {
 } from './platform/rate-limit/rate-limit.js';
 import { createTokenService } from './platform/security/tokens.js';
 import { createLocalDiskStorage } from './platform/storage/local-disk-storage.js';
+import { sweepOrphanFiles } from './platform/storage/orphan-sweep.js';
 import { systemClock } from './platform/system-clock.js';
 
 export interface Container {
@@ -101,8 +102,16 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     proofMaxBytes: env.PAYMENT_PROOF_MAX_BYTES,
   };
 
+  const proofStorage = createLocalDiskStorage(env.PAYMENT_PROOFS_DIR);
+  const findUnreferenced = createSqlProofKeys(execute);
+  const jobsPort = {
+    ...createSqlJobs(execute),
+    sweepOrphanProofs: () =>
+      sweepOrphanFiles({ storage: proofStorage, findUnreferenced, now: clock.now() }),
+  };
+
   const jobs = createJobRunner({
-    jobs: buildJobs(createSqlJobs(execute), {
+    jobs: buildJobs(jobsPort, {
       expireEverySeconds: env.JOB_EXPIRE_SECONDS,
       purgeEveryHours: env.JOB_PURGE_HOURS,
       reconcileEveryHours: env.JOB_RECONCILE_HOURS,
@@ -112,7 +121,7 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
   });
 
   const routers = [
-    createPaymentsModule(kit, createLocalDiskStorage(env.PAYMENT_PROOFS_DIR)).router,
+    createPaymentsModule(kit, proofStorage).router,
     createDashboardModule(kit).router,
     createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown', () => jobs.status())
       .router,

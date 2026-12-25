@@ -444,6 +444,7 @@ describe('payments', () => {
     expect(response.headers['cache-control']).toBe('private, no-store');
     expect(response.headers['content-disposition']).toBe('inline; filename="receipt.png"');
     expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['content-security-policy']).toBe('sandbox');
     const unknown = await request(app).get('/orders/4/payment/proofs/99').set(as('7:Customer'));
     expect(unknown.status).toBe(404);
   });

@@ -1,6 +1,6 @@
 import type { JobDefinition } from './job-runner.js';
 
-/** Puerto de los trabajos: cada método es un procedimiento que toma su propio bloqueo y devuelve lo que hizo. */
+/** Puerto de los trabajos: cada método devuelve lo que hizo. Los que cambian la base de datos toman su propio bloqueo. */
 export interface JobsPort {
   expirePayments(batchSize: number): Promise<{
     outcome: 'Ran' | 'Skipped';
@@ -20,6 +20,13 @@ export interface JobsPort {
     outcome: 'Ran' | 'Skipped';
     amountDiscrepancies: number;
     inventoryDiscrepancies: number;
+  }>;
+  /** Archivos de comprobantes sin pago que los respalde. Repetirlo en dos instancias no hace daño: borrar dos veces no falla. */
+  sweepOrphanProofs(): Promise<{
+    outcome: 'Ran';
+    orphanFiles: number;
+    removedFiles: number;
+    alert?: string;
   }>;
 }
 
@@ -87,6 +94,16 @@ export function buildJobs(port: JobsPort, config: JobsConfig): JobDefinition[] {
               }
             : {}),
         };
+      },
+    },
+    {
+      // Un comprobante guardado cuyo registro nunca llegó a la base de datos no le sirve a nadie y guarda datos bancarios
+      name: 'sweepOrphanProofs',
+      intervalMs: config.purgeEveryHours * HOUR,
+      startDelayMs: 90 * SECOND,
+      run: async () => {
+        const { outcome, alert, ...counts } = await port.sweepOrphanProofs();
+        return { outcome, counts, ...(alert === undefined ? {} : { alert }) };
       },
     },
   ];

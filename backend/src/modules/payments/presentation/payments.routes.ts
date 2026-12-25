@@ -36,6 +36,8 @@ function sendProof(res: Response, proof: ProofDownload): void {
   res.setHeader('Content-Disposition', `inline; filename="${proof.fileName}"`);
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  // El archivo lo subió un cliente: si un navegador lo abre como página, sin guiones ni acceso al origen (ADR-0018)
+  res.setHeader('Content-Security-Policy', 'sandbox');
   proof.stream.on('error', () => {
     // El archivo desapareció del disco después de que la base de datos lo conocía: se corta la respuesta
     res.destroy();

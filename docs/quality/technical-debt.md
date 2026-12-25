@@ -8,9 +8,9 @@ Review of the system as it stands on 25 December 2026, after phase 5 of the refa
 |---|---|
 | .NET API | 12 bounded contexts, vertical slices, 1 214 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders, returns and the payment reads are served here |
 | Express API | `payments` (new attempts, proofs, review, cash confirmation, closing a refund), the dashboard export, the `admin/system` routes and the jobs runner |
-| Database | SQL Server, 62 migrations, 36 procedures and 9 functions |
+| Database | SQL Server, 62 migrations, 37 procedures and 9 functions |
 | Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
-| Quality gates | 20 CI checks, tSQLt, procedure coverage 36 of 36, architecture tests, gitleaks, SonarCloud |
+| Quality gates | 20 CI checks, tSQLt, procedure coverage 37 of 37, architecture tests, gitleaks, SonarCloud |
 | Pipeline time | Under 5 minutes; the `dotnet` job takes about 4 |
 
 The strangler approach works: each PR moved one slice, retired its procedures and kept the old ones as an oracle in `ReferenceProcedures`. What is left is mostly money (payments, refunds, ledger), the jobs that depend on it, and the places where the .NET side was built for one replica.
