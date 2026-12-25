@@ -1,18 +1,18 @@
 # Technical debt review
 
-Review of the system as it stands on 21 December 2026, after the cart moved to .NET (PR 142). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
+Review of the system as it stands on 24 December 2026, after the checkout moved to .NET and its procedures were retired (PR 152). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
 
 ## 1. Where the system stands
 
 | Area | State |
 |---|---|
-| .NET API | 11 bounded contexts (about 11 000 lines of code, about 10 500 of tests), vertical slices, 1 050 tests |
-| Express API | 5 modules left: `checkout`, `orders`, `payments`, `dashboard`, `audit` (about 2 500 lines) |
-| Database | SQL Server, 48 migrations, 48 procedures and 21 table functions still hold rules |
-| Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
-| Quality gates | 20 CI checks, tSQLt, procedure coverage 48 of 48, architecture tests, gitleaks, SonarCloud |
+| .NET API | 12 bounded contexts, vertical slices, 1 165 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders and returns are served here |
+| Express API | `payments` (attempts, proofs, review, cash, refunds), the dashboard export, the `admin/system` routes and the jobs runner |
+| Database | SQL Server, 58 migrations, 38 procedures and 9 functions |
+| Edge | nginx routes by path, and for some admin reads by method, to Express or .NET; coarse `limit_req` per IP |
+| Quality gates | 20 CI checks, tSQLt, procedure coverage 38 of 38, architecture tests, gitleaks, SonarCloud |
 
-The strangler approach works: each PR moved one slice, retired its procedures and kept the old ones as an oracle in `ReferenceProcedures`. The debt below is mostly the cost of running two backends and two rule sets at the same time, plus a few places where the .NET side was built for one replica.
+The strangler approach works: each PR moved one slice, retired its procedures and kept the old ones as an oracle in `ReferenceProcedures`. What is left is mostly money (payments, refunds, ledger), the jobs that depend on it, and the places where the .NET side was built for one replica.
 
 ## 2. Debt that exists today
 
@@ -20,16 +20,18 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-02 | **Reserved stock is written only by a procedure, and the cart code calls it by `EXEC`.** Correct today (ownership chaining), but it is the last place where C# depends on a stored procedure to change state. | M | `CartLinesWriter.ReleaseReservation` | Phase 5: give `Reservations` and `ReservationLines` to the .NET role and write the stock inside the same EF transaction with the existing ordered locks. |
-| TD-03 | **Express still owns the payments.** Proofs, review, cash and refunds run through procedures; the order they pay is now created by .NET. | H | `backend/src/modules/payments` | Phase 6. |
+| TD-02 | **Two procedures are still called from C#.** The cart and the checkout release a reservation with `SP_Inventory_ReleaseCartReservation`, and cancelling an order runs `SP_Orders_CancelPending`, although the rest of the reservation is already written in C#. | M | `ReservationWriter`, `CartLinesWriter`, `OrderWriter` | The release has no other caller: move it into the same transaction and retire it (step 1 of section 7). The cancellation is shared with payment procedures and moves with phase 6. |
+| TD-03 | **Express still owns the payments.** Proofs, review, cash and refunds run through procedures; the order they pay is created by .NET. | H | `backend/src/modules/payments` | Phase 6. |
 | TD-04 | **Rate limiting is per process.** `MemoryRateLimitStore` is a dictionary behind one `lock`. Two replicas double every limit, and a restart resets them. Already recorded as risk 10. | M | `WebKernel/RateLimiting/MemoryRateLimitStore.cs` | Phase 7: shared store (see section 5.2). |
 | TD-06 | **Anonymous writes create rows.** Every new visitor token that sets a line creates a `Carts` row (and a `CartItems` row). Purge exists (`SP_Retention_Purge`) but there is no cap per IP on carts created, and no metric on the purge result. **[inferred]** from the code path. | M | `CartLinesWriter.CreateCart`, `R0344__SP_Retention_Purge.sql` | Cap creations per IP per hour; export the purge counters as metrics and alert on growth. |
-| TD-10 | **Test data cleanup is by hand.** Each test class deletes its own rows with `DELETE ... WHERE Email = ...`. A missed table leaves rows that break a later class; the suite shares one database, so it cannot run in parallel. | M | `CouponAdministrationTests`, `CartLinesTests` (`Cleanup`) | Move to a per-class schema snapshot or `Respawn` (already in the plan, section 3.12), then allow collection parallelism. |
+| TD-10 | **Test data cleanup is by hand.** Test classes delete their own rows. A missed table leaves rows that break a later class; the classes share one database, so they cannot run in parallel. The full suite took between 50 and 90 minutes on a developer machine. | M | `[Collection(SharedDatabase.Name)]` in `dotnet/tests/ShopCart.Host.Tests` | A database per collection, or `Respawn` (plan, section 3.12), then allow collection parallelism. |
 | TD-11 | **Secret scanner noise.** Two PRs in a row failed `secrets` on dummy literals in tests (a UUID, an idempotency key), and each fix grew the allowlist in `.gitleaks.toml`. | L | `.gitleaks.toml` | Build such values from a helper (`Guid.NewGuid()` at run time, or a prefix concatenated in code) so no literal is ever committed; keep the allowlist for historical commits only. |
-| TD-12 | **A flaky Windows job.** `windows-smoke` failed once on a dashboard-pages test and passed on re-run. Flakiness teaches people to re-run instead of read. | L | PR 141 history | Find the timing dependency (probably a fixed wait) and replace it with a condition wait; quarantine rule: a test that flakes twice is fixed or removed within a week. |
+| TD-12 | **A flaky Windows job.** `windows-smoke` failed once on a dashboard-pages test and passed on re-run. It has not been seen again. | L | PR 141 history | Find the timing dependency and replace it with a condition wait; a test that flakes twice is fixed or removed within a week. |
 | TD-13 | **Raw SQL inside EF contexts.** The cart, coupons and inventory slices use `SqlQuery` and `ExecuteSql` for locking and set-based updates. It is the right call for `UPDLOCK`, but column aliases must match record property names by hand, and a rename compiles and fails at run time. | L | `CartDbContext`, `CartLinesWriter` | Keep raw SQL, but give each query a test that runs it once (most already do through the HTTP tests); add a naming analyser rule later. |
-| TD-14 | **Repeated wiring.** `AddX(_ => DatabaseSettings.ConnectionString(builder.Configuration))` is written nine times in `Program.cs`; each module registers its own `DbContext`. | L | `Program.cs` | One `AddShopCartData(connectionString)` that registers the pool settings once. |
-| TD-15 | **Generated and local-only documents.** The refactor plan (`08`) is git-excluded, so the roadmap that drives the work is not in the repository and cannot be reviewed in a PR. | L | `.git/info/exclude` | Publish a trimmed roadmap in `docs/progress/ROADMAP.md`, keeping the research notes local. |
+| TD-14 | **Repeated wiring.** `DatabaseSettings.ConnectionString(builder.Configuration)` appears eleven times in `Program.cs`; each module registers its own `DbContext`. | L | `Program.cs` | One `AddShopCartData(connectionString)` that registers the pool settings once. |
+| TD-15 | **The roadmap in the repository is obsolete.** `ROADMAP.md` and `STATUS.md` still describe the deadlines of the original challenge (last update 9 November), and the plan that drives the work is local only. | M | `docs/progress/ROADMAP.md`, `docs/progress/STATUS.md`, `.git/info/exclude` | Replace both with the phases of section 7; keep the research notes local. |
+| TD-16 | **Express reads that nobody can reach.** nginx sends the `GET` dashboard reports to .NET, but Express still declares the five routes and their tests. | L | `backend/src/modules/dashboard`, `nginx.conf` (`admin_reads_upstream`) | Remove the routes and keep what the export uses. |
+| TD-17 | **A procedure that only tests call.** Neither backend calls `SP_PaymentMethods_List` any more; a .NET parity test and tSQLt still do. | L | `R0336__SP_PaymentMethods_List.sql` | Retire it with the next migration and move it to the reference procedures. |
 
 ## 3. Debt the next phases will create
 
@@ -37,9 +39,8 @@ Each item names the pending phase (numbering of the refactor plan) that should a
 
 | Id | Future debt | Risk if ignored | Phase that settles it |
 |---|---|---|---|
-| FD-01 | **Express and .NET both write orders.** While checkout is in Express and the cart is in .NET, a cart is read by .NET and consumed by an Express procedure. A schema change to `CartItems` must be released in both at once. | A migration breaks one side silently; the e2e suite is the only guard. | **5 · Orders and prices.** Move `PlaceOrder`, `CartTotals` and reservation together so the cart has a single writer and reader. |
-| FD-02 | **Money rules in a procedure that nobody can step through.** Payment, refund and ledger rules live in procedures; the order totals are already C#. | A refund or partial-return feature (needed by phase 6) is built on top of code that is hard to change. | **5** (pricing, coupons) then **6** (payments, refunds, ledger). |
-| FD-03 | **No outbox.** Order placement, payment confirmation and e-mail or panel notifications will need to be atomic with the order. Without an outbox they become "commit, then call", which loses events on a crash. | Lost confirmations and double sends once payments are real. | **5** (the plan lists "outbox"). Build it before the first notification. |
+| FD-02 | **Money rules in procedures that nobody can step through.** Payment, refund and ledger rules live in SQL; the order totals are already C#. | Changes to refunds or payments are built on the hardest code to change. | **6 · Payments.** |
+| FD-03 | **No outbox.** Payment confirmation and e-mail or panel notifications need to be atomic with the order. Without an outbox they become "commit, then call", which loses events on a crash. | Lost confirmations and double sends once payments are real. | **6.** It was planned for phase 5 and was not built, as nothing consumes events yet. Build it with the first consumer, before the first notification. |
 | FD-04 | **Jobs run in Node.** The purge, expiry and release jobs live in `backend/src/platform/jobs` and rely on `sp_getapplock`. When Express goes away, so do they. | Reservations stop expiring on the day Express is switched off. | **7 · Platform and scale.** Move them to a hosted service in .NET with the same lock, before **8** removes Express. |
 | FD-05 | **Retiring the procedures retires their tests.** tSQLt tests go with the procedures, and their cases move to xUnit. Each move so far lost cases (cart tests 100 → 8, 190 −6, 240 −2) that were rewritten as HTTP tests. | Edge cases that only a procedure test covered (for example error codes 50404 vs 50422) disappear without notice. | Keep the rule from the plan: a tSQLt file is deleted only when its equivalent passes, and list the cases moved in the PR. |
 | FD-06 | **Pickup slots and capacity (phase 9) need a new lock.** Slot quotas are another counted resource next to stock; two counters in two transactions invite deadlocks. | Overselling slots, or a lock-order deadlock between stock and slot. | **9.** Reuse the "lock in ascending id order, one conditional update" pattern; document one global lock order (slot, then stock). |
@@ -65,11 +66,9 @@ Checked against the code. What is already good is listed first so it is not "fix
 
 | Id | Finding | Sev | Fix |
 |---|---|---|---|
-| SEC-02 | No `Strict-Transport-Security` found in `nginx.conf` or `Program.cs`. TLS probably ends in front of the stack, so check where it is set. **[inferred]** | M | Add HSTS (`max-age=31536000; includeSubDomains`) at the TLS terminator; test it in the e2e suite. |
-| SEC-03 | Access tokens cannot be revoked before they expire (stateless HMAC). A stolen token works for its whole lifetime, even after sign-out or deactivation. | M | Keep the lifetime short (5 to 10 minutes), and check `IsActive` and a per-user `TokenVersion` on sensitive routes (orders, payments, staff writes), not on every read. |
+| SEC-02 | No `Strict-Transport-Security` in `nginx.conf` or in the .NET application. TLS probably ends in front of the stack, so check where it is set. **[inferred]** | M | Add HSTS (`max-age=31536000; includeSubDomains`) at the TLS terminator; test it in the e2e suite. |
+| SEC-03 | Access tokens cannot be revoked before they expire (stateless HMAC, 15 minutes by default, `ACCESS_TOKEN_MINUTES`). A stolen token works for that long, even after sign-out or deactivation. | M | Check `IsActive` and a per-user `TokenVersion` on sensitive routes (orders, payments, staff writes), not on every read. |
 | SEC-04 | One shared HMAC secret signs tokens in Express and .NET until Express is gone. | L | Fine while both exist; once Express stops issuing or verifying, move to asymmetric keys (ES256) so only the identity slice holds the private key. |
-| SEC-05 | `X-Cart-Token` is a bearer secret for an anonymous cart. It travels in a header, which is fine, but it is also logged if a proxy logs headers. **[inferred]** | L | Confirm nginx `log_format` does not print it; add it to the redaction list. |
-| SEC-07 | Dependency posture: NuGet audit is pinned and images are scanned. Dependabot groups minor and patch updates. | L | Add a weekly job that fails on a high-severity advisory in `npm audit` and `dotnet list package --vulnerable` (the `audit` check exists; confirm it covers .NET). |
 | SEC-08 | Money endpoints (phase 6) will need replay protection on webhooks (signature, timestamp window, event-id table). The table exists in the purge job (`Webhooks`); the verification code is part of the pending work. | M | Treat as phase 6 acceptance criteria, with a test that replays a captured webhook. |
 | SEC-09 | Staff endpoints have rate limits by account; deactivated accounts are rejected at sign-in. Confirm that a deactivated staff account's **existing** access token stops working (see SEC-03). | M | Same fix as SEC-03. |
 
@@ -92,14 +91,14 @@ Checked against the code. What is already good is listed first so it is not "fix
 
 ### 5.3 Idempotency under load
 
-Every idempotent request does at least two round trips (claim, then store the response) and holds an update lock on a key row. That is right for orders and payments. For the cart it is optional, so keep it optional. For the claim step, set a lock timeout (`SET LOCK_TIMEOUT 2000`) so a stuck `InProgress` row turns into a quick 409 instead of a hung request. Check that `ProcessingStartedAt` has a staleness window for a crashed process **[inferred: the column exists; confirm the rule in the store]**.
+Every idempotent request does at least two round trips (claim, then store the response) and holds an update lock on a key row. That is right for orders and payments. For the cart it is optional, so keep it optional. An abandoned `InProgress` row is already taken over after a fixed age (`SqlIdempotencyStore`), and the command timeout bounds the wait on the lock.
 
 ### 5.4 Hot-row contention for drops (FD-08)
 
 All writers of one product's stock hit one `Variants` row (the stock holder), by design, because the packs share units. This is correct and simple, and it is limited to the throughput of one row lock: roughly the inverse of the transaction time.
 
 - Keep the transaction as short as it is now: lock, one update, two inserts, commit. Do not add a call to another service inside it.
-- Turn on `READ_COMMITTED_SNAPSHOT` (check the current setting first) so readers of the catalogue never wait for the writers.
+- `READ_COMMITTED_SNAPSHOT` is already on (`db:migrate` sets it and `db:verify` checks it), so readers of the catalogue do not wait for the writers.
 - If a drop needs more than a few hundred reservations per second on one product, split the stock into N buckets (`StockBuckets` rows summing to the on-hand total), reserve from a bucket picked by cart id modulo N, and fall back to the other buckets when one is empty. Do it only when a load test shows the need.
 - Pre-orders (phase 11) can avoid the hot row altogether: accept the order against a counter in memory or in a queue, then confirm in batches.
 
@@ -125,32 +124,30 @@ All writers of one product's stock hit one `Variants` row (the stock holder), by
 
 ## 6. Optimisations and improvements, in order of value
 
-1. ~~Readiness probe, connection settings and lock-timeout mapping~~ (done, see section 9).
-2. ~~Combine IP and visitor in the rate limit~~ (done, see section 9).
-3. **Token-version check on sensitive routes** (SEC-03). The two-account idempotency test is done.
-4. **Respawn-style cleanup and parallel test collections** (TD-10). Cuts the suite time and ends manual `DELETE` blocks. The full suite takes long enough today that it runs in the background.
+1. **Token-version check on sensitive routes** (SEC-03), before the payment endpoints move.
+2. **Faster test suite** (TD-10): isolated data per collection and parallel collections. It is now the slowest step of every PR.
+3. **A small load test** (k6 or `NBomber`, one scenario: 200 carts reserving 20 hot variants) with a pass threshold on errors and p95, now that the whole purchase path is in one backend.
+4. **Metrics that matter**: reservation conflicts (409), deadlock retries, idempotency replays, purge counts, p95 per route.
 5. **Build dummy secrets at run time** (TD-11) so the allowlist stops growing.
 6. **Shard the in-memory limiter** (5.2, step 1).
 7. **Catalogue cache and `ETag`** before the storefront phase.
-8. **Metrics that matter**: reservation conflicts (409), deadlock retries, idempotency replays, purge counts, p95 per route. The OpenTelemetry setup is there; add the few counters above and one dashboard.
-9. **A small load test in CI** (k6 or `NBomber`, one scenario: 200 carts reserving 20 hot variants) with a pass threshold on errors and p95. The plan already asks for a drop test in phase 11; start it earlier with a small version.
-10. **Publish the roadmap** (TD-15) and keep this file as the debt register: when an item is fixed, move it to a "closed" table with the PR number.
 
-## 7. Proposed order of the pending phases
+## 7. Next steps
 
-The refactor plan has the phases; this is the order that retires the most debt per step.
+| Step | Work | Debt it closes |
+|---|---|---|
+| 1 | **PR 5.6, end of phase 5.** Release reservations in C# and retire `SP_Inventory_ReleaseCartReservation`; retire `SP_PaymentMethods_List`, which only tests call; remove the unreachable dashboard reads from Express | TD-02 (release half), TD-16, TD-17 |
+| 2 | **PR 6.1.** Payment reads in .NET: order payment, bank accounts, pending deposits, cash and refund lists | TD-03 (partly) |
+| 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owns | TD-03 (partly) |
+| 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction; token-version check and outbox | TD-03, FD-02, FD-03, SEC-03, SEC-09 |
+| 5 | **PR 6.4.** Refunds and order cancellation in C#; retire the payment procedures | TD-02, FD-02 |
+| 6 | **7 · Platform and scale.** Jobs as .NET hosted services, shared rate limit, object storage, retention | TD-04, TD-06, FD-04 |
+| 7 | **8 · Closure.** Dashboard export and `admin/system` in .NET, Express and the Node runner removed | FD-05, FD-10, TD-14 |
+| 8 | 9, 10, 11 (product and storefront), then 13 (ERP) | FD-06, FD-07, FD-08, FD-09 |
 
-| Step | Phase | Why now | Debt it closes |
-|---|---|---|---|
-| 1 | Hardening PR (no phase), **done** except TD-11 | Cheap, independent, protects every later step | TD-05, TD-07, TD-08, TD-09, SEC-01, SEC-06 (closed); TD-11 open |
-| 2 | **5 · Orders and prices** (`SP_Cart_Get`, `FU_Cart_Totals`, reservation, `PlaceOrder`) | The cart is already in .NET; the checkout is the next hop and the biggest remaining procedure | TD-02, TD-03, FD-01, FD-02, FD-03 |
-| 3 | **6 · Payments** | Needs the outbox and the money rules from step 2 | SEC-08, FD-02 |
-| 4 | **7 · Platform and scale** | Jobs and the shared limiter must exist before Express goes | TD-04, TD-06, FD-04 |
-| 5 | **8 · Closure** | Only now can procedures and Express be removed safely | FD-05, FD-10, TD-14 |
-| 6 | 9, 10, 11 (product and storefront) | Each adds load and a counted resource; the earlier steps make them cheap | FD-06, FD-07, FD-08 |
-| 7 | 13 (ERP) | Builds on one inventory ledger | FD-09 |
+Card payments are part of phase 6 in the plan, but no provider is integrated today. Decide whether they are still wanted before PR 6.3, because they bring webhooks and replay protection (SEC-08) with them.
 
-The single most valuable next phase is **5**. It removes the double rule set (TD-01), the last procedure call from C# (TD-02) and the largest block of unreviewed logic (TD-03), and it makes the outbox (FD-03) possible before any payment code is written.
+Independent of the phases, one documentation PR should replace the obsolete roadmap and status (TD-15).
 
 ## 8. How to keep this document honest
 
@@ -162,6 +159,9 @@ The single most valuable next phase is **5**. It removes the double rule set (TD
 
 | Id | What was done | Where |
 |---|---|---|
+| TD-01, FD-01 | The checkout, the order and the payment method list are served by .NET, so a cart has one writer and one reader, and the SQL copy of the pricing rules is gone. | PR 150, PR 152 |
+| SEC-05 | nginx declares no `log_format`, and the default one does not print request headers such as `X-Cart-Token`. | `nginx.conf` |
+| SEC-07 | NuGet audit runs on every restore, transitive packages included, and any warning fails the build. | `Directory.Build.props` |
 | TD-05, SEC-01 | A visitor now counts against its own token **and** against its address, with three times the limit of one visitor so several people behind one network do not block each other. A client that sends a new token on every request reaches that ceiling and gets 429. | `RateLimitFilter`, `RateLimitTests` |
 | TD-07 | `GET /health/ready` runs `SELECT 1` with a 2 s limit and answers 200 or 503 with no detail. `GET /health/live` no longer runs any check. | `DatabaseReadyCheck`, `HealthEndpointsTests` |
 | TD-08 | The original finding was partly wrong: every context already used `EnableRetryOnFailure`, which retries deadlocks. What was missing and is now set: connection retry (3 tries, 3 s apart), a 15 s connect timeout, a 15 s command timeout, and a 503 with `Retry-After` and code `SERVICE_BUSY` when a deadlock, a lock timeout or a command timeout survives the retries. | `DatabaseSettings`, `DatabaseBusyExceptionHandler` |

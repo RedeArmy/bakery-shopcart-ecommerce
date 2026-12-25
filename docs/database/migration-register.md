@@ -1199,7 +1199,7 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Recreate the objects from the git history |
 | Tests | `CheckoutConfirmTests`, `PricingParityTests`, the tSQLt, concurrency and integration suites |
 | Author, date | Eder Yafeth Garcia Quiroa, 24 December 2026 |
-| Pull request | Pending |
+| Pull request | #152 |
 | Reviewer | Repository owner |
 
 ## 6. Verification evidence
