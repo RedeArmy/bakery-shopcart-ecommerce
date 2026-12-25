@@ -95,7 +95,7 @@ public sealed class ListUsersTests(ShopCartDatabaseFixture database) : IAsyncLif
         celia["roleName"]!.GetValue<string>().ShouldBe("Customer");
         celia.Select(pair => pair.Key).Order().ShouldBe(["createdAt", "email", "fullName", "idRole", "idUser", "isActive", "lockedUntil", "phone", "roleName"]);
         reply.Body.ToJsonString().ShouldNotContain("hash-secreto");
-        var rosa = (await ApiClient.GetAsync(database, Path + "?search=rosa", Administrator)).Body!["items"]![0]!.AsObject();
+        var rosa = (await ApiClient.GetAsync(database, Path + "?search=rosa@listusers.test", Administrator)).Body!["items"]![0]!.AsObject();
         ((string)rosa["createdAt"]!).ShouldBe("2026-03-01T10:00:00.120Z");
         rosa["lockedUntil"].ShouldBeNull();
     }

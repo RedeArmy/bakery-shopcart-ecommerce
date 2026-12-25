@@ -119,8 +119,7 @@ public sealed class CartLinesTests(ShopCartDatabaseFixture database) : IAsyncLif
 
     private static async Task<ApiWriteResponse> SendAsync(ShopCartDatabaseFixture database, HttpMethod method, string path, string? token, string? json, string? visitor, string? key = null, bool withKey = true)
     {
-        await using var factory = new DatabaseApiFactory(database.ConnectionString);
-        using var client = factory.CreateClient();
+        using var client = database.CreateClient();
         using var request = new HttpRequestMessage(method, path);
         if (token is not null)
         {
