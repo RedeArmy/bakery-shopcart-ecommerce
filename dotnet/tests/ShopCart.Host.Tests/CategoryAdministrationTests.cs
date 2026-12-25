@@ -91,7 +91,7 @@ public sealed class CategoryAdministrationTests(ShopCartDatabaseFixture database
     [Fact]
     public async Task An_account_that_is_no_longer_an_administrator_changes_nothing()
     {
-        await database.ExecuteAsync("UPDATE dbo.Users SET IsActive = 0 WHERE Email = N'admin@categorias.test'");
+        await database.ExecuteAsync("UPDATE dbo.Users SET IDRole = 1 WHERE Email = N'admin@categorias.test'");
 
         var reply = await CreateAsync(Body("Prueba cat sin permiso"));
 

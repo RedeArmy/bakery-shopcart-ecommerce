@@ -24,13 +24,20 @@ internal static class TestTokens
         string algorithm = SecurityAlgorithms.HmacSha256,
         TimeSpan? lifetime = null,
         bool withRole = true,
-        string? keyId = null)
+        string? keyId = null,
+        int? version = null)
     {
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object> { ["sub"] = subject };
         if (withRole)
         {
             claims["role"] = role;
+        }
+
+        // Sin «ver», como los tokens emitidos antes de existir la versión
+        if (version is not null)
+        {
+            claims["ver"] = version;
         }
 
         var descriptor = new SecurityTokenDescriptor

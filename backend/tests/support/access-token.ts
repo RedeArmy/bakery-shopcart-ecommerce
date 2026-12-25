@@ -11,7 +11,10 @@ export async function signAccessToken(
   options: { now?: Date; minutes?: number; keyId?: string } = {},
 ): Promise<string> {
   const issuedAt = Math.floor((options.now ?? new Date()).getTime() / 1000);
-  return new SignJWT({ role: claims.role })
+  return new SignJWT({
+    role: claims.role,
+    ...(claims.version === undefined ? {} : { ver: claims.version }),
+  })
     .setProtectedHeader(
       options.keyId === undefined ? { alg: 'HS256' } : { alg: 'HS256', kid: options.keyId },
     )

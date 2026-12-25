@@ -51,7 +51,7 @@ internal sealed class VerifySecondFactorHandler(
             return Result.Failure<SessionResponse>(SignInRules.LockedOrDisabled);
         }
 
-        var profile = new ProfileRow(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, IsGuest: false);
+        var profile = new ProfileRow(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, IsGuest: false, account.TokenVersion);
         return Result.Success(issuer.Build(profile, refresh.Token));
     }
 }

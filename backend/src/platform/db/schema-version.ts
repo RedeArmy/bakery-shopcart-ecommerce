@@ -7,7 +7,7 @@ import type { Database } from './pool.js';
  * que exige la migración nueva; una variable se olvidaría y dejaría pasar un esquema atrasado.
  * Súbala al añadir código que dependa de una migración posterior (hay una prueba que impide pasarse de la última).
  */
-export const REQUIRED_SCHEMA_VERSION = 10;
+export const REQUIRED_SCHEMA_VERSION = 61;
 
 type ProcedureExecutorFactory = typeof createProcedureExecutor;
 

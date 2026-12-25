@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ShopCart.Identity.Infrastructure;
 
 /// <summary>Lo que hace falta de una cuenta para comprobar una contraseña.</summary>
-internal sealed record Credentials(int Id, string RoleName, string Email, string PasswordHash, string FullName, string? Phone, bool IsActive, DateTime? LockedUntil);
+internal sealed record Credentials(int Id, string RoleName, string Email, string PasswordHash, string FullName, string? Phone, bool IsActive, DateTime? LockedUntil, int TokenVersion);
 
 /// <summary>El perfil de una cuenta: lo que muestra el contrato (<c>UserProfile</c>), sin el hash.</summary>
-internal sealed record ProfileRow(int Id, string RoleName, string Email, string FullName, string? Phone, bool IsActive, bool IsGuest);
+internal sealed record ProfileRow(int Id, string RoleName, string Email, string FullName, string? Phone, bool IsActive, bool IsGuest, int TokenVersion);
 
 /// <summary>Un token de refresco guardado, tal como está ahora.</summary>
 internal sealed record StoredRefreshToken(long Id, int UserId, Guid Family, DateTime? RevokedAt, DateTime ExpiresAt);
@@ -30,7 +30,7 @@ internal sealed class SessionStore(SessionDbContext database)
     public async Task<Credentials?> FindCredentialsAsync(string email, CancellationToken cancellationToken) =>
         (await database.Database
             .SqlQuery<Credentials>($"""
-                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil
+                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil, u.TokenVersion
                 FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
                 WHERE u.Email = {email} AND u.IsGuest = 0
                 """)
@@ -39,7 +39,7 @@ internal sealed class SessionStore(SessionDbContext database)
     public async Task<Credentials?> FindCredentialsByIdAsync(int id, CancellationToken cancellationToken) =>
         (await database.Database
             .SqlQuery<Credentials>($"""
-                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil
+                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil, u.TokenVersion
                 FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
                 WHERE u.IDUser = {id} AND u.IsGuest = 0
                 """)
@@ -48,7 +48,7 @@ internal sealed class SessionStore(SessionDbContext database)
     public async Task<ProfileRow?> FindProfileAsync(int id, CancellationToken cancellationToken) =>
         (await database.Database
             .SqlQuery<ProfileRow>($"""
-                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.FullName, u.Phone, u.IsActive, u.IsGuest
+                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.FullName, u.Phone, u.IsActive, u.IsGuest, u.TokenVersion
                 FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
                 WHERE u.IDUser = {id}
                 """)
@@ -111,6 +111,8 @@ internal sealed class SessionStore(SessionDbContext database)
         {
             // Un token ya rotado o revocado que vuelve a presentarse indica que fue robado: se invalida toda la familia
             await RevokeFamilyAsync(current.Family, now, cancellationToken);
+            // Quien lo robó puede tener también un token de acceso: dejan de valer los que ya salieron
+            await database.Database.ExecuteSqlAsync($"UPDATE dbo.Users SET TokenVersion = TokenVersion + 1 WHERE IDUser = {current.UserId}", cancellationToken);
             return (RotateOutcome.ReuseDetected, current.UserId);
         }
 
@@ -138,11 +140,14 @@ internal sealed class SessionStore(SessionDbContext database)
     }
 
     /// <summary>
-    /// Cierra la sesión del token: revoca toda su familia. Poseer el token es la prueba de que la sesión es suya. Repetirlo, o cerrarla con
+    /// Cierra la sesión del token: revoca toda su familia y deja sin efecto los tokens de acceso de la cuenta (las otras sesiones los
+    /// renuevan con su refresco). Poseer el token es la prueba de que la sesión es suya. Repetirlo, o cerrarla con
     /// un token desconocido, no es un error: el resultado es el mismo.
     /// </summary>
     public Task RevokeFamilyByTokenAsync(string hash, DateTime now, CancellationToken cancellationToken) =>
         database.Database.ExecuteSqlAsync($"""
+            UPDATE dbo.Users SET TokenVersion = TokenVersion + 1
+            WHERE IDUser = (SELECT IDUser FROM dbo.RefreshTokens WHERE TokenHash = {hash} AND RevokedAt IS NULL);
             UPDATE dbo.RefreshTokens SET RevokedAt = {now}
             WHERE RevokedAt IS NULL AND IDFamily = (SELECT IDFamily FROM dbo.RefreshTokens WHERE TokenHash = {hash})
             """, cancellationToken);

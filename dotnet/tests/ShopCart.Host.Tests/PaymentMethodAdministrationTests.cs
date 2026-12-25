@@ -107,7 +107,7 @@ public sealed class PaymentMethodAdministrationTests(ShopCartDatabaseFixture dat
     [Fact]
     public async Task A_token_of_an_account_that_is_no_longer_an_administrator_changes_nothing()
     {
-        await database.ExecuteAsync("UPDATE dbo.Users SET IsActive = 0 WHERE Email = N'admin@pagos.test'");
+        await database.ExecuteAsync("UPDATE dbo.Users SET IDRole = 1 WHERE Email = N'admin@pagos.test'");
         var before = await CountAsync();
 
         var reply = await CreateAsync(Body("Prueba sin permiso"));

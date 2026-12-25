@@ -18,7 +18,7 @@ public sealed record SetUserStatusCommand(int Actor, int Id, bool IsActive);
 public sealed record UserStatusResponse(int IdUser, bool IsActive);
 
 /// <summary>
-/// Desactivar revoca todas las sesiones de la cuenta, porque un token de refresco vigente permitiría seguir operando con una cuenta
+/// Desactivar revoca todas las sesiones de la cuenta y sus tokens de acceso, porque un token de refresco vigente permitiría seguir operando con una cuenta
 /// que ya no debe poder entrar; reactivar limpia el bloqueo. Repetir el mismo estado no cambia nada ni anota nada.
 /// </summary>
 internal sealed class SetUserStatusHandler(AccountAdministrationDbContext database, IClock clock)
@@ -54,7 +54,7 @@ internal sealed class SetUserStatusHandler(AccountAdministrationDbContext databa
                 }
                 else
                 {
-                    await database.Database.ExecuteSqlAsync($"UPDATE dbo.Users SET IsActive = 0 WHERE IDUser = {id}", token);
+                    await database.Database.ExecuteSqlAsync($"UPDATE dbo.Users SET IsActive = 0, TokenVersion = TokenVersion + 1 WHERE IDUser = {id}", token);
                     var now = clock.UtcNow.UtcDateTime;
                     await database.Database.ExecuteSqlAsync(
                         $"UPDATE dbo.RefreshTokens SET RevokedAt = {now} WHERE IDUser = {id} AND RevokedAt IS NULL", token);

@@ -16,9 +16,29 @@ export function requireUser(req: Request): AccessClaims {
   return user;
 }
 
-/** Verifica el access token. Si es opcional, una petición sin token pasa como visitante; uno inválido nunca pasa. */
+/** El estado de una cuenta: null si no existe. */
+export type AccountState = (
+  idUser: number,
+) => Promise<{ isActive: boolean; tokenVersion: number } | null>;
+
+const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// El personal ve datos de otros y una escritura cambia algo: ahí se consulta la cuenta, igual que en el backend .NET
+const needsCurrentAccount = (claims: AccessClaims, method: string): boolean =>
+  claims.role !== 'Customer' || !SAFE_METHODS.has(method);
+
+async function isCurrent(accounts: AccountState, claims: AccessClaims): Promise<boolean> {
+  const account = await accounts(claims.idUser);
+  return account !== null && account.isActive && account.tokenVersion === (claims.version ?? 0);
+}
+
+/**
+ * Verifica el access token. Si es opcional, una petición sin token pasa como visitante; uno inválido nunca pasa. Un token de una cuenta
+ * desactivada o de una versión anterior deja de valer antes de vencer.
+ */
 export function createAuthenticate(
   tokens: TokenService,
+  accounts: AccountState,
   options: { optional?: boolean } = {},
 ): RequestHandler {
   return async (req, res, next) => {
@@ -32,7 +52,10 @@ export function createAuthenticate(
     }
     const token = BEARER.exec(header)?.[1];
     const claims = token === undefined ? null : await tokens.verifyAccess(token);
-    if (claims === null)
+    if (
+      claims === null ||
+      (needsCurrentAccount(claims, req.method) && !(await isCurrent(accounts, claims)))
+    )
       throw new AppError(401, 'TOKEN_INVALID', 'The access token is invalid or expired');
     res.locals['user'] = claims;
     next();

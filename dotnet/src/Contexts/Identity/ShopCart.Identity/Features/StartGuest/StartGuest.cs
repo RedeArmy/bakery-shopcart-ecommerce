@@ -24,7 +24,7 @@ internal sealed class StartGuestHandler(GuestStore store, RefreshTokens refreshT
         var refresh = refreshTokens.Issue(clock.UtcNow.UtcDateTime);
         var (id, email) = await store.CreateWithSessionAsync(refresh, cancellationToken);
         // El perfil se arma con lo que se acaba de guardar: el rol de la vista es siempre el de cliente y el nombre, el provisional
-        var profile = new ProfileRow(id, AccessRoles.Customer, email, GuestRules.PlaceholderName, null, IsActive: true, IsGuest: true);
+        var profile = new ProfileRow(id, AccessRoles.Customer, email, GuestRules.PlaceholderName, null, IsActive: true, IsGuest: true, TokenVersion: 0);
         return Result.Success(sessions.Build(profile, refresh.Token));
     }
 }
