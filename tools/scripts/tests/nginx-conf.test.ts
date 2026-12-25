@@ -142,6 +142,10 @@ describe('docker/nginx/nginx.conf', () => {
     '= /api/v1/admin/audit-log',
     '~ ^/api/v1/admin/dashboard/(?:summary|sales|sales-by-category|top-products|abandoned-carts)$',
     '~ ^/api/v1/addresses/[^/]+$',
+    '= /api/v1/bank-accounts',
+    '~ ^/api/v1/(?:admin/)?orders/[^/]+/payment$',
+    '~ ^/api/v1/admin/payments/(?:deposits|cash)$',
+    '= /api/v1/admin/refunds',
     '= /api/v1/admin/bank-accounts',
     '~ ^/api/v1/admin/bank-accounts/[^/]+$',
     '= /api/v1/admin/branches',
@@ -185,9 +189,37 @@ describe('docker/nginx/nginx.conf', () => {
     expect(pattern.test('/api/v1/admin/dashboard/summary/extra')).toBe(false);
   });
 
-  // Leer, cancelar y cambiar de estado un pedido es de .NET; pagar y devolver siguen en Express
-  it('sends the order routes to .NET and leaves payments in Express', () => {
-    const orders = locations.find((candidate) => candidate.selector.includes('?orders'));
+  // Subir y revisar comprobantes, confirmar el efectivo y cerrar un reembolso siguen en Express: ninguna ruta de .NET debe atraparlos
+  it('keeps the payment writes and the proof downloads in Express', () => {
+    const dotnet = locations.filter(({ body }) =>
+      /proxy_pass http:\/\/dotnet_upstream;/.test(body),
+    );
+    const caught = (path: string) =>
+      dotnet.some(({ selector }) =>
+        selector.startsWith('~ ')
+          ? new RegExp(selector.slice(2)).test(path)
+          : selector === `= ${path}`,
+      );
+    for (const path of [
+      'orders/5/payment/attempts',
+      'orders/5/payment/proofs',
+      'orders/5/payment/proofs/7',
+      'admin/payments/9/proofs/7',
+      'admin/payments/9/approve',
+      'admin/payments/9/confirm-cash',
+      'admin/payments/9/reject',
+      'admin/refunds/3',
+    ]) {
+      expect(caught(`/api/v1/${path}`)).toBe(false);
+    }
+    for (const path of ['orders/5/payment', 'admin/orders/5/payment', 'admin/payments/cash']) {
+      expect(caught(`/api/v1/${path}`)).toBe(true);
+    }
+  });
+
+  // La expresión de los pedidos no alcanza los pagos, que tienen su propia ubicación
+  it('sends the order routes to .NET with an expression that leaves the payments out', () => {
+    const orders = locations.find((candidate) => candidate.selector.includes('?orders(?:'));
     const pattern = new RegExp(orders?.selector.replace(/^~ /, '') ?? '');
     for (const path of [
       'orders',

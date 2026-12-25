@@ -8,8 +8,13 @@ using ShopCart.Payments.Features;
 using ShopCart.Payments.Features.CreateBankAccount;
 using ShopCart.Payments.Features.CreatePaymentMethod;
 using ShopCart.Payments.Features.DeactivatePaymentMethod;
+using ShopCart.Payments.Features.GetOrderPayments;
+using ShopCart.Payments.Features.ListActiveBankAccounts;
 using ShopCart.Payments.Features.ListBankAccounts;
+using ShopCart.Payments.Features.ListCashPayments;
+using ShopCart.Payments.Features.ListDeposits;
 using ShopCart.Payments.Features.ListPaymentMethods;
+using ShopCart.Payments.Features.ListRefunds;
 using ShopCart.Payments.Features.UpdateBankAccount;
 using ShopCart.Payments.Features.UpdatePaymentMethod;
 using ShopCart.Payments.Infrastructure;
@@ -27,6 +32,14 @@ public static class PaymentsModule
         services.AddDbContext<PaymentsDbContext>((provider, options) => options
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddDbContext<PaymentReadsDbContext>((provider, options) => options
+            .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddScoped<IQueryHandler<ListActiveBankAccountsQuery, IReadOnlyList<BankAccountResponse>>, ListActiveBankAccountsHandler>();
+        services.AddScoped<IQueryHandler<GetOrderPaymentsQuery, IReadOnlyList<OrderPaymentResponse>?>, GetOrderPaymentsHandler>();
+        services.AddScoped<IQueryHandler<ListDepositsQuery, PagedResult<DepositQueueItemResponse>>, ListDepositsHandler>();
+        services.AddScoped<IQueryHandler<ListCashPaymentsQuery, PagedResult<CashQueueItemResponse>>, ListCashPaymentsHandler>();
+        services.AddScoped<IQueryHandler<ListRefundsQuery, IReadOnlyList<RefundResponse>>, ListRefundsHandler>();
         services.AddScoped<PaymentMethodWriter>();
         services.AddScoped<IQueryHandler<ListPaymentMethodsQuery, IReadOnlyList<PaymentMethodResponse>>, ListPaymentMethodsHandler>();
         services.AddScoped<ICommandHandler<CreatePaymentMethodCommand, PaymentMethodIdResponse>, CreatePaymentMethodHandler>();
@@ -59,6 +72,17 @@ public static class PaymentsModule
         ListBankAccountsEndpoint.Map(bankAccounts);
         CreateBankAccountEndpoint.Map(bankAccounts, WriteRequests.Policy);
         UpdateBankAccountEndpoint.Map(bankAccounts, WriteRequests.Policy);
+
+        var payments = routes
+            .NewVersionedApi("Payments")
+            .MapGroup("/api/v{version:apiVersion}")
+            .HasApiVersion(new ApiVersion(1, 0));
+
+        ListActiveBankAccountsEndpoint.Map(payments);
+        GetOrderPaymentsEndpoint.Map(payments);
+        ListDepositsEndpoint.Map(payments);
+        ListCashPaymentsEndpoint.Map(payments);
+        ListRefundsEndpoint.Map(payments);
         return routes;
     }
 }

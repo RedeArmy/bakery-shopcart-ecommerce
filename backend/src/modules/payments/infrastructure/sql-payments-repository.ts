@@ -1,15 +1,11 @@
 import sql from 'mssql';
 import type { ProcedureExecutor } from '../../../platform/db/execute-procedure.js';
-import { camelRow, toPage } from '../../../platform/http/serialise.js';
-import type { Page, Row } from '../../../platform/http/serialise.js';
-import type {
-  CashSearch,
-  DepositSearch,
-  PaymentsRepository,
-} from '../application/payments-repository.js';
+import { camelRow } from '../../../platform/http/serialise.js';
+import type { Row } from '../../../platform/http/serialise.js';
+import type { PaymentsRepository } from '../application/payments-repository.js';
 import type { PaymentsRepositoryPort, ProofRecord } from '../application/payments-service.js';
 
-/** Adaptador SQL de los pagos por depósito, las cuentas bancarias y los reembolsos. */
+/** Adaptador SQL de las escrituras de los pagos por depósito, el efectivo y los reembolsos. */
 export function createSqlPaymentsRepository(execute: ProcedureExecutor): PaymentsRepository {
   const port: PaymentsRepositoryPort = {
     async paymentsOfOrder(actor, asStaff, idOrder) {
@@ -96,28 +92,6 @@ export function createSqlPaymentsRepository(execute: ProcedureExecutor): Payment
       };
     },
 
-    async listDeposits(search: DepositSearch): Promise<Page<Row>> {
-      const result = await execute<Row>('dbo.SP_Payments_ListPendingDeposits', [
-        { name: 'IDPaymentStatus', type: sql.TinyInt, value: search.statusId },
-        { name: 'From', type: sql.DateTime2(3), value: search.from },
-        { name: 'To', type: sql.DateTime2(3), value: search.to },
-        { name: 'PageNumber', type: sql.Int, value: search.page },
-        { name: 'PageSize', type: sql.Int, value: search.size },
-        { name: 'Search', type: sql.NVarChar(100), value: search.search },
-      ]);
-      return toPage(result.rows, search.page, search.size);
-    },
-
-    async listCash(search: CashSearch): Promise<Page<Row>> {
-      const result = await execute<Row>('dbo.SP_Payments_ListCash', [
-        { name: 'IDPaymentStatus', type: sql.TinyInt, value: search.statusId },
-        { name: 'Search', type: sql.NVarChar(100), value: search.search },
-        { name: 'PageNumber', type: sql.Int, value: search.page },
-        { name: 'PageSize', type: sql.Int, value: search.size },
-      ]);
-      return toPage(result.rows, search.page, search.size);
-    },
-
     /** Resultados esperados en `outcome` (Approved, AlreadyApproved, Orphan, RejectedAmountMismatch); el 422 es para lo inválido. */
     async approve(actor: number, idPayment: number): Promise<string> {
       const result = await execute(
@@ -155,19 +129,6 @@ export function createSqlPaymentsRepository(execute: ProcedureExecutor): Payment
         [{ name: 'Outcome', type: sql.VarChar(30) }],
       );
       return result.output['Outcome'] as string;
-    },
-
-    async listBankAccounts(): Promise<Row[]> {
-      const result = await execute<Row>('dbo.SP_BankAccounts_List');
-      return result.rows.map((row) => camelRow(row));
-    },
-
-    async listRefunds(status: string | null, limit: number): Promise<Row[]> {
-      const result = await execute<Row>('dbo.SP_Refunds_List', [
-        { name: 'Status', type: sql.NVarChar(12), value: status },
-        { name: 'Limit', type: sql.Int, value: limit },
-      ]);
-      return result.rows.map((row) => camelRow(row));
     },
 
     async markRefund(

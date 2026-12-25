@@ -10,18 +10,7 @@ namespace ShopCart.Payments.Features.ListBankAccounts;
 
 public sealed record ListBankAccountsQuery;
 
-/// <summary>Una cuenta tal como la publica el contrato (<c>BankAccount</c> en openapi.yaml).</summary>
-public sealed record BankAccountResponse(
-    int IdBankAccount,
-    string BankName,
-    string AccountType,
-    string AccountNumber,
-    string HolderName,
-    string Currency,
-    string? Instructions,
-    bool IsActive);
-
-/// <summary>Todas las cuentas, también las desactivadas. La lista del cliente, con solo las activas, sigue en Express.</summary>
+/// <summary>Todas las cuentas, también las desactivadas. La del cliente, con solo las activas, es otra consulta.</summary>
 internal sealed class ListBankAccountsHandler(PaymentsDbContext database)
     : IQueryHandler<ListBankAccountsQuery, IReadOnlyList<BankAccountResponse>>
 {
