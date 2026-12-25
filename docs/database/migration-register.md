@@ -105,6 +105,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0059 | `V0059__grant_the_reservation_release_to_the_dotnet_role.sql` | Grant the reservation release to the .NET role | Security | Medium | Draft |
 | V0060 | `V0060__retire_the_release_payment_method_list_and_abandoned_cart_procedures.sql` | Retire three procedures with no caller | Objects | Low | Draft |
 | V0061 | `V0061__add_the_token_version_of_an_account.sql` | Add the token version of an account | Security | Medium | Draft |
+| V0062 | `V0062__grant_the_payment_reads_to_the_dotnet_role.sql` | Grant the payment reads to the .NET role | Security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1262,6 +1263,25 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0062: Grant the payment reads to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0062__grant_the_payment_reads_to_the_dotnet_role.sql` |
+| SHA-256 | `d37f343bd64b078298715f680d8289234252889fb27b739abf0107aa009327bf` |
+| Description | Lets the .NET backend read the payments, now that it serves their lists and attempts |
+| Objects created, altered or dropped | `SELECT` grants to `shopcart_reader` on `Payments` (two columns), `PaymentMethods.Code`, `PaymentDeposits`, `PaymentProofs` (without `StorageKey` and `Sha256Hash`), `BankAccounts` and `Refunds` |
+| Key rules | The key with which a proof is stored is not readable: the download stays in Express |
+| Depends on | V0061 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive; the new .NET backend needs it, so migrate first |
+| Rollback | Revoke the grants |
+| Tests | `PaymentReadsTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1362,3 +1382,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 24 December 2026 | V0058 added: the order creation procedures and functions retired | Eder Yafeth Garcia Quiroa |
 | 24 December 2026 | V0059 and V0060 added: the reservation release for the .NET role, and three procedures with no caller retired | Eder Yafeth Garcia Quiroa |
 | 25 December 2026 | V0061 added: the token version of an account | Eder Yafeth Garcia Quiroa |
+| 25 December 2026 | V0062 added: the payment reads for the .NET role | Eder Yafeth Garcia Quiroa |
