@@ -129,11 +129,12 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
     /// dinero que llega cuando el pedido ya no lo puede recibir no lo resucita: queda un reembolso pendiente.
     /// </summary>
     /// <returns>El resultado, o nulo si el importe no es el del pago y no se cambió nada.</returns>
-    public async Task<string?> ConfirmCardAsync(int paymentId, decimal? received, decimal? fee, DateTime now, CancellationToken cancellationToken)
+    public async Task<string?> ConfirmCardAsync(int paymentId, decimal? received, Confirmation by, DateTime now, CancellationToken cancellationToken)
     {
         var payment = (await LockAsync(paymentId, cancellationToken))!;
         if (payment.StatusId == Approved)
         {
+            await CompleteFeeAsync(paymentId, payment.OrderId, by, now, cancellationToken);
             return ReviewRules.AlreadyApproved;
         }
 
@@ -150,7 +151,7 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
         if (payment.StatusId != Pending || !orderPending)
         {
             await database.Database.ExecuteSqlAsync($"""
-                IF NOT EXISTS (SELECT 1 FROM dbo.Refunds WHERE IDPayment = {paymentId} AND IDReturn IS NULL AND Status = N'Pending')
+                IF NOT EXISTS (SELECT 1 FROM dbo.Refunds WHERE IDPayment = {paymentId} AND IDReturn IS NULL AND Status <> N'Failed')
                   INSERT INTO dbo.Refunds (IDPayment, IDReturn, Amount, Reason, Status, CreatedAt)
                   VALUES ({paymentId}, NULL, {received}, N'Payment received after the order was cancelled or expired', N'Pending', {now})
                 """, cancellationToken);
@@ -162,8 +163,27 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
             return null;
         }
 
-        var confirmed = await ConfirmAsync(new Confirmation(null, "Webhook", fee), paymentId, payment, now, cancellationToken);
+        var confirmed = await ConfirmAsync(by, paymentId, payment, now, cancellationToken);
         return confirmed.IsSuccess ? confirmed.Value : throw new InvalidOperationException(confirmed.Error.Message);
+    }
+
+    // La verificación y la conciliación no saben la comisión; el webhook que llega después la completa, una sola vez
+    private async Task CompleteFeeAsync(int paymentId, int orderId, Confirmation by, DateTime now, CancellationToken cancellationToken)
+    {
+        if (by.ProviderFee is not { } fee)
+        {
+            return;
+        }
+
+        var completed = await database.Database.ExecuteSqlAsync(
+            $"UPDATE dbo.Payments SET ProviderFee = {fee} WHERE IDPayment = {paymentId} AND ProviderFee IS NULL", cancellationToken);
+        if (completed == 1)
+        {
+            await database.Database.ExecuteSqlAsync($"""
+                INSERT INTO dbo.FinancialMovements (IDOrder, IDPayment, Type, Amount, IDUser, CreatedAt)
+                VALUES ({orderId}, {paymentId}, N'Fee', {-fee}, {by.Actor}, {now})
+                """, cancellationToken);
+        }
     }
 
     private Task<Result<string>> InTransactionAsync(Func<CancellationToken, Task<Result<string>>> change, CancellationToken cancellationToken) =>

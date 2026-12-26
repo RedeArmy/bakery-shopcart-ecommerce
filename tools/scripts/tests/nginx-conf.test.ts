@@ -206,6 +206,7 @@ describe('docker/nginx/nginx.conf', () => {
       'orders/5/payment',
       'orders/5/payment/attempts',
       'orders/5/payment/checkout',
+      'orders/5/payment/verify',
       'orders/5/payment/proofs',
       'orders/5/payment/proofs/7',
       'admin/orders/5/payment',

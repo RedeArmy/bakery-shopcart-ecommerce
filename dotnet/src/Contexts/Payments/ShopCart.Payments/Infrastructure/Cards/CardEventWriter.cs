@@ -79,7 +79,7 @@ internal sealed class CardEventWriter(PaymentsDbContext database, ReviewWriter p
 
         var amount = received.AmountCents!.Value / 100m;
         var fee = received.FeeCents is > 0 ? received.FeeCents.Value / 100m : (decimal?)null;
-        return await payments.ConfirmCardAsync(paymentId.Value, received.Currency == "GTQ" ? amount : null, fee, now, cancellationToken)
+        return await payments.ConfirmCardAsync(paymentId.Value, received.Currency == "GTQ" ? amount : null, new Confirmation(null, "Webhook", fee), now, cancellationToken)
             ?? AmountMismatch;
     }
 }

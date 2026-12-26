@@ -30,7 +30,7 @@ public sealed partial class PaymentReviewTests
         var twin = await CardOrderAsync();
         var start = await StockAsync();
 
-        var reply = await SendAsync(host, Event("intent.succeeded", subject.Payment, 17000, fee));
+        var reply = await DeliverAsync(host, Event("intent.succeeded", subject.Payment, 17000, fee));
         var middle = await StockAsync();
         await database.ExecuteAsync($"""
             EXEC dbo.SP_Payments_ConfirmPayment @IDPayment = {twin.Payment}, @ReceivedAmount = 170.00, @Source = N'Webhook',
@@ -51,9 +51,9 @@ public sealed partial class PaymentReviewTests
         var order = await CardOrderAsync();
         var message = Guid.NewGuid().ToString("N");
 
-        var first = await SendAsync(host, Event("intent.succeeded", order.Payment, 17000, 595), message);
-        var repeated = await SendAsync(host, Event("intent.succeeded", order.Payment, 17000, 595), message);
-        var another = await SendAsync(host, Event("intent.succeeded", order.Payment, 17000, 595));
+        var first = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, 595), message);
+        var repeated = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, 595), message);
+        var another = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, 595));
 
         first.ShouldBe((HttpStatusCode.OK, "Approved"));
         repeated.ShouldBe((HttpStatusCode.OK, "Duplicate"));
@@ -70,7 +70,7 @@ public sealed partial class PaymentReviewTests
         var message = Guid.NewGuid().ToString("N");
         var body = Event("intent.succeeded", order.Payment, 17000, null);
 
-        var replies = await Task.WhenAll(SendAsync(host, body, message), SendAsync(host, body, message));
+        var replies = await Task.WhenAll(DeliverAsync(host, body, message), DeliverAsync(host, body, message));
 
         replies.Select(reply => reply.Result).Order(StringComparer.Ordinal).ShouldBe(["Approved", "Duplicate"]);
     }
@@ -86,8 +86,8 @@ public sealed partial class PaymentReviewTests
         await database.ExecuteAsync(string.Format(CultureInfo.InvariantCulture, change, order.Id));
         var stock = await StockAsync();
 
-        var first = await SendAsync(host, Event("intent.succeeded", order.Payment, 17000, null));
-        var second = await SendAsync(host, Event("intent.succeeded", order.Payment, 17000, null));
+        var first = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, null));
+        var second = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, null));
 
         first.ShouldBe((HttpStatusCode.OK, "Orphan"));
         second.ShouldBe((HttpStatusCode.OK, "Orphan"));
@@ -107,7 +107,7 @@ public sealed partial class PaymentReviewTests
         var order = await CardOrderAsync();
         var before = await SnapshotAsync(order);
 
-        var reply = await SendAsync(host, Event(type, order.Payment, amount, null, currency));
+        var reply = await DeliverAsync(host, Event(type, order.Payment, amount, null, currency));
 
         reply.ShouldBe((HttpStatusCode.OK, result));
         (await SnapshotAsync(order)).ShouldBe(before);
@@ -119,7 +119,7 @@ public sealed partial class PaymentReviewTests
         using var host = WebhookHost();
         var message = Guid.NewGuid().ToString("N");
 
-        var reply = await SendAsync(host, Event("intent.succeeded", 999999, 17000, null), message);
+        var reply = await DeliverAsync(host, Event("intent.succeeded", 999999, 17000, null), message);
 
         reply.ShouldBe((HttpStatusCode.OK, "UnknownCheckout"));
         var stored = (string)(await database.QueryAsync($"SELECT Payload FROM dbo.ReceivedWebhooks WHERE MessageId = N'{message}'"))[0]["Payload"]!;
@@ -138,7 +138,7 @@ public sealed partial class PaymentReviewTests
         using var host = WebhookHost();
         var order = await CardOrderAsync();
 
-        var reply = await SendAsync(host, Event("intent.succeeded", order.Payment, 17000, null), age: seconds, key: genuine ? WebhookKey : new byte[24]);
+        var reply = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, null), age: seconds, key: genuine ? WebhookKey : new byte[24]);
 
         reply.Status.ShouldBe(expected);
         (await NumberAsync($"SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = {order.Payment}")).ShouldBe(expected == HttpStatusCode.OK ? 3 : 1);
@@ -153,7 +153,7 @@ public sealed partial class PaymentReviewTests
         using var host = WebhookHost();
         var message = Guid.NewGuid().ToString("N");
 
-        var reply = await SendAsync(host, body, message);
+        var reply = await DeliverAsync(host, body, message);
 
         reply.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await NumberAsync($"SELECT COUNT(*) FROM dbo.ReceivedWebhooks WHERE MessageId = N'{message}'")).ShouldBe(0);
@@ -164,7 +164,7 @@ public sealed partial class PaymentReviewTests
     {
         using var host = new DatabaseApiFactory(database.ConnectionString);
 
-        var reply = await SendAsync(host, Event("intent.succeeded", 1, 17000, null));
+        var reply = await DeliverAsync(host, Event("intent.succeeded", 1, 17000, null));
 
         reply.Status.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -200,7 +200,7 @@ public sealed partial class PaymentReviewTests
         new DatabaseApiFactory(database.ConnectionString).WithWebHostBuilder(host =>
             host.UseSetting("Payments:Card:Recurrente:WebhookSecret", string.Concat("whsec_", Convert.ToBase64String(WebhookKey))));
 
-    private static async Task<(HttpStatusCode Status, string? Result)> SendAsync(
+    private static async Task<(HttpStatusCode Status, string? Result)> DeliverAsync(
         WebApplicationFactory<Program> host, string body, string? message = null, int age = 0, byte[]? key = null)
     {
         message ??= Guid.NewGuid().ToString("N");

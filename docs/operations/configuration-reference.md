@@ -46,7 +46,8 @@ All configuration comes from environment variables, validated with zod at start-
 | `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB), read by the .NET backend; it can only lower the 5 MB of the column |
 | `CARD_PAYMENTS_ENABLED` | `false` | Offers the card (ADR-0042). The .NET backend does not start if it is `true` without a complete provider |
 | `CARD_PAYMENTS_PROVIDER` | blank | `Simulator` (charges nothing) or `Recurrente` |
-| `RECURRENTE_SECRET_KEY` | blank | `sk_test_…`. A live key is refused until the adapter has been checked against the provider |
+| `RECURRENTE_SECRET_KEY` | blank | `sk_test_…`. A live key is refused until the adapter has been checked against the provider. Keep it when the card is turned off, so that open payments are still checked |
+| `CARD_RECONCILE_SECONDS` | `300` | How often the card payments that are not confirmed are asked to the provider, from 30 to 3600. `JOBS_ENABLED=false` stops it in that instance |
 | `RECURRENTE_WEBHOOK_SECRET` | blank | `whsec_…` of the endpoint registered for `/webhooks/recurrente`. Required with `Recurrente`; keep it when the card is turned off, so that open payments are still confirmed |
 | `RECURRENTE_BASE_URL` | `https://app.recurrente.com/api` | An https address |
 | `SEED_DEMO_DATA` | `true` locally | Creates the demo accounts when the migration runner finishes; `false` when unset, and never set it in production. The three passwords below become mandatory when it is `true` |
