@@ -17,7 +17,6 @@ public static class PaymentMethodRules
 {
     public static readonly DomainError NotAdministrator = new("BUSINESS_RULE_VIOLATION", "Only an active administrator can manage the payment methods.");
     public static readonly DomainError NotFound = new("NOT_FOUND", "Payment method not found.");
-    public static readonly DomainError NotManaged = new("PAYMENT_METHOD_NOT_MANAGED", "The card payment is configured with the provider, not here.");
     public static readonly DomainError TitleInUse = new("PAYMENT_METHOD_TITLE_IN_USE", "An active payment method with that title already exists.");
     public static readonly DomainError NoFreeIdentifier = new("BUSINESS_RULE_VIOLATION", "There are no free payment method identifiers left.");
     public static readonly DomainError AppliesToNothing = new("INVALID_PARAMETER", "The method must apply to a delivery, a pickup or both.");

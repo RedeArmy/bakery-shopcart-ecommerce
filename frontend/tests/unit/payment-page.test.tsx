@@ -1,5 +1,5 @@
 // cspell:disable
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/shared/i18n';
 import { apiError, installFakeApi, json } from './support/fake-api';
@@ -103,6 +103,57 @@ describe('the payment page', () => {
     installFakeApi({});
     renderApp('/orders/7/payment');
     expect(await screen.findByRole('heading', { name: /iniciar sesión/i })).toBeDefined();
+  });
+});
+
+describe('a payment by card', () => {
+  const card = (extra = {}) =>
+    payment({
+      methodKind: 'Card',
+      bankName: null,
+      accountNumber: null,
+      accountType: null,
+      ...extra,
+    });
+  const routes = (outcome: string, extra = {}) => ({
+    'GET /api/v1/orders/7': json(order),
+    'GET /api/v1/orders/7/payment': json([card(extra)]),
+    'POST /api/v1/orders/7/payment/verify': json({ idPayment: 1, outcome }),
+  });
+
+  it('offers the payment page of the provider and asks for no proof', async () => {
+    await signInAs('Customer');
+    const assign = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      href: window.location.href,
+      assign,
+    } as unknown as Location);
+    installFakeApi({
+      ...routes('NotPaid'),
+      'POST /api/v1/orders/7/payment/checkout': json({
+        idPayment: 1,
+        checkoutUrl: 'https://pagos.example/ch_1',
+        expiresAt: '2099-01-01T00:00:00Z',
+      }),
+    });
+    renderApp('/orders/7/payment');
+
+    expect(await screen.findByText('Esperando su pago con tarjeta')).toBeDefined();
+    expect(await screen.findByText(/Todavía no nos consta el pago/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Enviar comprobante' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar con tarjeta' }));
+    await vi.waitFor(() => {
+      expect(assign).toHaveBeenCalledWith('https://pagos.example/ch_1');
+    });
+  });
+
+  it('says so when the money arrived but the order could not take it', async () => {
+    await signInAs('Customer');
+    installFakeApi(routes('Orphan', { statusName: 'Expired' }));
+    renderApp('/orders/7/payment');
+
+    expect(await screen.findByText(/No vuelva a pagar/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Pagar con tarjeta' })).toBeNull();
   });
 });
 

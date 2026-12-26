@@ -11,7 +11,7 @@ import { EMPTY_PAYMENT_METHOD, KINDS, paymentMethodSchema } from '../model/schem
 import type { PaymentMethodValues } from '../model/schemas';
 
 const valuesOf = (method: PaymentMethod): PaymentMethodValues => ({
-  kind: method.kind === 'Cash' ? 'Cash' : 'Deposit',
+  kind: method.kind,
   title: method.title,
   description: method.description ?? '',
   appliesToDelivery: method.appliesToDelivery,
@@ -68,7 +68,7 @@ export function PaymentMethodForm({
           disabled={method !== undefined}
           {...register('kind')}
         >
-          {KINDS.map((kind) => (
+          {(method?.kind === 'Card' ? (['Card'] as const) : KINDS).map((kind) => (
             <option key={kind} value={kind}>
               {t(`paymentMethods.kinds.${kind}`)}
             </option>

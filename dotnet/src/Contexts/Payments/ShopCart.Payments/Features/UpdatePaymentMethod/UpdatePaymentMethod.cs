@@ -28,11 +28,6 @@ internal sealed class UpdatePaymentMethodHandler(PaymentMethodWriter writer, ICl
                 return Result.Failure<PaymentMethodIdResponse>(PaymentMethodRules.NotFound);
             }
 
-            if (row.Kind == PaymentKinds.Card)
-            {
-                return Result.Failure<PaymentMethodIdResponse>(PaymentMethodRules.NotManaged);
-            }
-
             var normalised = PaymentMethodRules.Normalise(row.Kind, command.Details);
             if (!normalised.IsSuccess)
             {

@@ -413,7 +413,7 @@ export interface paths {
         };
         /**
          * The payment methods an administrator manages, including deactivated ones
-         * @description The card is not listed here because it depends on the credentials of the provider.
+         * @description The card is listed so that it can be paused. It is offered only where the deployment has a provider configured, and it cannot be created here.
          */
         get: operations["adminListPaymentMethods"];
         put?: never;
@@ -833,6 +833,26 @@ export interface paths {
          * @description The first call creates the checkout with the card provider and later calls return the same one. The customer pays on the page of the provider; returning to the shop is not proof of payment.
          */
         post: operations["createCardCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/payment/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the card provider whether the payment of an own order was made
+         * @description The shop calls it when the customer comes back from the provider. Coming back proves nothing, so the provider is asked, and a paid checkout confirms the order.
+         */
+        post: operations["verifyCardPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2086,6 +2106,14 @@ export interface components {
             sizeBytes?: number;
             /** Format: date-time */
             uploadedAt?: string;
+        };
+        CardVerification: {
+            idPayment: components["schemas"]["Id"];
+            /**
+             * @description Orphan and AmountMismatch mean that money was received and the order was not paid; the shop staff has to look at it
+             * @enum {string}
+             */
+            outcome: "Approved" | "AlreadyApproved" | "NotPaid" | "Orphan" | "AmountMismatch";
         };
         CardCheckout: {
             idPayment: components["schemas"]["Id"];
@@ -4252,6 +4280,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardCheckout"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorised"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description The card provider did not answer (PAYMENT_PROVIDER_UNAVAILABLE) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verifyCardPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique key per logical operation (8 to 64 letters, digits, hyphens or underscores). Repeating it replays the stored response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardVerification"];
                 };
             };
             400: components["responses"]["BadRequest"];

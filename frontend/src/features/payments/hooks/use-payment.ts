@@ -92,6 +92,49 @@ export function useUploadProof(idOrder: number) {
   });
 }
 
+/** Pide la página de pago del proveedor y lleva a ella. Con la misma llave, repetir el clic no crea otro cobro. */
+export function useCardCheckout(idOrder: number) {
+  const key = useIdempotencyKey();
+  return useMutation({
+    mutationFn: async () => {
+      const checkout = unwrap(
+        await api.POST('/api/v1/orders/{id}/payment/checkout', {
+          params: { path: { id: idOrder }, header: { 'Idempotency-Key': key.current() } },
+        }),
+      );
+      key.renew();
+      return checkout;
+    },
+    onSuccess: (checkout) => {
+      window.location.assign(checkout.checkoutUrl);
+    },
+  });
+}
+
+/**
+ * Pide al servidor que pregunte al proveedor si el cobro está pagado. Lo que se muestra del pago sigue saliendo del pedido: aquí
+ * solo importa volver a leerlo.
+ */
+export function useVerifyCardPayment(idOrder: number) {
+  const queryClient = useQueryClient();
+  const key = useIdempotencyKey();
+  return useMutation({
+    mutationFn: async () => {
+      const verification = unwrap(
+        await api.POST('/api/v1/orders/{id}/payment/verify', {
+          params: { path: { id: idOrder }, header: { 'Idempotency-Key': key.current() } },
+        }),
+      );
+      key.renew();
+      return verification;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['order-payments'] });
+      await queryClient.invalidateQueries({ queryKey: ['order'] });
+    },
+  });
+}
+
 /** Abre otro intento de depósito después de un rechazo, con la misma cuenta del intento anterior. */
 export function useNewAttempt(idOrder: number) {
   const queryClient = useQueryClient();

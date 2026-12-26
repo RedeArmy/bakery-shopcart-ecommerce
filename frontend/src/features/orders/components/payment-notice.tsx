@@ -19,6 +19,7 @@ export function PaymentNotice({
 
   let key = 'orders.awaitingDeposit';
   if (current?.methodKind === 'Cash') key = 'orders.awaitingCash';
+  else if (current?.methodKind === 'Card') key = 'orders.awaitingCard';
   else if (paymentStatusName === 'UnderReview') key = 'orders.verifyingDeposit';
 
   return <p className="rounded-card bg-amber-50 p-3 text-sm text-stone-700">{t(key)}</p>;

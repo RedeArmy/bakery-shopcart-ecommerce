@@ -85,7 +85,7 @@ public sealed class PaymentMethodAdministrationTests(ShopCartDatabaseFixture dat
         var reply = await ApiClient.GetAsync(database, Path, Token);
 
         reply.Status.ShouldBe(HttpStatusCode.OK);
-        var expected = Oracle.Rows(await database.QueryAsync("EXEC dbo.SP_PaymentMethods_List @IncludeInactive = 1, @ManagedOnly = 1"));
+        var expected = Oracle.Rows(await database.QueryAsync("EXEC dbo.SP_PaymentMethods_List @IncludeInactive = 1"));
         Oracle.SameJson(reply.Body, expected).ShouldBeTrue($"Served: {reply.Body}\nExpected: {expected.ToJsonString()}");
         OpenApiContract.Load().Check("GET", Path, 200, reply.Body).ShouldBeEmpty();
     }
@@ -222,8 +222,7 @@ public sealed class PaymentMethodAdministrationTests(ShopCartDatabaseFixture dat
     [InlineData("99999", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("0", HttpStatusCode.BadRequest, "VALIDATION_ERROR")]
     [InlineData("abc", HttpStatusCode.BadRequest, "VALIDATION_ERROR")]
-    [InlineData("1", HttpStatusCode.UnprocessableEntity, "PAYMENT_METHOD_NOT_MANAGED")]
-    public async Task Cannot_change_what_does_not_exist_nor_the_card(string id, HttpStatusCode status, string code)
+    public async Task Cannot_change_what_does_not_exist(string id, HttpStatusCode status, string code)
     {
         var edit = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{id}", Token, Body("Prueba otra"));
         var removal = await ApiClient.SendAsync(database, HttpMethod.Delete, $"{Path}/{id}", Token);
@@ -232,6 +231,36 @@ public sealed class PaymentMethodAdministrationTests(ShopCartDatabaseFixture dat
         removal.Status.ShouldBe(status);
         Code(edit).ShouldBe(code);
         Code(removal).ShouldBe(code);
+    }
+
+    // ADR-0042: el administrador pausa la tarjeta y la vuelve a ofrecer sin desplegar nada
+    [Fact]
+    public async Task The_card_is_paused_and_resumed_from_the_panel()
+    {
+        const string State = "SELECT CAST(IsActive AS INT) AS Value FROM dbo.PaymentMethods WHERE IDPaymentMethod = 1";
+        var before = await RowAsync(1);
+        try
+        {
+            var paused = await ApiClient.SendAsync(database, HttpMethod.Delete, $"{Path}/1", Token);
+            var whilePaused = (await database.QueryAsync(State))[0]["Value"];
+            var resumed = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/1", Token,
+                """{"title":"Prueba tarjeta","appliesToDelivery":true,"appliesToPickup":true,"isActive":true}""");
+
+            paused.Status.ShouldBe(HttpStatusCode.OK);
+            whilePaused.ShouldBe(0);
+            resumed.Status.ShouldBe(HttpStatusCode.OK);
+            var row = await RowAsync(1);
+            row["IsActive"].ShouldBe(true);
+            row["Kind"].ShouldBe("Card");
+        }
+        finally
+        {
+            await database.ExecuteAsync($"""
+                UPDATE dbo.PaymentMethods SET Title = N'{before["Title"]}', Name = N'{before["Name"]}', IsActive = 1,
+                  AppliesToDelivery = {((bool)before["AppliesToDelivery"]! ? 1 : 0)}, AppliesToPickup = {((bool)before["AppliesToPickup"]! ? 1 : 0)}
+                WHERE IDPaymentMethod = 1
+                """);
+        }
     }
 
     [Fact]

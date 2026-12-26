@@ -128,7 +128,7 @@ jobs:
       # .env.example tiene los secretos vacíos: basta para validar la sintaxis de compose
       - run: docker compose --env-file .env.example config --quiet
       - run: docker compose --env-file .env.example -f docker-compose.sql-test.yml config --quiet
-      - run: docker compose --env-file .env.example --profile payments-sandbox --profile quality --profile observability config --quiet
+      - run: docker compose --env-file .env.example --profile quality --profile observability config --quiet
 
   # Análisis de calidad en SonarCloud: la puerta de calidad bloquea el job si no se cumple.
   # Requiere el secreto SONAR_TOKEN y desactivar el "Automatic Analysis" del proyecto en SonarCloud.

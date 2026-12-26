@@ -6,6 +6,7 @@ import { ButtonLink } from '../../../shared/ui/button';
 import { Price } from '../../../shared/ui/price';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../../shared/ui/states';
 import { CheckoutStepper } from '../../checkout/components/checkout-stepper';
+import { CardPayment } from '../components/card-payment';
 import { CashInstructions } from '../components/cash-instructions';
 import { DepositInstructions } from '../components/deposit-instructions';
 import { PaymentStatus } from '../components/payment-status';
@@ -102,7 +103,10 @@ export function PaymentPage() {
         <div className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
           <div className="space-y-6">
             <PaymentStatus idOrder={idOrder} payment={current} />
-            {waiting ? (
+            {current.methodKind === 'Card' ? (
+              <CardPayment key={current.idPayment} idOrder={idOrder} payment={current} />
+            ) : null}
+            {waiting && current.methodKind !== 'Card' ? (
               <PaymentInstructions
                 idOrder={idOrder}
                 payment={current}

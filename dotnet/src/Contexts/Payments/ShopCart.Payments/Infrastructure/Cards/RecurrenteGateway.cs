@@ -52,6 +52,35 @@ internal sealed class RecurrenteGateway(HttpClient http, CardSettings settings) 
         }
     }
 
+    public async Task<Result<CheckoutState>> ReadCheckoutAsync(string reference, CancellationToken cancellationToken)
+    {
+        using var message = new HttpRequestMessage(
+            HttpMethod.Get, new Uri($"{settings.RecurrenteUrl.AbsoluteUri.TrimEnd('/')}/checkouts/{Uri.EscapeDataString(reference)}"));
+        message.Headers.Add("X-SECRET-KEY", settings.SecretKey);
+
+        try
+        {
+            using var response = await http.SendAsync(message, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return Unread(string.Create(CultureInfo.InvariantCulture, $"Recurrente answered {(int)response.StatusCode}."));
+            }
+
+            var found = await response.Content.ReadFromJsonAsync<Found>(cancellationToken);
+            // Sin estado, o pagado sin decir cuánto, no se puede decidir nada
+            return found?.Status is not { Length: > 0 } status || (status == "paid" && found.TotalInCents is not > 0)
+                ? Unread("Recurrente answered without a usable state.")
+                : Result.Success(new CheckoutState(status == "paid", found.TotalInCents ?? 0, found.Currency));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException
+            || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            return Unread($"Recurrente could not be reached ({exception.GetType().Name}).");
+        }
+    }
+
+    private static Result<CheckoutState> Unread(string reason) => Result.Failure<CheckoutState>(new DomainError("PAYMENT_PROVIDER_UNAVAILABLE", reason));
+
     private static Result<HostedCheckout> Failed(string reason) => Result.Failure<HostedCheckout>(new DomainError("PAYMENT_PROVIDER_UNAVAILABLE", reason));
 
     private sealed record Body(
@@ -67,6 +96,11 @@ internal sealed class RecurrenteGateway(HttpClient http, CardSettings settings) 
         [property: JsonPropertyName("currency")] string Currency,
         [property: JsonPropertyName("charge_type")] string ChargeType,
         [property: JsonPropertyName("quantity")] int Quantity);
+
+    private sealed record Found(
+        [property: JsonPropertyName("status")] string? Status,
+        [property: JsonPropertyName("total_in_cents")] long? TotalInCents,
+        [property: JsonPropertyName("currency")] string? Currency);
 
     private sealed record Created(
         [property: JsonPropertyName("id")] string? Id,

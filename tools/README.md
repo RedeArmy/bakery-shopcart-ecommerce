@@ -2,7 +2,7 @@
 
 **Responsibility:** Repository tooling that is not part of the shipped application.
 
-**May contain:** Scripts and simulators.
+**May contain:** Scripts.
 
 **Must not contain:** Application code.
 

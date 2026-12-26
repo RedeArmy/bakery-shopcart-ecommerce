@@ -846,7 +846,7 @@ paths:
       tags:
         - PaymentMethods
       summary: The payment methods an administrator manages, including deactivated ones
-      description: The card is not listed here because it depends on the credentials of the provider.
+      description: The card is listed so that it can be paused. It is offered only where the deployment has a provider configured, and it cannot be created here.
       operationId: adminListPaymentMethods
       security:
         - bearerAuth: []
@@ -1970,6 +1970,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CardCheckout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '502':
+          description: The card provider did not answer (PAYMENT_PROVIDER_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/orders/{id}/payment/verify:
+    post:
+      tags:
+        - Payments
+      summary: Ask the card provider whether the payment of an own order was made
+      description: The shop calls it when the customer comes back from the provider. Coming back proves nothing, so the provider is asked, and a paid checkout confirms the order.
+      operationId: verifyCardPayment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardVerification'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5075,6 +5118,23 @@ components:
         uploadedAt:
           type: string
           format: date-time
+    CardVerification:
+      type: object
+      properties:
+        idPayment:
+          $ref: '#/components/schemas/Id'
+        outcome:
+          type: string
+          enum:
+            - Approved
+            - AlreadyApproved
+            - NotPaid
+            - Orphan
+            - AmountMismatch
+          description: Orphan and AmountMismatch mean that money was received and the order was not paid; the shop staff has to look at it
+      required:
+        - idPayment
+        - outcome
     CardCheckout:
       type: object
       properties:

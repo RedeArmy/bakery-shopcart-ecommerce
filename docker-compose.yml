@@ -1,5 +1,5 @@
 # ShopCart · orquestación local. El camino por defecto es: db, db-migrate (runner), backend, frontend, nginx.
-# Los perfiles payments-sandbox, quality y observability se activan con "docker compose --profile <nombre> up".
+# Los perfiles quality y observability se activan con "docker compose --profile <nombre> up".
 # Todas las rutas usan "/" y los datos viven en volúmenes nombrados (Windows con WSL2 y Linux se comportan igual).
 name: shopcart
 
@@ -156,6 +156,9 @@ services:
       Payments__Card__Provider: ${CARD_PAYMENTS_PROVIDER:-}
       Payments__Card__Recurrente__SecretKey: ${RECURRENTE_SECRET_KEY:-}
       Payments__Card__Recurrente__BaseUrl: ${RECURRENTE_BASE_URL:-}
+      Payments__Card__Recurrente__WebhookSecret: ${RECURRENTE_WEBHOOK_SECRET:-}
+      Payments__Card__ReconcileSeconds: ${CARD_RECONCILE_SECONDS:-}
+      JOBS_ENABLED: ${JOBS_ENABLED:-}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}
@@ -235,19 +238,6 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-
-  # --- Perfil payments-sandbox: simulador local de Recurrente (se construye en la Etapa 8) -----
-  recurrente-simulator:
-    profiles: ['payments-sandbox']
-    image: node:26-slim
-    user: node
-    command:
-      - node
-      - -e
-      - "console.log('Recurrente simulator: pending (Stage 8)'); setInterval(() => undefined, 60000)"
-    healthcheck:
-      test: ['CMD', 'true']
-      interval: 30s
 
   # --- Perfil quality: SonarQube opcional (consume RAM; no bloquea la entrega) ---------------
   sonarqube:

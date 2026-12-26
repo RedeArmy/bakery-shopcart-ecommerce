@@ -11,7 +11,7 @@ namespace ShopCart.Host.Tests;
 /// </summary>
 [Trait("Category", "Database")]
 [Collection(SharedDatabase.Name)]
-public sealed class PaymentReviewTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed partial class PaymentReviewTests(ShopCartDatabaseFixture database) : IAsyncLifetime
 {
     // cspell:disable
     private const string Cleanup = """
@@ -31,6 +31,7 @@ public sealed class PaymentReviewTests(ShopCartDatabaseFixture database) : IAsyn
         ENABLE TRIGGER dbo.TR_PaymentStatusHistory_Immutable ON dbo.PaymentStatusHistory;
         ENABLE TRIGGER dbo.TR_OrderStatusHistory_Immutable ON dbo.OrderStatusHistory;
         ENABLE TRIGGER dbo.TR_InventoryMovements_Immutable ON dbo.InventoryMovements;
+        DELETE FROM dbo.ReceivedWebhooks WHERE Provider = N'Recurrente';
         DELETE FROM dbo.Refunds WHERE IDPayment IN (SELECT IDPayment FROM @payments);
         DELETE FROM dbo.PaymentDeposits WHERE IDPayment IN (SELECT IDPayment FROM @payments);
         DELETE FROM dbo.Payments WHERE IDPayment IN (SELECT IDPayment FROM @payments);
@@ -281,7 +282,7 @@ public sealed class PaymentReviewTests(ShopCartDatabaseFixture database) : IAsyn
               SET @attempt += 1;
             END;
             INSERT dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt)
-            VALUES (@order, @method, {(kind == Cash ? 1 : 2)}, 170.00, N'{number}', '2030-01-01');
+            VALUES (@order, @method, {(kind == Deposit ? 2 : 1)}, 170.00, N'{number}', '2030-01-01');
             IF N'{kind}' = N'Deposit'
               INSERT dbo.PaymentDeposits (IDPayment, ReferenceNumber, DepositDate, DepositedAmount) VALUES (SCOPE_IDENTITY(), N'{number}', '2026-03-01', {deposited ?? "NULL"});
             DECLARE @cart INT;

@@ -7,7 +7,7 @@ import type { PaymentMethodValues } from '../model/schemas';
 
 export type PaymentMethod = components['schemas']['PaymentMethod'];
 
-/** Los métodos que administra el administrador, también los desactivados (la tarjeta no se administra aquí). */
+/** Los métodos que administra el administrador, también los desactivados (la tarjeta se edita y se pausa, pero no se crea). */
 export function useAdminPaymentMethods() {
   const { user } = useSession();
   return useQuery({
@@ -35,7 +35,8 @@ export function useCreatePaymentMethod() {
       const created = unwrap(
         await api.POST('/api/v1/admin/payment-methods', {
           params: { header: { 'Idempotency-Key': key.current() } },
-          body: { kind: values.kind, ...detailsOf(values) },
+          // El formulario de alta no ofrece la tarjeta: ya existe
+          body: { kind: values.kind === 'Cash' ? 'Cash' : 'Deposit', ...detailsOf(values) },
         }),
       );
       key.renew();

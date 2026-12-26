@@ -31,7 +31,6 @@ export function createApp({ env, logger, health, api }: AppDependencies): Expres
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
 
-  // El webhook de Recurrente (Fase 2) se monta ANTES de express.json() porque necesita el cuerpo sin parsear
   app.use(express.json({ limit: '100kb' }));
 
   app.use(createHealthRouter(health));

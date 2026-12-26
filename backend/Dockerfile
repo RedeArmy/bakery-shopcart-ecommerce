@@ -10,7 +10,6 @@ COPY frontend/package.json frontend/
 COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/
 COPY tools/scripts/package.json tools/scripts/
-COPY tools/recurrente-simulator/package.json tools/recurrente-simulator/
 # --ignore-scripts evita ejecutar "husky" (no hay .git dentro de la imagen)
 RUN npm ci --ignore-scripts
 COPY tsconfig.base.json ./
@@ -27,7 +26,6 @@ COPY frontend/package.json frontend/
 COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/
 COPY tools/scripts/package.json tools/scripts/
-COPY tools/recurrente-simulator/package.json tools/recurrente-simulator/
 # La aplicación no usa npm al ejecutarse: se quita con sus dependencias, que traen sus propios avisos (ADR-0039)
 RUN npm ci --omit=dev --workspace=backend --ignore-scripts && npm cache clean --force \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
