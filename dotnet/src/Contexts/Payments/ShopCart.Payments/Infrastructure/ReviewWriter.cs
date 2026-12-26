@@ -7,7 +7,13 @@ namespace ShopCart.Payments.Infrastructure;
 
 internal sealed record ReviewedPayment(int OrderId, byte StatusId, decimal Amount, string Kind);
 
-internal sealed record PayingOrder(byte StatusId, string OrderNumber);
+internal sealed record PayingOrder(byte StatusId, string OrderNumber, int CustomerId);
+
+/// <summary>Quién confirma un pago: una persona del personal o el aviso de un proveedor, que no tiene usuario.</summary>
+internal sealed record Confirmation(int? Actor, string Source, decimal? ProviderFee = null)
+{
+    public static Confirmation By(int actor) => new(actor, "Operator");
+}
 
 internal sealed record SoldUnits(int HolderId, int Units);
 
@@ -67,7 +73,7 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
             }
 
             await database.Database.ExecuteSqlAsync($"UPDATE dbo.PaymentDeposits SET IDReviewerUser = {actor}, ReviewedAt = {now} WHERE IDPayment = {paymentId}", cancel);
-            return await ConfirmAsync(actor, paymentId, payment, now, cancel);
+            return await ConfirmAsync(Confirmation.By(actor), paymentId, payment, now, cancel);
         }, cancellationToken);
 
     public Task<Result<string>> RejectDepositAsync(int actor, int paymentId, string reason, DateTime now, CancellationToken cancellationToken) =>
@@ -114,9 +120,51 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
             }
 
             return payment.StatusId == Pending
-                ? await ConfirmAsync(actor, paymentId, payment, now, cancel)
+                ? await ConfirmAsync(Confirmation.By(actor), paymentId, payment, now, cancel)
                 : Result.Failure<string>(ReviewRules.CashNotPending);
         }, cancellationToken);
+
+    /// <summary>
+    /// El cobro que avisa el proveedor, con las reglas de <c>SP_Payments_ConfirmPayment</c>, dentro de la transacción del aviso. El
+    /// dinero que llega cuando el pedido ya no lo puede recibir no lo resucita: queda un reembolso pendiente.
+    /// </summary>
+    /// <returns>El resultado, o nulo si el importe no es el del pago y no se cambió nada.</returns>
+    public async Task<string?> ConfirmCardAsync(int paymentId, decimal? received, decimal? fee, DateTime now, CancellationToken cancellationToken)
+    {
+        var payment = (await LockAsync(paymentId, cancellationToken))!;
+        if (payment.StatusId == Approved)
+        {
+            return ReviewRules.AlreadyApproved;
+        }
+
+        if (received is null)
+        {
+            return null;
+        }
+
+        var orderPending = (await database.Database.SqlQuery<int>($"""
+            SELECT 1 AS Value FROM dbo.Orders AS o
+            WHERE o.IDOrder = {payment.OrderId} AND o.IDOrderStatus = {OrderPending}
+              AND EXISTS (SELECT 1 FROM dbo.Reservations AS r WHERE r.IDOrder = o.IDOrder AND r.Status = N'Active')
+            """).ToListAsync(cancellationToken)).Count > 0;
+        if (payment.StatusId != Pending || !orderPending)
+        {
+            await database.Database.ExecuteSqlAsync($"""
+                IF NOT EXISTS (SELECT 1 FROM dbo.Refunds WHERE IDPayment = {paymentId} AND IDReturn IS NULL AND Status = N'Pending')
+                  INSERT INTO dbo.Refunds (IDPayment, IDReturn, Amount, Reason, Status, CreatedAt)
+                  VALUES ({paymentId}, NULL, {received}, N'Payment received after the order was cancelled or expired', N'Pending', {now})
+                """, cancellationToken);
+            return ReviewRules.Orphan;
+        }
+
+        if (received != payment.Amount)
+        {
+            return null;
+        }
+
+        var confirmed = await ConfirmAsync(new Confirmation(null, "Webhook", fee), paymentId, payment, now, cancellationToken);
+        return confirmed.IsSuccess ? confirmed.Value : throw new InvalidOperationException(confirmed.Error.Message);
+    }
 
     private Task<Result<string>> InTransactionAsync(Func<CancellationToken, Task<Result<string>>> change, CancellationToken cancellationToken) =>
         database.Database.CreateExecutionStrategy().ExecuteAsync(async cancel =>
@@ -161,10 +209,10 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
     }
 
     /// <summary>Aprueba el pago bloqueado: pedido pagado, salida del inventario, cobro en el libro e historiales.</summary>
-    private async Task<Result<string>> ConfirmAsync(int actor, int paymentId, ReviewedPayment payment, DateTime now, CancellationToken cancellationToken)
+    private async Task<Result<string>> ConfirmAsync(Confirmation by, int paymentId, ReviewedPayment payment, DateTime now, CancellationToken cancellationToken)
     {
         var order = (await database.Database.SqlQuery<PayingOrder>($"""
-            SELECT IDOrderStatus AS StatusId, OrderNumber FROM dbo.Orders WHERE IDOrder = {payment.OrderId}
+            SELECT IDOrderStatus AS StatusId, OrderNumber, IDUser AS CustomerId FROM dbo.Orders WHERE IDOrder = {payment.OrderId}
             """).ToListAsync(cancellationToken))[0];
 
         if (order.StatusId != OrderPending)
@@ -181,22 +229,36 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
         }
 
         await database.Database.ExecuteSqlAsync($"UPDATE dbo.Payments SET IDPaymentStatus = {Approved}, ResolvedAt = {now} WHERE IDPayment = {paymentId}", cancellationToken);
+        if (by.ProviderFee is not null)
+        {
+            await database.Database.ExecuteSqlAsync($"UPDATE dbo.Payments SET ProviderFee = {by.ProviderFee} WHERE IDPayment = {paymentId}", cancellationToken);
+        }
+
         await database.Database.ExecuteSqlAsync($"UPDATE dbo.Orders SET IDOrderStatus = {OrderPaid}, PaidAt = {now} WHERE IDOrder = {payment.OrderId}", cancellationToken);
-        await TakeOutOfStockAsync(actor, payment.OrderId, order.OrderNumber, now, cancellationToken);
+        // El movimiento necesita un usuario; cuando confirma el sistema se atribuye al cliente del pedido
+        await TakeOutOfStockAsync(by.Actor ?? order.CustomerId, payment.OrderId, order.OrderNumber, now, cancellationToken);
         await database.Database.ExecuteSqlAsync($"UPDATE dbo.Reservations SET Status = N'Consumed' WHERE IDReservation = {reservation}", cancellationToken);
         await database.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.FinancialMovements (IDOrder, IDPayment, Type, Amount, IDUser, CreatedAt)
-            VALUES ({payment.OrderId}, {paymentId}, N'Charge', {payment.Amount}, {actor}, {now})
+            VALUES ({payment.OrderId}, {paymentId}, N'Charge', {payment.Amount}, {by.Actor}, {now})
             """, cancellationToken);
+        if (by.ProviderFee is { } charged)
+        {
+            await database.Database.ExecuteSqlAsync($"""
+                INSERT INTO dbo.FinancialMovements (IDOrder, IDPayment, Type, Amount, IDUser, CreatedAt)
+                VALUES ({payment.OrderId}, {paymentId}, N'Fee', {-charged}, {by.Actor}, {now})
+                """, cancellationToken);
+        }
+
         await database.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.PaymentStatusHistory (IDPayment, IDPreviousStatus, IDNewStatus, IDUser, Source, CreatedAt, Comment)
-            VALUES ({paymentId}, {payment.StatusId}, {Approved}, {actor}, N'Operator', {now}, N'Payment approved')
+            VALUES ({paymentId}, {payment.StatusId}, {Approved}, {by.Actor}, {by.Source}, {now}, N'Payment approved')
             """, cancellationToken);
         await database.Database.ExecuteSqlAsync($"""
             INSERT INTO dbo.OrderStatusHistory (IDOrder, IDPreviousStatus, IDNewStatus, IDUser, CreatedAt, Comment)
-            VALUES ({payment.OrderId}, {OrderPending}, {OrderPaid}, {actor}, {now}, N'Payment approved')
+            VALUES ({payment.OrderId}, {OrderPending}, {OrderPaid}, {by.Actor}, {now}, N'Payment approved')
             """, cancellationToken);
-        database.Record(actor, Payments, paymentId, "StatusChange", new { IDPaymentStatus = payment.StatusId }, new { IDPaymentStatus = Approved });
+        database.Record(by.Actor, Payments, paymentId, "StatusChange", new { IDPaymentStatus = payment.StatusId }, new { IDPaymentStatus = Approved });
         return Result.Success(ReviewRules.Approved);
     }
 

@@ -180,7 +180,9 @@ public sealed class CardCheckoutTests(ShopCartDatabaseFixture database) : IAsync
     [InlineData("true", "Recurrente", null, null)]
     [InlineData("true", "Recurrente", "sk_live_abc", null)]
     [InlineData("true", "Recurrente", "sk_test_abc", "http://example.com/api")]
-    public void Refuses_a_switch_that_is_on_without_a_complete_provider(string enabled, string? provider, string? key, string? url)
+    [InlineData("true", "Recurrente", "sk_test_abc", null)]
+    [InlineData("false", null, null, null, "no-es-un-secreto")]
+    public void Refuses_a_switch_that_is_on_without_a_complete_provider(string enabled, string? provider, string? key, string? url, string? webhook = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
         {
@@ -188,6 +190,7 @@ public sealed class CardCheckoutTests(ShopCartDatabaseFixture database) : IAsync
             ["Payments:Card:Provider"] = provider,
             ["Payments:Card:Recurrente:SecretKey"] = key,
             ["Payments:Card:Recurrente:BaseUrl"] = url,
+            ["Payments:Card:Recurrente:WebhookSecret"] = webhook,
         }).Build();
 
         Should.Throw<InvalidOperationException>(() => CardSettings.From(configuration));
@@ -209,6 +212,8 @@ public sealed class CardCheckoutTests(ShopCartDatabaseFixture database) : IAsync
 
     private static readonly string TestKey = string.Concat("sk_", "test_", "prueba");
 
+    private static readonly string TestSecret = string.Concat("whsec_", Convert.ToBase64String(new byte[24]));
+
     private WebApplicationFactory<Program> Host(params (string Key, string Value)[] settings) =>
         new DatabaseApiFactory(database.ConnectionString).WithWebHostBuilder(host =>
         {
@@ -219,7 +224,9 @@ public sealed class CardCheckoutTests(ShopCartDatabaseFixture database) : IAsync
         });
 
     private WebApplicationFactory<Program> Recurrente(FakeRecurrente provider) =>
-        Host(("Payments:Card:Enabled", "true"), ("Payments:Card:Provider", "Recurrente"), ("Payments:Card:Recurrente:SecretKey", TestKey))
+        Host(
+                ("Payments:Card:Enabled", "true"), ("Payments:Card:Provider", "Recurrente"), ("Payments:Card:Recurrente:SecretKey", TestKey),
+                ("Payments:Card:Recurrente:WebhookSecret", TestSecret))
             .WithWebHostBuilder(host => host.ConfigureTestServices(services =>
                 services.AddHttpClient(CardSettings.Recurrente).ConfigurePrimaryHttpMessageHandler(() => provider)));
 

@@ -116,7 +116,7 @@ public static class AuditedWrites
         }, cancellationToken);
 
     /// <summary>Anota el cambio; se guarda en la misma transacción. Las claves del JSON son las que escribía FOR JSON.</summary>
-    public static void Record(this DbContext database, int actor, AuditSubject subject, int key, string action, object? previous, object current) =>
+    public static void Record(this DbContext database, int? actor, AuditSubject subject, int key, string action, object? previous, object current) =>
         database.Set<AuditRow>().Add(new AuditRow
         {
             Module = subject.Module,

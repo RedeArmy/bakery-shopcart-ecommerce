@@ -21,6 +21,7 @@ using ShopCart.Payments.Features.ListCashPayments;
 using ShopCart.Payments.Features.ListDeposits;
 using ShopCart.Payments.Features.ListPaymentMethods;
 using ShopCart.Payments.Features.ListRefunds;
+using ShopCart.Payments.Features.ReceiveCardWebhook;
 using ShopCart.Payments.Features.RejectDeposit;
 using ShopCart.Payments.Features.UpdateBankAccount;
 using ShopCart.Payments.Features.UpdatePaymentMethod;
@@ -58,6 +59,8 @@ public static class PaymentsModule
             provider.GetRequiredService<IHttpClientFactory>().CreateClient(CardSettings.Recurrente), provider.GetRequiredService<CardSettings>()));
         services.AddKeyedSingleton<ICardGateway, SimulatorGateway>(CardSettings.Simulator);
         services.AddScoped<CardCheckoutWriter>();
+        services.AddKeyedSingleton<ICardWebhook, RecurrenteWebhook>(CardSettings.Recurrente);
+        services.AddScoped<CardEventWriter>();
         services.AddScoped<ICommandHandler<CreateCardCheckoutCommand, CardCheckoutResponse>, CreateCardCheckoutHandler>();
         services.AddSingleton<ProofFiles>();
         services.AddScoped<DepositWriter>();
@@ -121,6 +124,7 @@ public static class PaymentsModule
         RejectDepositEndpoint.Map(payments);
         ConfirmCashPaymentEndpoint.Map(payments);
         CreateCardCheckoutEndpoint.Map(payments);
+        ReceiveCardWebhookEndpoint.Map(routes);
         return routes;
     }
 }

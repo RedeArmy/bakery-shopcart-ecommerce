@@ -8,7 +8,7 @@ Review of the system as it stands on 25 December 2026, after phase 5 of the refa
 |---|---|
 | .NET API | 12 bounded contexts, vertical slices, 1 293 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders, returns, the payment reads, the deposit attempts, the proofs, the deposit review and the cash confirmation are served here |
 | Express API | `payments` (closing a refund), the dashboard export, the `admin/system` routes and the jobs runner |
-| Database | SQL Server, 65 migrations, 37 procedures and 9 functions |
+| Database | SQL Server, 66 migrations, 37 procedures and 9 functions |
 | Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
 | Quality gates | 20 CI checks, tSQLt, procedure coverage 37 of 37, architecture tests, gitleaks, SonarCloud |
 | Pipeline time | Under 5 minutes; the `dotnet` job takes about 4 |
@@ -31,7 +31,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-13 | **Raw SQL inside EF contexts.** The cart, coupons and inventory slices use `SqlQuery` and `ExecuteSql` for locking and set-based updates. It is the right call for `UPDLOCK`, but column aliases must match record property names by hand, and a rename compiles and fails at run time. | L | `CartDbContext`, `CartLinesWriter` | Keep raw SQL, but give each query a test that runs it once (most already do through the HTTP tests); add a naming analyser rule later. |
 | TD-14 | **Repeated wiring.** `DatabaseSettings.ConnectionString(builder.Configuration)` appears eleven times in `Program.cs`; each module registers its own `DbContext`. | L | `Program.cs` | One `AddShopCartData(connectionString)` that registers the pool settings once. |
 | TD-15 | **The roadmap in the repository is obsolete.** `ROADMAP.md` and `STATUS.md` still describe the deadlines of the original challenge (last update 9 November), and the plan that drives the work is local only. | M | `docs/progress/ROADMAP.md`, `docs/progress/STATUS.md`, `.git/info/exclude` | Replace both with the phases of section 7; keep the research notes local. |
-| TD-18 | **Card payments are half built.** The switch, the provider port and the checkout creation exist and the card is off. There is no webhook, no check on return and no customer screen, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | PR 6.5, with SEC-08. |
+| TD-18 | **Card payments are partly built.** The switch, the checkout and the signed webhook exist and the card is off. There is no check on return, no reconciliation and no customer screen, and the adapter has not been tried against the provider, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | PR 6.5b and 6.5c, with SEC-08. |
 
 ## 3. Debt the next phases will create
 
@@ -140,7 +140,9 @@ Phase 5 is complete (PR 155). The order below is the proposed one.
 | 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owned, **done**. The procedures of the three writes and of the download stay until PR 6.6 retires them | TD-03 (partly) |
 | 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction, **done**. The outbox is not built: it waits for its first consumer (FD-03) | TD-03, FD-02 (partly) |
 | 5 | **PR 6.4.** Card switch, provider port, Recurrente and simulator adapters, checkout creation, **done**; the card stays off. The Recurrente adapter has not been tried against its sandbox | TD-18 (partly) |
-| 6 | **PR 6.5.** Signed webhook, check on return, reconciliation and the customer screens. It must also let an administrator pause the card from the panel, verify the adapter with test keys before live keys are accepted, keep the simulator from confirming payments in production, decide what becomes of the unused `tools/recurrente-simulator` workspace and compose profile, and bring two cases of `SP_Payments_ConfirmPayment` that the review in .NET does not need: the payment that arrives after the order was cancelled or expired, which opens a refund, and the provider fee with its ledger entry | TD-18, SEC-08 |
+| 6 | **PR 6.5a.** Signed webhook that confirms the charge, with the provider fee and the refund of a payment that arrives late, **done**. The shape of the events comes from the documentation of the provider and has not been seen in a real delivery | TD-18, SEC-08 (partly) |
+| 6 | **PR 6.5b.** Check on return and reconciliation with the provider. A charge whose amount is not the amount of the payment is only logged today: decide whether it opens a refund | TD-18 |
+| 6 | **PR 6.5c.** Customer screens and the pause of the card from the panel. Also: check the adapters with test keys before live keys are accepted, keep the simulator from confirming payments in production, and decide what becomes of the unused `tools/recurrente-simulator` workspace and compose profile | TD-18 |
 | 7 | **PR 6.6.** Refunds and order cancellation in C#; retire the payment procedures | TD-02, FD-02 |
 | 8 | **7 · Platform and scale.** Jobs as .NET hosted services, shared rate limit, object storage, retention | TD-04, TD-06, FD-04 |
 | 9 | **8 · Closure.** Dashboard export and `admin/system` in .NET, Express and the Node runner removed | FD-05, FD-10, TD-14 |

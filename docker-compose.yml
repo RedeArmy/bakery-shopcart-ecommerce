@@ -156,6 +156,7 @@ services:
       Payments__Card__Provider: ${CARD_PAYMENTS_PROVIDER:-}
       Payments__Card__Recurrente__SecretKey: ${RECURRENTE_SECRET_KEY:-}
       Payments__Card__Recurrente__BaseUrl: ${RECURRENTE_BASE_URL:-}
+      Payments__Card__Recurrente__WebhookSecret: ${RECURRENTE_WEBHOOK_SECRET:-}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}

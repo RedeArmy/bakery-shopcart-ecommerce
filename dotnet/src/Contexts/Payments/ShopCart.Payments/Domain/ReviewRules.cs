@@ -6,6 +6,7 @@ namespace ShopCart.Payments.Domain;
 internal static class ReviewRules
 {
     public const string Approved = "Approved";
+    public const string Orphan = "Orphan";
     public const string AlreadyApproved = "AlreadyApproved";
     public const string RejectedAmountMismatch = "RejectedAmountMismatch";
     public const string Rejected = "Rejected";

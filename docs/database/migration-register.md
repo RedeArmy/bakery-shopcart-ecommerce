@@ -109,6 +109,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0063 | Grant the proof upload to the .NET role | Security | Low | Draft |
 | V0064 | Grant the payment review to the .NET role | Security | Low | Draft |
 | V0065 | Add the card provider of a payment and grant its checkout | Schema | Low | Draft |
+| V0066 | Grant the card webhook to the .NET role | Security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1335,6 +1336,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Compatibility | Additive; the new .NET backend needs it, so migrate first |
 | Rollback | A compensating migration drops the constraint and the column |
 | Tests | `CardCheckoutTests` |
+
+### V0066: Grant the card webhook to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0066__grant_the_card_webhook_to_the_dotnet_role.sql` |
+| SHA-256 | `e30f16e039f9da1d73521bf48e9996b767d356d8f51ad1a367b3638180893257` |
+| Description | Lets the .NET backend apply the webhook of the card provider |
+| Objects created, altered or dropped | `shopcart_writer` gets `INSERT` on `ReceivedWebhooks`, `SELECT` on its identifier, `UPDATE` on `Result`, `UPDATE` on `Payments.ProviderFee` and `SELECT` on three columns of `Refunds` |
+| Key rules | A message is applied once: the unique index on provider and message identifier rejects the repeat inside the same transaction |
+| Depends on | V0065 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive; the new .NET backend needs it, so migrate first |
+| Rollback | Revoke the grants |
+| Tests | `PaymentReviewTests` |
 | Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
@@ -1443,3 +1460,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 25 December 2026 | V0063 added: the proof upload for the .NET role | Eder Yafeth Garcia Quiroa |
 | 25 December 2026 | V0064 added: the payment review for the .NET role | Eder Yafeth Garcia Quiroa |
 | 25 December 2026 | V0065 added: the card provider of a payment and the grants of its checkout | Eder Yafeth Garcia Quiroa |
+| 26 December 2026 | V0066 added: the card webhook for the .NET role | Eder Yafeth Garcia Quiroa |
