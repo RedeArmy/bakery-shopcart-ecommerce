@@ -1,14 +1,14 @@
 # Technical debt review
 
-Review of the system as it stands on 25 December 2026, after phase 5 of the refactor plan (PR 155), the revocable access tokens, the payment reads (PR 6.1) and the proof upload (PR 6.2). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
+Review of the system as it stands on 25 December 2026, after phase 5 of the refactor plan (PR 155), the revocable access tokens, the payment reads (PR 6.1), the proof upload (PR 6.2) and the payment review (PR 6.3). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
 
 ## 1. Where the system stands
 
 | Area | State |
 |---|---|
-| .NET API | 12 bounded contexts, vertical slices, 1 241 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders, returns, the payment reads, the deposit attempts and the proofs are served here |
-| Express API | `payments` (review, cash confirmation, closing a refund), the dashboard export, the `admin/system` routes and the jobs runner |
-| Database | SQL Server, 63 migrations, 37 procedures and 9 functions |
+| .NET API | 12 bounded contexts, vertical slices, 1 274 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders, returns, the payment reads, the deposit attempts, the proofs, the deposit review and the cash confirmation are served here |
+| Express API | `payments` (closing a refund), the dashboard export, the `admin/system` routes and the jobs runner |
+| Database | SQL Server, 64 migrations, 37 procedures and 9 functions |
 | Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
 | Quality gates | 20 CI checks, tSQLt, procedure coverage 37 of 37, architecture tests, gitleaks, SonarCloud |
 | Pipeline time | Under 5 minutes; the `dotnet` job takes about 4 |
@@ -21,8 +21,8 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-02 | **One procedure that changes state is still called from C#.** Cancelling an order runs `SP_Orders_CancelPending`, which payment procedures share. | M | `OrderWriter` | It moves with phase 6. |
-| TD-03 | **Express still owns the payment writes.** Proofs, review, cash and refunds run through procedures; the order they pay is created by .NET and their reads are served there. | H | `backend/src/modules/payments` | Phase 6. |
+| TD-02 | **One procedure that changes state is still called from C#.** Cancelling an order, and rejecting the last deposit attempt, run `SP_Orders_CancelPending`, which the expiry job shares. | M | `OrderWriter`, `ReviewWriter` | It moves with phase 6. |
+| TD-03 | **Express still closes the refunds.** That write runs through a procedure; the other payment writes and all the reads are served by .NET. | H | `backend/src/modules/payments` | Phase 6. |
 | TD-04 | **Rate limiting is per process.** `MemoryRateLimitStore` is a dictionary behind one `lock`. Two replicas double every limit, and a restart resets them. Already recorded as risk 10. | M | `WebKernel/RateLimiting/MemoryRateLimitStore.cs` | Phase 7: shared store (see section 5.2). |
 | TD-06 | **Anonymous writes create rows.** Every new visitor token that sets a line creates a `Carts` row (and a `CartItems` row). Purge exists (`SP_Retention_Purge`) but there is no cap per IP on carts created, and no metric on the purge result. **[inferred]** from the code path. | M | `CartLinesWriter.CreateCart`, `R0344__SP_Retention_Purge.sql` | Cap creations per IP per hour; export the purge counters as metrics and alert on growth. |
 | TD-10 | **Test data cleanup is by hand.** Test classes delete their own rows. A missed table leaves rows that break a later class; the classes share one database, so they cannot run in parallel. Loose requests share a host, so the full suite takes about 7 to 12 minutes on a developer machine; the tests still run one class at a time. | M | `[Collection(SharedDatabase.Name)]` in `dotnet/tests/ShopCart.Host.Tests` | A database per collection, or `Respawn` (plan, section 3.12), then allow collection parallelism. |
@@ -138,9 +138,9 @@ Phase 5 is complete (PR 155). The order below is the proposed one.
 | 1 | **Revocable access tokens** (ADR-0043), **done** | SEC-03, SEC-09 (closed) |
 | 2 | **PR 6.1.** Payment reads in .NET: order payment, bank accounts, pending deposits, cash and refund lists, **done** | TD-03 (partly) |
 | 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owned, **done**. The procedures of the three writes and of the download stay until PR 6.6 retires them | TD-03 (partly) |
-| 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction, and the outbox | TD-03, FD-02, FD-03 |
+| 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction, **done**. The outbox is not built: it waits for its first consumer (FD-03) | TD-03, FD-02 (partly) |
 | 5 | **PR 6.4.** Card switch, provider port, Recurrente and simulator adapters, checkout creation; the card stays off | TD-18 (partly) |
-| 6 | **PR 6.5.** Signed webhook, check on return, reconciliation and the customer screens | TD-18, SEC-08 |
+| 6 | **PR 6.5.** Signed webhook, check on return, reconciliation and the customer screens. It must also bring two cases of `SP_Payments_ConfirmPayment` that the review in .NET does not need: the payment that arrives after the order was cancelled or expired, which opens a refund, and the provider fee with its ledger entry | TD-18, SEC-08 |
 | 7 | **PR 6.6.** Refunds and order cancellation in C#; retire the payment procedures | TD-02, FD-02 |
 | 8 | **7 · Platform and scale.** Jobs as .NET hosted services, shared rate limit, object storage, retention | TD-04, TD-06, FD-04 |
 | 9 | **8 · Closure.** Dashboard export and `admin/system` in .NET, Express and the Node runner removed | FD-05, FD-10, TD-14 |

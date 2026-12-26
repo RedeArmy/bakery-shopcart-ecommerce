@@ -107,6 +107,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0061 | `V0061__add_the_token_version_of_an_account.sql` | Add the token version of an account | Security | Medium | Draft |
 | V0062 | `V0062__grant_the_payment_reads_to_the_dotnet_role.sql` | Grant the payment reads to the .NET role | Security | Low | Draft |
 | V0063 | Grant the proof upload to the .NET role | Security | Low | Draft |
+| V0064 | Grant the payment review to the .NET role | Security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1302,6 +1303,25 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0064: Grant the payment review to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0064__grant_the_payment_review_to_the_dotnet_role.sql` |
+| SHA-256 | `c34edb9b70105d4ff1403c68d1a066ea0e143c9dace1af7b3010ae4e4cb654f9` |
+| Description | Lets the .NET backend take over the deposit review and the cash confirmation |
+| Objects created, altered or dropped | `UPDATE` grants to `shopcart_writer` on `Payments.ResolvedAt`, four columns of `PaymentDeposits` and `Orders.PaidAt`; `INSERT` on `FinancialMovements`, with `UPDATE` and `DELETE` denied |
+| Key rules | The review locks the order, then the payment, then the variants in ascending order, as the cancellation does. The procedures locked the payment first and could deadlock with it |
+| Depends on | V0063 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive; the new .NET backend needs it, so migrate first. The review procedures stay as reference until a later PR |
+| Rollback | Revoke the grants |
+| Tests | `PaymentReviewTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1403,3 +1423,5 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 24 December 2026 | V0059 and V0060 added: the reservation release for the .NET role, and three procedures with no caller retired | Eder Yafeth Garcia Quiroa |
 | 25 December 2026 | V0061 added: the token version of an account | Eder Yafeth Garcia Quiroa |
 | 25 December 2026 | V0062 added: the payment reads for the .NET role | Eder Yafeth Garcia Quiroa |
+| 25 December 2026 | V0063 added: the proof upload for the .NET role | Eder Yafeth Garcia Quiroa |
+| 25 December 2026 | V0064 added: the payment review for the .NET role | Eder Yafeth Garcia Quiroa |

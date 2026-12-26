@@ -289,3 +289,5 @@ HSTS belongs to the TLS terminator in front of this nginx, not to the nginx here
 ## Releasing
 
 Tag with SemVer, build the images with the same tag, and keep `info.version` in the OpenAPI document aligned. Rollbacks are forward-only: ship a compensating migration.
+
+Deploy `edge` with the backends, for example with `docker compose up -d --build`. The nginx routes live in its image, so a new backend behind an old edge answers `404` to every route that moved from Express to .NET.
