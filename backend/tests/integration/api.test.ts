@@ -70,14 +70,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   const api = (): ReturnType<typeof request> => request(recorded);
 
   const as = (token: string, call: Test): Test => call.set('Authorization', `Bearer ${token}`);
-  const post = (token: string, path: string, body: unknown = {}, idempotencyKey = key()): Test =>
-    as(
-      token,
-      api()
-        .post(`/api/v1${path}`)
-        .set('Idempotency-Key', idempotencyKey)
-        .send(body as object),
-    );
   const patch = (token: string, path: string, body: unknown): Test =>
     as(
       token,
@@ -436,6 +428,18 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     return num(attempt, 'IDPayment');
   }
 
+  // La revisión y el efectivo también son de .NET: se ejecutan sus procedimientos para seguir con lo que Express hace después
+  const operatorId = `(SELECT TOP (1) IDUser FROM dbo.Users WHERE IDRole = 2 AND Email LIKE N'%${runId}%')`;
+
+  async function review(procedure: string, idPayment: number, extra = ''): Promise<string> {
+    const [result] = await rowsOf(
+      `DECLARE @actor INT = ${operatorId}, @outcome VARCHAR(30);
+       EXEC dbo.${procedure} @IDActor = @actor, @IDPayment = ${idPayment}${extra}, @Outcome = @outcome OUTPUT;
+       SELECT @outcome AS Outcome;`,
+    );
+    return str(result, 'Outcome');
+  }
+
   beforeAll(async () => {
     storageDir = await mkdtemp(join(tmpdir(), 'shopcart-proofs-'));
     const env = loadEnv({
@@ -502,9 +506,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   // --- Público y seguridad ----------------------------------------------------------------
 
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
-    expect((await api().post('/api/v1/admin/payments/1/approve')).status).toBe(401);
-    expect((await post(customerA.token, '/admin/payments/1/approve')).status).toBe(403);
-    const noKey = await as(operator, api().post('/api/v1/admin/payments/1/approve')).send({});
+    const body = { status: 'Processed', externalReference: 'T' };
+    expect((await api().patch('/api/v1/admin/refunds/1').send(body)).status).toBe(401);
+    expect((await patch(operator, '/admin/refunds/1', body)).status).toBe(403);
+    const noKey = await as(administrator, api().patch('/api/v1/admin/refunds/1')).send(body);
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
@@ -610,12 +615,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(list(payment, 'proofs')).toHaveLength(1);
   });
 
-  it('lets an operator approve a deposit once', async () => {
-    const approved = await post(operator, `/admin/payments/${first.idPayment}/approve`);
-    expect(approved.status).toBe(200);
-    expect(str(approved.body, 'outcome')).toBe('Approved');
-    const again = await post(operator, `/admin/payments/${first.idPayment}/approve`);
-    expect(str(again.body, 'outcome')).toBe('AlreadyApproved');
+  it('marks the order as paid and takes the units out once its deposit is approved', async () => {
+    expect(await review('SP_Payments_ApproveDeposit', first.idPayment)).toBe('Approved');
 
     const order = await orderOf(customerA.token, first.idOrder);
     expect(str(order.body, 'statusName')).toBe('Paid');
@@ -652,16 +653,16 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(await onHandOf(idVariant)).toBe(19);
   });
 
-  it('lets an operator reject a deposit with a reason and the customer open another attempt', async () => {
+  it('shows the customer why a deposit was rejected and lets them try again', async () => {
     const order = await placeOrder(customerB, 1);
     await registerProof(order, `RJ-${runId}`, '100.00', OTHER_PNG);
 
-    const noReason = await post(operator, `/admin/payments/${order.idPayment}/reject`, {});
-    expect(noReason.status).toBe(400);
-    const rejected = await post(operator, `/admin/payments/${order.idPayment}/reject`, {
-      reason: 'Blurry photo',
-    });
-    expect(str(rejected.body, 'outcome')).toBe('Rejected');
+    const rejected = await review(
+      'SP_Payments_RejectDeposit',
+      order.idPayment,
+      ", @Reason = N'Blurry photo'",
+    );
+    expect(rejected).toBe('Rejected');
 
     const [rejection] = await paymentsOf(customerB.token, order.idOrder);
     expect(str(rejection, 'rejectionReason')).toBe('Blurry photo');
@@ -848,18 +849,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(payments[0]?.['methodKind']).toBe('Cash');
     expect(payments[0]?.['statusName']).toBe('Pending');
 
-    // Lo confirma quien atiende, no el cliente; confirmar dos veces no cambia nada
-    expect(
-      (await post(customerA.token, `/admin/payments/${idPayment}/confirm-cash`, {})).status,
-    ).toBe(403);
-    const paid = await post(operator, `/admin/payments/${idPayment}/confirm-cash`, {});
-    expect(paid.status).toBe(200);
-    expect(str(paid.body, 'outcome')).toBe('Approved');
+    expect(await review('SP_Payments_ConfirmCash', idPayment)).toBe('Approved');
     expect(str((await orderOf(customerA.token, idOrder)).body, 'statusName')).toBe('Paid');
-    const again = await post(operator, `/admin/payments/${idPayment}/confirm-cash`, {});
-    expect(str(again.body, 'outcome')).toBe('AlreadyApproved');
-    // Un depósito no es un pago en efectivo
-    expect((await post(operator, `/admin/payments/999999/confirm-cash`, {})).status).toBe(404);
   });
 
   it('keeps the money and the stock reconciled after all the flows', async () => {
@@ -887,7 +878,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(15);
+    expect(recorder.responses.length).toBeGreaterThan(12);
     expect(violations).toEqual([]);
   });
 });

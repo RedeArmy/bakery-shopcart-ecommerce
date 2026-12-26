@@ -15,7 +15,7 @@ dotnet/
       ShopCart.Catalogue/                catalogue: public reads, and everything the administrator writes in it
     Contexts/Payments/
       ShopCart.Orders/                 orders: own and staff lists, detail, public tracking, status changes, cancellation and returns
-      ShopCart.Payments/                 payment methods, bank accounts, the payment reads, the deposit attempts and the proofs
+      ShopCart.Payments/                 payment methods, bank accounts, the payment reads, the deposit attempts, the proofs, the deposit review and the cash confirmation
     Contexts/Branches/
       ShopCart.Branches/                 pickup branches: the public list and what the administrator writes
     Contexts/Identity/

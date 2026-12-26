@@ -27,8 +27,6 @@ internal sealed class DepositWriter(PaymentsDbContext database)
 {
     private const byte Pending = 1;
     private const byte UnderReview = 2;
-    private const byte Rejected = 4;
-    private const int DefaultAttempts = 3;
     private const byte BankDeposit = 2;
 
     private static readonly AuditSubject Proofs = new("Payments", "PaymentProof");
@@ -101,7 +99,7 @@ internal sealed class DepositWriter(PaymentsDbContext database)
             return Result.Failure<int>(ProofRules.NotPending);
         }
 
-        if (await RejectedAttemptsAsync(payment.OrderId, cancellationToken) >= await MaxAttemptsAsync(cancellationToken))
+        if (await database.UsedUpAsync(payment.OrderId, cancellationToken))
         {
             return Result.Failure<int>(ProofRules.AttemptsExceeded);
         }
@@ -188,7 +186,7 @@ internal sealed class DepositWriter(PaymentsDbContext database)
             return Result.Failure<NewAttempt>(ProofRules.AttemptOpen);
         }
 
-        if (await RejectedAttemptsAsync(orderId, cancellationToken) >= await MaxAttemptsAsync(cancellationToken))
+        if (await database.UsedUpAsync(orderId, cancellationToken))
         {
             return Result.Failure<NewAttempt>(ProofRules.AttemptsExceeded);
         }
@@ -247,16 +245,4 @@ internal sealed class DepositWriter(PaymentsDbContext database)
 
     private static async Task<bool> ExistsAsync(IQueryable<int> query, CancellationToken cancellationToken) =>
         (await query.ToListAsync(cancellationToken)).Count > 0;
-
-    private async Task<int> RejectedAttemptsAsync(int orderId, CancellationToken cancellationToken) =>
-        (await database.Database.SqlQuery<int>($"""
-            SELECT COUNT(*) AS Value FROM dbo.Payments WITH (INDEX(IX_Payments_Order)) WHERE IDOrder = {orderId} AND IDPaymentStatus = {Rejected}
-            """).ToListAsync(cancellationToken))[0];
-
-    private async Task<int> MaxAttemptsAsync(CancellationToken cancellationToken)
-    {
-        var configured = await database.Database.SqlQuery<string>($"SELECT SettingValue AS Value FROM dbo.Configuration WHERE SettingKey = N'MaxDepositAttempts'")
-            .ToListAsync(cancellationToken);
-        return int.TryParse(configured.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) ? limit : DefaultAttempts;
-    }
 }

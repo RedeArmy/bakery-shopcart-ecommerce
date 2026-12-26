@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Payments.Features;
+using ShopCart.Payments.Features.ApproveDeposit;
+using ShopCart.Payments.Features.ConfirmCashPayment;
 using ShopCart.Payments.Features.CreateBankAccount;
 using ShopCart.Payments.Features.CreateDepositAttempt;
 using ShopCart.Payments.Features.CreatePaymentMethod;
@@ -17,6 +19,7 @@ using ShopCart.Payments.Features.ListCashPayments;
 using ShopCart.Payments.Features.ListDeposits;
 using ShopCart.Payments.Features.ListPaymentMethods;
 using ShopCart.Payments.Features.ListRefunds;
+using ShopCart.Payments.Features.RejectDeposit;
 using ShopCart.Payments.Features.UpdateBankAccount;
 using ShopCart.Payments.Features.UpdatePaymentMethod;
 using ShopCart.Payments.Features.UploadProof;
@@ -48,6 +51,10 @@ public static class PaymentsModule
         services.AddScoped<ICommandHandler<CreateDepositAttemptCommand, DepositAttemptResponse>, CreateDepositAttemptHandler>();
         services.AddScoped<ICommandHandler<UploadProofCommand, ProofStoredResponse>, UploadProofHandler>();
         services.AddScoped<IQueryHandler<DownloadProofQuery, ProofFileResponse?>, DownloadProofHandler>();
+        services.AddScoped<ReviewWriter>();
+        services.AddScoped<ICommandHandler<ApproveDepositCommand, ReviewOutcomeResponse>, ApproveDepositHandler>();
+        services.AddScoped<ICommandHandler<RejectDepositCommand, ReviewOutcomeResponse>, RejectDepositHandler>();
+        services.AddScoped<ICommandHandler<ConfirmCashPaymentCommand, ReviewOutcomeResponse>, ConfirmCashPaymentHandler>();
         services.AddScoped<PaymentMethodWriter>();
         services.AddScoped<IQueryHandler<ListPaymentMethodsQuery, IReadOnlyList<PaymentMethodResponse>>, ListPaymentMethodsHandler>();
         services.AddScoped<ICommandHandler<CreatePaymentMethodCommand, PaymentMethodIdResponse>, CreatePaymentMethodHandler>();
@@ -94,6 +101,9 @@ public static class PaymentsModule
         CreateDepositAttemptEndpoint.Map(payments, WriteRequests.Policy);
         UploadProofEndpoint.Map(payments);
         DownloadProofEndpoint.Map(payments);
+        ApproveDepositEndpoint.Map(payments);
+        RejectDepositEndpoint.Map(payments);
+        ConfirmCashPaymentEndpoint.Map(payments);
         return routes;
     }
 }

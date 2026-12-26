@@ -281,40 +281,8 @@ describe('payments', () => {
     return { app: appWith(createPaymentsRouter(kit, repository)), calls };
   }
 
-  it('keeps the review and the refunds in the hands of the right roles', async () => {
-    const { app, calls } = build({
-      approve: 'Approved',
-      confirmCash: 'Approved',
-      reject: 'Rejected',
-      markRefund: undefined,
-    });
-    expect(
-      (await request(app).post('/admin/payments/11/approve').set(as('2:Operator')).send({})).body,
-    ).toEqual({ outcome: 'Approved' });
-    // El efectivo lo confirma quien atiende en la sucursal; un cliente no
-    expect(
-      (await request(app).post('/admin/payments/12/confirm-cash').set(as('7:Customer')).send({}))
-        .status,
-    ).toBe(403);
-    const cash = await request(app)
-      .post('/admin/payments/12/confirm-cash')
-      .set(as('2:Operator'))
-      .set('Idempotency-Key', 'key-0001-abcd')
-      .send({});
-    expect(cash.body).toEqual({ outcome: 'Approved' });
-    expect(calls.at(-1)?.args).toEqual([2, 12]);
-    expect(
-      (await request(app).post('/admin/payments/11/reject').set(as('2:Operator')).send({})).status,
-    ).toBe(400);
-    expect(
-      (
-        await request(app)
-          .post('/admin/payments/11/reject')
-          .set(as('2:Operator'))
-          .send({ reason: 'Blurry' })
-      ).body,
-    ).toEqual({ outcome: 'Rejected' });
-
+  it('keeps the refunds in the hands of the administrator', async () => {
+    const { app, calls } = build({ markRefund: undefined });
     expect(
       (
         await request(app)

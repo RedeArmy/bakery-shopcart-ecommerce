@@ -96,20 +96,6 @@ const cases: Case[] = [
   // Pedidos
   // Pagos
   [
-    'approve',
-    (e) => createSqlPaymentsRepository(e).approve(1, 2),
-    'dbo.SP_Payments_ApproveDeposit',
-    ['IDActor', 'IDPayment'],
-    ['Outcome'],
-  ],
-  [
-    'reject',
-    (e) => createSqlPaymentsRepository(e).reject(1, 2, 'r'),
-    'dbo.SP_Payments_RejectDeposit',
-    ['IDActor', 'IDPayment', 'Reason'],
-    ['Outcome'],
-  ],
-  [
     'markRefund',
     (e) => createSqlPaymentsRepository(e).markRefund(1, 2, 'Processed', 't'),
     'dbo.SP_Refunds_Mark',
