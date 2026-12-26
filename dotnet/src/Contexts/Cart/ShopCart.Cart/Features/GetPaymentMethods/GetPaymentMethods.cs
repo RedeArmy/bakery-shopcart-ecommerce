@@ -42,7 +42,7 @@ public sealed record PaymentMethodsViewResponse(
     IReadOnlyList<MethodOfferResponse> Methods,
     IReadOnlyList<OfferedBankAccountResponse> BankAccounts);
 
-internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader checkout, IClock clock)
+internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader checkout, ICardAvailability card, IClock clock)
     : IQueryHandler<GetPaymentMethodsQuery, PaymentMethodsViewResponse>
 {
     public async Task<PaymentMethodsViewResponse> HandleAsync(GetPaymentMethodsQuery query, CancellationToken cancellationToken)
@@ -68,7 +68,7 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
         }
 
         var methods = (await checkout.ActiveMethodsAsync(cancellationToken))
-            .Where(row => row.AppliesTo(query.Fulfilment) && (row.Kind != "Card" || CheckoutRules.CardAvailable))
+            .Where(row => row.AppliesTo(query.Fulfilment) && (row.Kind != "Card" || card.Offered))
             .Select(row =>
             {
                 var reason = row.Kind == "Deposit" ? depositReason : null;

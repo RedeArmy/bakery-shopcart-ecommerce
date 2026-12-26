@@ -116,11 +116,6 @@ services:
       JOB_PURGE_HOURS: ${JOB_PURGE_HOURS:-}
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
       PAYMENT_PROOFS_DIR: /data/payment-proofs
-      RECURRENTE_PUBLIC_KEY: ${RECURRENTE_PUBLIC_KEY:-}
-      RECURRENTE_SECRET_KEY: ${RECURRENTE_SECRET_KEY:-}
-      RECURRENTE_WEBHOOK_SECRET: ${RECURRENTE_WEBHOOK_SECRET:-}
-      RECURRENTE_BASE_URL: ${RECURRENTE_BASE_URL:-https://app.recurrente.com/api}
-      PAYMENTS_CARD_ENABLED: ${PAYMENTS_CARD_ENABLED:-true}
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -156,6 +151,11 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       PAYMENT_PROOFS_DIR: /data/payment-proofs
       PAYMENT_PROOF_MAX_BYTES: ${PAYMENT_PROOF_MAX_BYTES:-5242880}
+      # Tarjeta (ADR-0042): apagada salvo que se encienda; encendida exige un proveedor completo o el servicio no arranca
+      Payments__Card__Enabled: ${CARD_PAYMENTS_ENABLED:-false}
+      Payments__Card__Provider: ${CARD_PAYMENTS_PROVIDER:-}
+      Payments__Card__Recurrente__SecretKey: ${RECURRENTE_SECRET_KEY:-}
+      Payments__Card__Recurrente__BaseUrl: ${RECURRENTE_BASE_URL:-}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}

@@ -4,8 +4,9 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>
 /// Lo que la cuenta de la aplicación puede leer para los reportes del panel (V0023) y lo que no: el texto libre del cliente, el token
-/// del carrito de invitado y los datos del proveedor de un pago. Se prueba como la cuenta de la aplicación, no como el administrador de la base.
+/// del carrito de invitado y el origen de un cambio de estado de un pago. Se prueba como la cuenta de la aplicación, no como el administrador de la base.
 /// El motivo de un reembolso sí se lee desde V0062: la lista de reembolsos lo muestra (<c>PaymentReadsTests</c>).
+/// El cobro del proveedor se lee desde V0065: la ruta del checkout devuelve el ya creado (<c>CardCheckoutTests</c>).
 /// </summary>
 [Trait("Category", "Database")]
 [Collection(SharedDatabase.Name)]
@@ -25,8 +26,6 @@ public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture databas
 
     [Theory]
     [InlineData("SELECT Reason FROM dbo.Returns")]
-    [InlineData("SELECT ExternalPaymentUrl FROM dbo.Payments")]
-    [InlineData("SELECT ExternalReference FROM dbo.Payments")]
     [InlineData("SELECT Source FROM dbo.PaymentStatusHistory")]
     [InlineData("SELECT * FROM dbo.Carts")]
     [InlineData("SELECT * FROM dbo.Payments")]

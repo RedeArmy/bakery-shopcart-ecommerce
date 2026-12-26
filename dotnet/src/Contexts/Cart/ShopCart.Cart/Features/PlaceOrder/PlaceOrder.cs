@@ -29,7 +29,7 @@ public sealed record PlaceOrderCommand(
 /// <summary>openapi.yaml, <c>CreatedOrder</c>.</summary>
 public sealed record CreatedOrderResponse(int IdOrder, int IdPayment, string OrderNumber, string PaymentExpiresAt);
 
-internal sealed class PlaceOrderHandler(CheckoutReader reader, OrderPlacer placer, IClock clock)
+internal sealed class PlaceOrderHandler(CheckoutReader reader, OrderPlacer placer, ICardAvailability card, IClock clock)
     : ICommandHandler<PlaceOrderCommand, CreatedOrderResponse>
 {
     public async Task<Result<CreatedOrderResponse>> HandleAsync(PlaceOrderCommand command, CancellationToken cancellationToken)
@@ -37,7 +37,7 @@ internal sealed class PlaceOrderHandler(CheckoutReader reader, OrderPlacer place
         // El panel oculta lo que no se ofrece, pero quien decide es el backend
         var methods = await reader.ActiveMethodsAsync(cancellationToken);
         var method = methods.SingleOrDefault(row => row.Id == command.IdPaymentMethod && row.AppliesTo(command.FulfilmentType));
-        if (method is null || (method.Kind == "Card" && !CheckoutRules.CardAvailable))
+        if (method is null || (method.Kind == "Card" && !card.Offered))
         {
             return Failed(CheckoutRules.MethodNotOffered);
         }

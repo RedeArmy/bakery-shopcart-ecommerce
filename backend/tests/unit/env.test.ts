@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../../src/platform/config/env.js';
-import { paymentsEnvSchema } from '../../src/platform/config/payments.js';
 
 const baseEnv = {
   DB_APP_USER: 'shopcart_app',
@@ -64,18 +63,5 @@ describe('payments configuration', () => {
     expect(() =>
       loadEnv({ ...baseEnv, JWT_ACCESS_SECRET_PREVIOUS: baseEnv.JWT_ACCESS_SECRET }),
     ).toThrow(/must differ/);
-  });
-
-  it('treats blank Recurrente credentials as not configured', () => {
-    const parsed = paymentsEnvSchema.parse({
-      RECURRENTE_PUBLIC_KEY: '',
-      RECURRENTE_SECRET_KEY: ' ',
-    });
-    expect(parsed.RECURRENTE_PUBLIC_KEY).toBeUndefined();
-    expect(parsed.RECURRENTE_SECRET_KEY).toBeUndefined();
-  });
-
-  it('rejects a malformed key prefix', () => {
-    expect(() => paymentsEnvSchema.parse({ RECURRENTE_PUBLIC_KEY: 'abc' })).toThrow();
   });
 });

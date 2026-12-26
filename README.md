@@ -66,7 +66,7 @@ flowchart LR
 
 Ejemplo, `POST /api/v1/orders/{id}/payment/attempts`: `payments.routes.ts` toma el usuario del token y resume su llave de idempotencia, y `sql-payments-repository.ts` ejecuta `SP_Payments_CreateDepositAttempt`, que es quien abre el nuevo intento de pago. Todo se une en un solo lugar, `backend/src/composition-root.ts`. La lógica que necesita ser atómica vive en los procedimientos almacenados ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)); el backend orquesta y nunca calcula importes.
 
-El contrato está en [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) y tiene **95 operaciones**:
+El contrato está en [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) y tiene **96 operaciones**:
 
 | Módulo | Operaciones | Módulo | Operaciones |
 |---|---|---|---|
@@ -263,7 +263,7 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 
 ## 8. Cómo verificar la entrega
 
-**Con la colección de Postman.** Las 38 peticiones son las mínimas que prueban la entrega, y la primera carpeta que importa es la de **autenticación**: registra un cliente, inicia sesión, lee el perfil, rechaza un token ausente y una contraseña incorrecta, y comprueba la rotación del refresh token. Las demás recorren el catálogo, el carrito, los cupones, el checkout con su idempotencia, la propiedad de los datos, el ciclo de vida del pedido y la bitácora. La tabla de qué prueba cada carpeta está en el [README de Postman](docs/api/postman/README.md) y el mapa de cada criterio de la prueba en el [mapa de criterios de aceptación](docs/quality/acceptance-criteria-map.md). Para explorar las 95 operaciones, importe `docs/api/openapi/openapi.yaml` en Postman: genera una petición por operación.
+**Con la colección de Postman.** Las 38 peticiones son las mínimas que prueban la entrega, y la primera carpeta que importa es la de **autenticación**: registra un cliente, inicia sesión, lee el perfil, rechaza un token ausente y una contraseña incorrecta, y comprueba la rotación del refresh token. Las demás recorren el catálogo, el carrito, los cupones, el checkout con su idempotencia, la propiedad de los datos, el ciclo de vida del pedido y la bitácora. La tabla de qué prueba cada carpeta está en el [README de Postman](docs/api/postman/README.md) y el mapa de cada criterio de la prueba en el [mapa de criterios de aceptación](docs/quality/acceptance-criteria-map.md). Para explorar las 96 operaciones, importe `docs/api/openapi/openapi.yaml` en Postman: genera una petición por operación.
 
 **Con las pruebas automáticas.** Las pruebas de base de datos y de concurrencia corren contra un SQL Server desechable:
 
@@ -334,7 +334,7 @@ La regla de cuándo se ofrece el depósito según la fecha de entrega está en [
 
 ## 14. Estado de la entrega
 
-**Fase 1, base de datos y backend: completa.** 64 migraciones, 37 procedimientos, la API de 95 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
+**Fase 1, base de datos y backend: completa.** 65 migraciones, 37 procedimientos, la API de 96 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. Los crea el runner, las existencias y los cupones por sus procedimientos, y repetir el paso no duplica nada ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)). La colección de Postman sigue creando sus propios datos.
 
