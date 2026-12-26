@@ -44,11 +44,10 @@ All configuration comes from environment variables, validated with zod at start-
 | `JOB_RECONCILE_HOURS` | `24` | Hours between reconciliations of amounts and inventory (1 to 168) |
 | `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores and serves them, Express sweeps the orphans |
 | `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB), read by the .NET backend; it can only lower the 5 MB of the column |
-| `RECURRENTE_PUBLIC_KEY` | blank | `pk_test_…` or `pk_live_…`; blank disables card payments |
-| `RECURRENTE_SECRET_KEY` | blank | `sk_test_…` or `sk_live_…`; blank disables card payments |
-| `RECURRENTE_WEBHOOK_SECRET` | blank | `whsec_…`; required with live keys |
-| `RECURRENTE_BASE_URL` | `https://app.recurrente.com/api` | Point it at the simulator in the `payments-sandbox` profile |
-| `PAYMENTS_CARD_ENABLED` | `true` | `false` forces deposit only |
+| `CARD_PAYMENTS_ENABLED` | `false` | Offers the card (ADR-0042). The .NET backend does not start if it is `true` without a complete provider |
+| `CARD_PAYMENTS_PROVIDER` | blank | `Simulator` (charges nothing) or `Recurrente` |
+| `RECURRENTE_SECRET_KEY` | blank | `sk_test_…`. A live key is refused until payments can be confirmed (PR 6.5) |
+| `RECURRENTE_BASE_URL` | `https://app.recurrente.com/api` | An https address |
 | `SEED_DEMO_DATA` | `true` locally | Creates the demo accounts when the migration runner finishes; `false` when unset, and never set it in production. The three passwords below become mandatory when it is `true` |
 | `SEED_ADMIN_PASSWORD` | generated | Password of `admin@shopcart.test`. `npm run up` writes it to the local `.env`; the repository never has it and the database only keeps its hash |
 | `SEED_OPERATOR_PASSWORD` | generated | Password of `operator@shopcart.test`, generated the same way |

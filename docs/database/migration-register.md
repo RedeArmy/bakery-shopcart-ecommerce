@@ -108,6 +108,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0062 | `V0062__grant_the_payment_reads_to_the_dotnet_role.sql` | Grant the payment reads to the .NET role | Security | Low | Draft |
 | V0063 | Grant the proof upload to the .NET role | Security | Low | Draft |
 | V0064 | Grant the payment review to the .NET role | Security | Low | Draft |
+| V0065 | Add the card provider of a payment and grant its checkout | Schema | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1318,6 +1319,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Compatibility | Additive; the new .NET backend needs it, so migrate first. The review procedures stay as reference until a later PR |
 | Rollback | Revoke the grants |
 | Tests | `PaymentReviewTests` |
+
+### V0065: Add the card provider of a payment and grant its checkout
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0065__add_the_card_provider_and_grant_the_checkout.sql` |
+| SHA-256 | `e4771f2a853e1246477d8c143b684542b0a43192253384632edd06834213bb60` |
+| Description | Records which provider created the checkout of a card payment and lets the .NET backend keep it |
+| Objects created, altered or dropped | Column `Payments.Provider` with `CK_Payments_ProviderOnlyForCard`; `SELECT` and `UPDATE` grants to `shopcart_writer` on `Provider`, `ExternalReference` and `ExternalPaymentUrl` |
+| Key rules | Only a card payment has a provider. The application account can now read the checkout of a payment, which V0023 kept from it, because the route returns the one already created |
+| Depends on | V0064 |
+| Data migration | None; no card payment has a checkout yet |
+| Online impact | A nullable column and permissions |
+| Compatibility | Additive; the new .NET backend needs it, so migrate first |
+| Rollback | A compensating migration drops the constraint and the column |
+| Tests | `CardCheckoutTests` |
 | Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
@@ -1425,3 +1442,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 25 December 2026 | V0062 added: the payment reads for the .NET role | Eder Yafeth Garcia Quiroa |
 | 25 December 2026 | V0063 added: the proof upload for the .NET role | Eder Yafeth Garcia Quiroa |
 | 25 December 2026 | V0064 added: the payment review for the .NET role | Eder Yafeth Garcia Quiroa |
+| 25 December 2026 | V0065 added: the card provider of a payment and the grants of its checkout | Eder Yafeth Garcia Quiroa |
