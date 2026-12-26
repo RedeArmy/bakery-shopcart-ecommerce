@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPaymentKind, paymentKind } from './payment-kinds';
+import { isPaymentKind, paymentKind } from '../../src/features/payments/model/payment-kinds';
 
 describe('payment kinds', () => {
   it('gives each kind its notice, and the deposit a second one while it is reviewed', () => {
