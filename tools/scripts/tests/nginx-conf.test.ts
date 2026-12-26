@@ -145,6 +145,7 @@ describe('docker/nginx/nginx.conf', () => {
     '= /api/v1/bank-accounts',
     '~ ^/api/v1/(?:admin/)?orders/[^/]+/payment$',
     '~ ^/api/v1/admin/payments/(?:deposits|cash)$',
+    '~ ^/api/v1/admin/payments/[^/]+/(?:approve|reject|confirm-cash)$',
     '= /api/v1/admin/refunds',
     '= /api/v1/admin/bank-accounts',
     '~ ^/api/v1/admin/bank-accounts/[^/]+$',
@@ -189,8 +190,8 @@ describe('docker/nginx/nginx.conf', () => {
     expect(pattern.test('/api/v1/admin/dashboard/summary/extra')).toBe(false);
   });
 
-  // Subir y revisar comprobantes, confirmar el efectivo y cerrar un reembolso siguen en Express: ninguna ruta de .NET debe atraparlos
-  it('keeps the payment writes and the proof downloads in Express', () => {
+  // Cerrar un reembolso sigue en Express: ninguna ruta de .NET debe atraparlo
+  it('keeps the closing of a refund in Express and sends the other payment routes to .NET', () => {
     const dotnet = locations.filter(({ body }) =>
       /proxy_pass http:\/\/dotnet_upstream;/.test(body),
     );
@@ -200,14 +201,7 @@ describe('docker/nginx/nginx.conf', () => {
           ? new RegExp(selector.slice(2)).test(path)
           : selector === `= ${path}`,
       );
-    for (const path of [
-      'admin/payments/9/approve',
-      'admin/payments/9/confirm-cash',
-      'admin/payments/9/reject',
-      'admin/refunds/3',
-    ]) {
-      expect(caught(`/api/v1/${path}`)).toBe(false);
-    }
+    expect(caught('/api/v1/admin/refunds/3')).toBe(false);
     for (const path of [
       'orders/5/payment',
       'orders/5/payment/attempts',
@@ -216,6 +210,9 @@ describe('docker/nginx/nginx.conf', () => {
       'admin/orders/5/payment',
       'admin/payments/9/proofs/7',
       'admin/payments/cash',
+      'admin/payments/9/approve',
+      'admin/payments/9/confirm-cash',
+      'admin/payments/9/reject',
     ]) {
       expect(caught(`/api/v1/${path}`)).toBe(true);
     }
