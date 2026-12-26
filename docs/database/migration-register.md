@@ -111,6 +111,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0065 | Add the card provider of a payment and grant its checkout | Schema | Low | Draft |
 | V0066 | Grant the card webhook to the .NET role | Security | Low | Draft |
 | V0067 | Grant the card check to the .NET role | Security | Low | Draft |
+| V0068 | Grant the refund closing to the .NET role | Security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1338,6 +1339,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Revoke the grant |
 | Tests | `PaymentReviewTests` |
 
+### V0068: Grant the refund closing to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0068__grant_the_refund_closing_to_the_dotnet_role.sql` |
+| SHA-256 | `4f5dd01252db86431ceac4fd04cac5b1e307e99efe913c684b6f93d0fea0bac5` |
+| Description | Lets the .NET backend mark a refund as processed or failed |
+| Objects created, altered or dropped | `shopcart_writer` gets `UPDATE` on `Status`, `ExternalReference` and `ProcessedAt` of `Refunds`, and `SELECT` on `IDPayment` and `Type` of `FinancialMovements` |
+| Key rules | A processed refund is what writes the money ledger; it cannot change afterwards |
+| Depends on | V0067 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive; the new .NET backend needs it, so migrate first and deploy `edge` with the backends |
+| Rollback | Revoke the grant |
+| Tests | `PaymentReviewTests` |
+
 ### V0065: Add the card provider of a payment and grant its checkout
 
 | Field | Value |
@@ -1479,3 +1496,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 25 December 2026 | V0065 added: the card provider of a payment and the grants of its checkout | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0066 added: the card webhook for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0067 added: the card check for the .NET role | Eder Yafeth Garcia Quiroa |
+| 26 December 2026 | V0068 added: the refund closing for the .NET role | Eder Yafeth Garcia Quiroa |

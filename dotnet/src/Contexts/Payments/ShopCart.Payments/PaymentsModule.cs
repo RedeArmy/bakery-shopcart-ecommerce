@@ -21,6 +21,7 @@ using ShopCart.Payments.Features.ListCashPayments;
 using ShopCart.Payments.Features.ListDeposits;
 using ShopCart.Payments.Features.ListPaymentMethods;
 using ShopCart.Payments.Features.ListRefunds;
+using ShopCart.Payments.Features.MarkRefund;
 using ShopCart.Payments.Features.ReceiveCardWebhook;
 using ShopCart.Payments.Features.RejectDeposit;
 using ShopCart.Payments.Features.UpdateBankAccount;
@@ -62,6 +63,8 @@ public static class PaymentsModule
         services.AddScoped<CardCheckoutWriter>();
         services.AddKeyedSingleton<ICardWebhook, RecurrenteWebhook>(CardSettings.Recurrente);
         services.AddScoped<CardEventWriter>();
+        services.AddScoped<RefundWriter>();
+        services.AddScoped<ICommandHandler<MarkRefundCommand, MarkedRefundResponse>, MarkRefundHandler>();
         services.AddScoped<CardPaymentCheck>();
         services.AddScoped<ICommandHandler<VerifyCardPaymentCommand, CardVerificationResponse>, VerifyCardPaymentHandler>();
         services.AddSingleton<CardReconciliation>();
@@ -122,6 +125,7 @@ public static class PaymentsModule
         ListDepositsEndpoint.Map(payments);
         ListCashPaymentsEndpoint.Map(payments);
         ListRefundsEndpoint.Map(payments);
+        MarkRefundEndpoint.Map(payments, WriteRequests.Policy);
         CreateDepositAttemptEndpoint.Map(payments, WriteRequests.Policy);
         UploadProofEndpoint.Map(payments);
         DownloadProofEndpoint.Map(payments);

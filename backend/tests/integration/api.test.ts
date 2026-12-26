@@ -70,14 +70,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   const api = (): ReturnType<typeof request> => request(recorded);
 
   const as = (token: string, call: Test): Test => call.set('Authorization', `Bearer ${token}`);
-  const patch = (token: string, path: string, body: unknown): Test =>
-    as(
-      token,
-      api()
-        .patch(`/api/v1${path}`)
-        .set('Idempotency-Key', key())
-        .send(body as object),
-    );
   const get = (token: string, path: string): Test => as(token, api().get(`/api/v1${path}`));
 
   // Leer, cancelar y cambiar de estado un pedido lo sirve el backend .NET, donde se prueba: aquí se mira en la base lo que
@@ -505,13 +497,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   // --- Público y seguridad ----------------------------------------------------------------
 
-  it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
-    const body = { status: 'Processed', externalReference: 'T' };
-    expect((await api().patch('/api/v1/admin/refunds/1').send(body)).status).toBe(401);
-    expect((await patch(operator, '/admin/refunds/1', body)).status).toBe(403);
-    const noKey = await as(administrator, api().patch('/api/v1/admin/refunds/1')).send(body);
-    expect(noKey.status).toBe(400);
-    expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
+  it('refuses a missing token, a wrong role and an unknown route', async () => {
+    expect((await api().get('/api/v1/admin/system/version')).status).toBe(401);
+    expect((await get(operator, '/admin/system/version')).status).toBe(403);
     expect((await api().get('/api/v1/nope')).status).toBe(404);
   });
 
@@ -634,19 +622,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
        WHERE IDPayment = ${first.idPayment} AND Status = N'Pending'`,
     );
     expect(str(refund, 'amount')).toBe('100.00');
-    expect(
-      (
-        await patch(operator, `/admin/refunds/${num(refund, 'idRefund')}`, {
-          status: 'Processed',
-          externalReference: 'TRF-1',
-        })
-      ).status,
-    ).toBe(403);
-    const processed = await patch(administrator, `/admin/refunds/${num(refund, 'idRefund')}`, {
-      status: 'Processed',
-      externalReference: `TRF-${runId}`,
-    });
-    expect(processed.status).toBe(200);
+    // Cerrar el reembolso ya es de .NET; aquí se deja hecho para lo que sigue
+    await rowsOf(
+      `DECLARE @admin INT = (SELECT TOP (1) IDUser FROM dbo.Users WHERE IDRole = 3 AND IsActive = 1 ORDER BY IDUser DESC);
+       EXEC dbo.SP_Refunds_Mark @IDActor = @admin, @IDRefund = ${num(refund, 'idRefund')}, @Status = N'Processed',
+            @ExternalReference = N'TRF-${runId}';`,
+    );
 
     const order = await orderOf(customerA.token, first.idOrder);
     expect(str(order.body, 'statusName')).toBe('PartiallyReturned');
@@ -878,7 +859,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(12);
+    // Express sirve ya muy pocas operaciones: basta con saber que se registraron
+    expect(recorder.responses.length).toBeGreaterThan(8);
     expect(violations).toEqual([]);
   });
 });

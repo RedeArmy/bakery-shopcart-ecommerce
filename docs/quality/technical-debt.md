@@ -8,7 +8,7 @@ Review of the system as it stands on 25 December 2026, after phase 5 of the refa
 |---|---|
 | .NET API | 12 bounded contexts, vertical slices, 1 332 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders, returns, the payment reads, the deposit attempts, the proofs, the deposit review and the cash confirmation are served here |
 | Express API | `payments` (closing a refund), the dashboard export, the `admin/system` routes and the jobs runner |
-| Database | SQL Server, 67 migrations, 37 procedures and 9 functions |
+| Database | SQL Server, 68 migrations, 37 procedures and 9 functions |
 | Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
 | Quality gates | 20 CI checks, tSQLt, procedure coverage 37 of 37, architecture tests, gitleaks, SonarCloud |
 | Pipeline time | Under 5 minutes; the `dotnet` job takes about 4 |
@@ -143,7 +143,8 @@ Phase 5 is complete (PR 155). The order below is the proposed one.
 | 6 | **PR 6.5a.** Signed webhook that confirms the charge, with the provider fee and the refund of a payment that arrives late, **done**. The shape of the events comes from the documentation of the provider and has not been seen in a real delivery | TD-18, SEC-08 (partly) |
 | 6 | **PR 6.5b.** Check on return and reconciliation with the provider, **done**. A charge whose amount is not the amount of the payment is only logged, so the reconciliation logs it again in each pass for 48 hours: decide whether it opens a refund | TD-18 |
 | 6 | **PR 6.5c.** Customer screens, and the card paused and resumed from the payment methods panel, **done**. The simulator never reports a charge as paid, and the unused `tools/recurrente-simulator` workspace and compose profile are removed. Pending: check the Recurrente adapter with test keys before live keys are accepted | TD-18 |
-| 7 | **PR 6.6.** Refunds and order cancellation in C#; retire the payment procedures | TD-02, FD-02 |
+| 7 | **PR 6.6a.** Closing a refund in .NET, **done**: Express serves no route that changes state | FD-02 (partly) |
+| 7 | **PR 6.6b.** Cancelling a pending order in C#, without `SP_Orders_CancelPending`, and then retiring the payment procedures | TD-02, FD-02 |
 | 8 | **7 · Platform and scale.** Jobs as .NET hosted services, shared rate limit, object storage, retention | TD-04, TD-06, FD-04 |
 | 9 | **8 · Closure.** Dashboard export and `admin/system` in .NET, Express and the Node runner removed | FD-05, FD-10, TD-14 |
 | 10 | 9, 10, 11 (product and storefront), then 13 (ERP) | FD-06, FD-07, FD-08, FD-09 |

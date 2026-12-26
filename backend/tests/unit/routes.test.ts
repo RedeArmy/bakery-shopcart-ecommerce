@@ -5,7 +5,6 @@ import type { Response } from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createAuditRouter } from '../../src/modules/audit/index.js';
 import { createDashboardRouter } from '../../src/modules/dashboard/index.js';
-import { createPaymentsRouter } from '../../src/modules/payments/index.js';
 import { requireRole } from '../../src/platform/http/authentication.js';
 import { createErrorHandler } from '../../src/platform/http/error-handler.js';
 import type { RouteKit } from '../../src/platform/http/route-kit.js';
@@ -272,33 +271,5 @@ describe('dashboard routes', () => {
       expect(response.status).toBe(400);
     }
     expect(calls).toHaveLength(0);
-  });
-});
-
-describe('payments', () => {
-  function build(answers: Record<string, unknown>) {
-    const { repository, calls } = fake(answers);
-    return { app: appWith(createPaymentsRouter(kit, repository)), calls };
-  }
-
-  it('keeps the refunds in the hands of the administrator', async () => {
-    const { app, calls } = build({ markRefund: undefined });
-    expect(
-      (
-        await request(app)
-          .patch('/admin/refunds/8')
-          .set(as('2:Operator'))
-          .send({ status: 'Processed', externalReference: 'T' })
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await request(app)
-          .patch('/admin/refunds/8')
-          .set(as('1:Administrator'))
-          .send({ status: 'Processed', externalReference: 'T' })
-      ).status,
-    ).toBe(200);
-    expect(calls.at(-1)).toEqual({ method: 'markRefund', args: [1, 8, 'Processed', 'T'] });
   });
 });

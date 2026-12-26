@@ -1,7 +1,6 @@
 import type { Express } from 'express';
 import { createAuditModule } from './modules/audit/index.js';
 import { createDashboardModule } from './modules/dashboard/index.js';
-import { createPaymentsModule } from './modules/payments/index.js';
 import type { Env } from './platform/config/env.js';
 import { createExecutor } from './platform/db/executor.js';
 import { createSqlAccountState } from './platform/db/account-state.js';
@@ -120,7 +119,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
   });
 
   const routers = [
-    createPaymentsModule(kit).router,
     createDashboardModule(kit).router,
     createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown', () => jobs.status())
       .router,
