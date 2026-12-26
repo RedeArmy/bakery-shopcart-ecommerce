@@ -99,7 +99,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     rateLimit,
     idempotent: createIdempotency(createSqlIdempotencyStore(execute), logger),
     role: requireRole,
-    proofMaxBytes: env.PAYMENT_PROOF_MAX_BYTES,
   };
 
   const proofStorage = createLocalDiskStorage(env.PAYMENT_PROOFS_DIR);
@@ -121,7 +120,7 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
   });
 
   const routers = [
-    createPaymentsModule(kit, proofStorage).router,
+    createPaymentsModule(kit).router,
     createDashboardModule(kit).router,
     createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown', () => jobs.status())
       .router,

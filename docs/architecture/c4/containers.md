@@ -7,6 +7,7 @@ flowchart TB
     nginx["nginx edge<br/>limit_req, security headers, routing"]
     frontend["frontend<br/>static files (nginx-unprivileged)"]
     backend["backend<br/>Node 26 + Express"]
+    api["dotnet-api<br/>ASP.NET Core"]
     migrate["db-migrate<br/>runner V/R/S"]
     db[("db<br/>SQL Server 2022")]
     proofs[("payment-proofs volume")]
@@ -16,8 +17,11 @@ flowchart TB
   nginx -->|/| frontend
   nginx -->|/api, /webhooks, /health| backend
   backend -->|typed stored procedures| db
-  backend -->|reads and writes proofs| proofs
+  nginx -->|migrated routes| api
+  api -->|SQL| db
+  api -->|stores and serves proofs| proofs
+  backend -->|sweeps orphan proofs| proofs
   migrate -->|migrations, objects, seeds| db
 ```
 
-Compose profiles: default (`db`, `db-migrate`, `backend`, `frontend`, `nginx`), `payments-sandbox` (Recurrente simulator), `quality` (SonarQube) and `observability` (OpenTelemetry collector).
+Compose profiles: default (`db`, `db-migrate`, `proofs-init`, `backend`, `dotnet-api`, `frontend`, `nginx`), `payments-sandbox` (Recurrente simulator), `quality` (SonarQube) and `observability` (OpenTelemetry collector).

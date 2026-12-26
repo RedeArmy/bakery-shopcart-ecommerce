@@ -42,8 +42,8 @@ All configuration comes from environment variables, validated with zod at start-
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry (10 to 3600) |
 | `JOB_PURGE_HOURS` | `24` | Hours between purges of expired idempotency keys (1 to 168) |
 | `JOB_RECONCILE_HOURS` | `24` | Hours between reconciliations of amounts and inventory (1 to 168) |
-| `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume) |
-| `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB) |
+| `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores and serves them, Express sweeps the orphans |
+| `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB), read by the .NET backend; it can only lower the 5 MB of the column |
 | `RECURRENTE_PUBLIC_KEY` | blank | `pk_test_…` or `pk_live_…`; blank disables card payments |
 | `RECURRENTE_SECRET_KEY` | blank | `sk_test_…` or `sk_live_…`; blank disables card payments |
 | `RECURRENTE_WEBHOOK_SECRET` | blank | `whsec_…`; required with live keys |

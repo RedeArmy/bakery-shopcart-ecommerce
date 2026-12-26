@@ -17,6 +17,4 @@ export interface RouteKit {
   rateLimit: (policy: RateLimitPolicy) => RequestHandler;
   idempotent: (options: { required: boolean }) => RequestHandler;
   role: (...roles: RoleName[]) => RequestHandler;
-  /** Tope de bytes de un comprobante */
-  proofMaxBytes: number;
 }

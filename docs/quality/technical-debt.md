@@ -1,14 +1,14 @@
 # Technical debt review
 
-Review of the system as it stands on 25 December 2026, after phase 5 of the refactor plan (PR 155), the revocable access tokens and the payment reads (PR 6.1). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
+Review of the system as it stands on 25 December 2026, after phase 5 of the refactor plan (PR 155), the revocable access tokens, the payment reads (PR 6.1) and the proof upload (PR 6.2). It lists the debt that exists today, the debt the next phases will create if nothing is done, and the improvements that follow from reading the code. Every item names the file or object it comes from, so it can be checked. Items marked **[inferred]** were reasoned from the code and not measured.
 
 ## 1. Where the system stands
 
 | Area | State |
 |---|---|
-| .NET API | 12 bounded contexts, vertical slices, 1 214 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders, returns and the payment reads are served here |
-| Express API | `payments` (new attempts, proofs, review, cash confirmation, closing a refund), the dashboard export, the `admin/system` routes and the jobs runner |
-| Database | SQL Server, 62 migrations, 37 procedures and 9 functions |
+| .NET API | 12 bounded contexts, vertical slices, 1 241 tests. Catalogue, identity, cart, coupons, inventory, checkout, orders, returns, the payment reads, the deposit attempts and the proofs are served here |
+| Express API | `payments` (review, cash confirmation, closing a refund), the dashboard export, the `admin/system` routes and the jobs runner |
+| Database | SQL Server, 63 migrations, 37 procedures and 9 functions |
 | Edge | nginx routes by path to Express or .NET; coarse `limit_req` per IP |
 | Quality gates | 20 CI checks, tSQLt, procedure coverage 37 of 37, architecture tests, gitleaks, SonarCloud |
 | Pipeline time | Under 5 minutes; the `dotnet` job takes about 4 |
@@ -137,7 +137,7 @@ Phase 5 is complete (PR 155). The order below is the proposed one.
 |---|---|---|
 | 1 | **Revocable access tokens** (ADR-0043), **done** | SEC-03, SEC-09 (closed) |
 | 2 | **PR 6.1.** Payment reads in .NET: order payment, bank accounts, pending deposits, cash and refund lists, **done** | TD-03 (partly) |
-| 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owns | TD-03 (partly) |
+| 3 | **PR 6.2.** Deposit attempt and proof upload, including the file storage that Express owned, **done**. The procedures of the three writes and of the download stay until PR 6.6 retires them | TD-03 (partly) |
 | 4 | **PR 6.3.** Deposit review and cash confirmation with the ledger, in one transaction, and the outbox | TD-03, FD-02, FD-03 |
 | 5 | **PR 6.4.** Card switch, provider port, Recurrente and simulator adapters, checkout creation; the card stays off | TD-18 (partly) |
 | 6 | **PR 6.5.** Signed webhook, check on return, reconciliation and the customer screens | TD-18, SEC-08 |

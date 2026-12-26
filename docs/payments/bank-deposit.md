@@ -6,7 +6,7 @@
 2. The customer sees the bank account(s), the **reference = order number**, the exact amount and a countdown.
 3. The customer deposits the money and uploads a proof (image or PDF) with the bank reference, date and deposited amount. The payment becomes `UnderReview` and the reservation stops expiring.
 4. An Operator reviews the queue, opens the proof and **approves** (the order becomes `Paid`, stock is decremented, a ledger charge is written) or **rejects** with a mandatory reason.
-5. After a rejection the order stays `PendingPayment`. The customer sees the reason and may upload another proof, up to `MaxDepositAttempts` (3) and within the window (resumed with `MAX(current, now + RejectionGraceHours)`). When attempts run out, the order is cancelled and everything is released.
+5. After a rejection the order stays `PendingPayment`. The customer sees the reason and may upload another proof, up to `MaxDepositAttempts` (3) and within the window (resumed with `MAX(current, now + RejectionGraceHours)`). When attempts run out, the order is cancelled and everything is released. A new attempt keeps the deposit method of the order.
 
 The sequence diagram is in the [high-level design](../architecture/02-hld.md#bank-deposit-delivery-phase-1).
 
@@ -25,7 +25,7 @@ The sequence diagram is in the [high-level design](../architecture/02-hld.md#ban
 
 ## Proof upload security
 
-Size limit 5 MB, validation by magic bytes (JPEG, PNG, PDF), opaque UUID storage key, private volume, authenticated download with `nosniff` and `Content-Security-Policy: sandbox`, compensation if the database fails after saving. Details in [security](../architecture/05-security.md#payment-proof-uploads) and [ADR-0018](../adr/0018-storage-of-payment-proofs.md). A human decides whether the content is genuine.
+Size limit 5 MB, validation by magic bytes (JPEG, PNG, PDF), opaque UUID storage key, private volume, authenticated download with `nosniff` and `Content-Security-Policy: sandbox`, removal of the file if the database refuses it, and a sweep of the orphans. Details in [security](../architecture/05-security.md#payment-proof-uploads) and [ADR-0018](../adr/0018-storage-of-payment-proofs.md). A human decides whether the content is genuine.
 
 ## Review queue
 

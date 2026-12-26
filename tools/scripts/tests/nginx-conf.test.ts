@@ -201,10 +201,6 @@ describe('docker/nginx/nginx.conf', () => {
           : selector === `= ${path}`,
       );
     for (const path of [
-      'orders/5/payment/attempts',
-      'orders/5/payment/proofs',
-      'orders/5/payment/proofs/7',
-      'admin/payments/9/proofs/7',
       'admin/payments/9/approve',
       'admin/payments/9/confirm-cash',
       'admin/payments/9/reject',
@@ -212,7 +208,15 @@ describe('docker/nginx/nginx.conf', () => {
     ]) {
       expect(caught(`/api/v1/${path}`)).toBe(false);
     }
-    for (const path of ['orders/5/payment', 'admin/orders/5/payment', 'admin/payments/cash']) {
+    for (const path of [
+      'orders/5/payment',
+      'orders/5/payment/attempts',
+      'orders/5/payment/proofs',
+      'orders/5/payment/proofs/7',
+      'admin/orders/5/payment',
+      'admin/payments/9/proofs/7',
+      'admin/payments/cash',
+    ]) {
       expect(caught(`/api/v1/${path}`)).toBe(true);
     }
   });
