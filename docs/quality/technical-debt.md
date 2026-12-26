@@ -28,7 +28,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-12 | **A flaky Windows job.** `windows-smoke` failed once on a dashboard-pages test and passed on re-run. It has not been seen again. | L | PR 141 history | Find the timing dependency and replace it with a condition wait; a test that flakes twice is fixed or removed within a week. |
 | TD-13 | **Raw SQL inside EF contexts.** The cart, coupons and inventory slices use `SqlQuery` and `ExecuteSql` for locking and set-based updates. It is the right call for `UPDLOCK`, but column aliases must match record property names by hand, and a rename compiles and fails at run time. | L | `CartDbContext`, `CartLinesWriter` | Keep raw SQL, but give each query a test that runs it once (most already do through the HTTP tests); add a naming analyser rule later. |
 | TD-14 | **Repeated wiring.** `DatabaseSettings.ConnectionString(builder.Configuration)` appears eleven times in `Program.cs`; each module registers its own `DbContext`. | L | `Program.cs` | One `AddShopCartData(connectionString)` that registers the pool settings once. |
-| TD-15 | **The roadmap in the repository is obsolete.** `ROADMAP.md` and `STATUS.md` still describe the deadlines of the original challenge (last update 9 November), and the plan that drives the work is local only. | M | `docs/progress/ROADMAP.md`, `docs/progress/STATUS.md`, `.git/info/exclude` | Replace both with the phases of section 7; keep the research notes local. |
 | TD-18 | **Card payments are partly built.** The switch, the checkout, the signed webhook, the check on return, the reconciliation, the customer screens and the pause from the panel exist, and the card is off. The adapter has not been tried against the provider, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys of the provider, then SEC-08. |
 
 ## 3. Debt the next phases will create
@@ -149,7 +148,7 @@ Phase 5 is complete (PR 155). The order below is the proposed one.
 
 Card payments are wanted (ADR-0042). Before PR 6.4 a Recurrente sandbox with test keys is needed, and the processor of the account has to be confirmed, because it decides whether partial refunds are possible.
 
-Independent of the phases, one documentation PR should replace the obsolete roadmap and status (TD-15).
+The roadmap and the status follow this order ([roadmap](../progress/ROADMAP.md)).
 
 ## 8. How to keep this document honest
 
@@ -172,4 +171,5 @@ Independent of the phases, one documentation PR should replace the obsolete road
 | TD-07 | `GET /health/ready` runs `SELECT 1` with a 2 s limit and answers 200 or 503 with no detail. `GET /health/live` no longer runs any check. | `DatabaseReadyCheck`, `HealthEndpointsTests` |
 | TD-08 | The original finding was partly wrong: every context already used `EnableRetryOnFailure`, which retries deadlocks. What was missing and is now set: connection retry (3 tries, 3 s apart), a 15 s connect timeout, a 15 s command timeout, and a 503 with `Retry-After` and code `SERVICE_BUSY` when a deadlock, a lock timeout or a command timeout survives the retries. | `DatabaseSettings`, `DatabaseBusyExceptionHandler` |
 | TD-09 | `Max Pool Size` is set (default 50, `DB_MAX_POOL_SIZE`) and the budget is written down in the configuration reference. | `DatabaseSettings`, `docs/operations/configuration-reference.md` |
+| TD-15 | The roadmap and the status follow the phases of section 7, and the architecture, payment, quality and README documents were checked against the code. The research notes stay local. | `docs/progress` |
 | SEC-06 | Two accounts sending the same `Idempotency-Key` each get their own answer. | `CartLinesTests` |

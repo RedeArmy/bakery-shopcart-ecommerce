@@ -79,7 +79,7 @@ HTTP codes: 400 validation or missing key, 401 missing or expired token, 403 ins
 | `WEBHOOK_SIGNATURE_INVALID` | 401 | Svix signature does not verify |
 | `INTERNAL_ERROR` | 500 | Unexpected failure (only logged with the request id) |
 
-Stored procedures raise `THROW` codes 50400, 50404, 50409 and 50422, which the executor maps to 400, 404, 409 and 422. When a procedure starts its message with a stable code (`COUPON_EXPIRED: ...`), that code becomes the `code` of the response and the rest becomes the `message`. The Spanish names in the design map to these codes in the [glossary](../glossary.md).
+Where a route is served through a stored procedure, its `THROW` codes 50400, 50404, 50409 and 50422 map to 400, 404, 409 and 422. When a procedure starts its message with a stable code (`COUPON_EXPIRED: ...`), that code becomes the `code` of the response and the rest becomes the `message`. The Spanish names in the design map to these codes in the [glossary](../glossary.md).
 
 ## Idempotency
 
@@ -93,7 +93,7 @@ Stored procedures raise `THROW` codes 50400, 50404, 50409 and 50422, which the e
 | `/auth/login`, `/auth/refresh`, `/auth/logout` | Excluded: refresh uses rotation and reuse detection; login uses rate limiting and lockout |
 | `POST /auth/guest` | Excluded: it returns a token, and replaying a stored response would keep it in clear in the idempotency store. `POST /auth/guest` is rate limited like sign in |
 
-How it works: the key scope is `(Scope, Method, Route, Key)`. Before the use case, `SP_Idempotency_Begin` inserts atomically against a unique key.
+How it works: the key scope is `(Scope, Method, Route, Key)`. Before the operation runs, `SP_Idempotency_Begin` inserts atomically against a unique key.
 
 | Outcome | Response |
 |---|---|
@@ -154,8 +154,8 @@ Responses answer **429** with the standard error, `Retry-After` and `RateLimit-L
 | `POST /orders/{id}/payment/proofs` | Customer | 1 | `multipart/form-data`: `referenceNumber`, `depositDate`, `depositedAmount`, `file`. Idempotency-Key |
 | `GET /orders/{id}/payment/proofs/{proofId}` | Customer | 1 | Authenticated download |
 | `POST /orders/{id}/cancel` | Customer, Operator | 1 | Idempotency-Key |
-| `POST /orders/{id}/payment/verify` | Customer | 2 | Reconciles with Recurrente after returning |
-| `POST /orders/{id}/payment/card`, `POST /orders/{id}/payment/deposit` | Customer | 2 | Switch method |
+| `POST /orders/{id}/payment/checkout` | Customer | 2 | Creates the card checkout of the order, when the card is on |
+| `POST /orders/{id}/payment/verify` | Customer | 2 | Asks the provider after the customer returns |
 | `POST /webhooks/recurrente` | Public (Svix signature) | 2 | No JWT or Idempotency-Key (uses `svix-id`) |
 | `GET /admin/orders?status=&search=&from=&to=&page=`, `GET /admin/orders/{id}`, `GET /admin/orders/{id}/payment` | Operator, Administrator | 1 | `search` is the order number or the customer email |
 | `PATCH /admin/orders/{id}/status`, `POST /admin/orders/{id}/returns` | Operator, Administrator | 1 | Idempotency-Key |
@@ -170,7 +170,6 @@ Responses answer **429** with the standard error, `Retry-After` and `RateLimit-L
 | `GET/PATCH /admin/users` | Administrator | 1 | Activate or deactivate |
 | `GET/POST /admin/bank-accounts`, `PUT /admin/bank-accounts/{id}` | Administrator | 1 | The seed provides them |
 | `GET /admin/refunds?status=Pending`, `PATCH /admin/refunds/{id}` | Administrator | 1 | Orphan payments and returns to refund |
-| `GET /admin/payments/gateway-status` | Administrator | 2 | Configured or not, mode, last probe. **No keys** |
 | `GET /admin/system/version` | Administrator | 1 | App, schema and procedure versions |
 | `GET /admin/system/jobs` | Administrator | 1 | State of each background job **in the instance that answers** |
 | `GET /admin/system/reconciliation` | Administrator | 1 | Current money and inventory discrepancies; empty when everything adds up |

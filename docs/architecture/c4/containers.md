@@ -15,9 +15,9 @@ flowchart TB
 
   browser -->|HTTPS| nginx
   nginx -->|/| frontend
-  nginx -->|/api, /webhooks, /health| backend
+  nginx -->|rest of /api, /health| backend
   backend -->|typed stored procedures| db
-  nginx -->|migrated routes| api
+  nginx -->|migrated routes, /webhooks| api
   api -->|SQL| db
   api -->|stores and serves proofs| proofs
   backend -->|sweeps orphan proofs| proofs

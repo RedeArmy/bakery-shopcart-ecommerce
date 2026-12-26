@@ -1,6 +1,6 @@
 # SQL testing with tSQLt
 
-All critical logic lives in procedures, functions, views and triggers, so it is tested **in the database** and not only through the API ([ADR-0023](../adr/0023-sql-tests-with-tsqlt-in-ci-only.md)).
+Constraints, triggers, functions, views and the remaining procedures are tested **in the database** and not only through the API ([ADR-0023](../adr/0023-sql-tests-with-tsqlt-in-ci-only.md)).
 
 ## Three complementary layers
 
@@ -46,7 +46,7 @@ db/tests/
 | `Test_States` | Every valid order transition (see [state machines](../architecture/04-state-machines.md)) passes and every invalid one fails with the expected error; same for payments; history records each change |
 | `Test_Immutability` | `UPDATE` and `DELETE` on `FinancialMovements`, `AuditLog`, order amounts, `OrderLines` and `Payments` fail |
 | `Test_Coupons` | Expired, exhausted, duplicate per order, usage cap, voiding on cancel or expiry |
-| `Test_Permissions` | With the application login: `EXECUTE` on a procedure works; direct `SELECT`, `INSERT`, `UPDATE`, `DELETE` on a table fail |
+| `Test_Permissions` | What the application login can and cannot do with tables and procedures |
 | `Test_Reconciliation` | After a full scenario (purchase, payment, partial return, cancellation) `VW_Reconciliation_Amounts` and `VW_Inventory_Reconciliation` return 0 rows |
 | Migrations (script) | Apply V0001..N from scratch; reapply unchanged; modify an applied `V####` → `db:verify` fails; change an `R####` without raising the header version → lint fails |
 
@@ -150,4 +150,4 @@ SQL_TEST_HOST=localhost SQL_TEST_PORT=14333 SQL_TEST_PASSWORD=<MSSQL_SA_PASSWORD
 npm run sql:bench
 ```
 
-`sql:concurrency` races real connections for the last unit of stock, the last use of a coupon, a repeated payment and the expiry job, and checks that a reader does not wait for a writer. The HTTP suite drives the whole Express application against that database. `sql:bench` uses its own database, `ShopCart_Bench`, and is described in [performance](../operations/performance.md). On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.
+`sql:concurrency` races real connections for the ledger and the idempotency keys, checks the job lock and that a reader does not wait for a writer; the races of stock, coupons and payments are .NET tests. The HTTP suite covers what Express still serves. `sql:bench` uses its own database, `ShopCart_Bench`, and is described in [performance](../operations/performance.md). On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.

@@ -1,6 +1,6 @@
 # Frontend end-to-end tests
 
-**Responsibility:** Playwright scenarios (Delivery Phase 2).
+**Responsibility:** Playwright scenarios against the whole stack.
 
 **May contain:** Playwright specs.
 

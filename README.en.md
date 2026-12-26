@@ -4,9 +4,9 @@
 
 A production-grade e-commerce platform for a bakery, built for the **Tech Challenge 360 · ShopCart Challenge (Grupo Pentandra)**. It has a catalogue, a cart, coupons, a checkout that reserves the stock for 15 minutes, a **bank deposit** payment simulated end to end (proof, review, rejection and retry), orders and returns, a sales dashboard and an audit log.
 
-Mandatory stack: **SQL Server 2019+ (stored procedures only) · Node 26 + TypeScript `strict` + Express · React 18 + TypeScript**. Delivery dates: **Phase 1 (database and backend) Monday 2 November 2026, 23:59** and **Phase 2 (frontend and complete project) Monday 9 November 2026, 23:59**.
+**Stack:** SQL Server 2022 · **.NET 10 + EF Core** and, while the move lasts, Node 26 + Express with stored procedures · React 18 + TypeScript. The original brief required Express and procedures only; the project began as that challenge and has been a personal one since December 2026.
 
-**Status:** both phases are complete. Phase 1 can be verified in minutes with a Postman collection (section 8) and Phase 2, the frontend, covers the shop and the administration by role (section 14).
+**Status:** the challenge was delivered complete in November 2026. The backend is now moving to .NET, slice by slice; what each one serves is in [STATUS](docs/progress/STATUS.md) and what comes next in the [ROADMAP](docs/progress/ROADMAP.md).
 
 ## 1. The scenario
 
@@ -43,28 +43,23 @@ The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/a
 
 ## 3. Architecture
 
-A modular monolith with vertical slices; inside each module the dependency rule is `presentation → application → domain ← infrastructure` and `dependency-cruiser` checks it in CI.
+Two modular monoliths behind the same nginx while the move lasts ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): each migrated route goes to the .NET backend and the rest to Express.
 
 ```mermaid
 flowchart LR
   B[Browser<br/>React 18] --> N[nginx<br/>limit_req]
   N --> F[frontend<br/>static files]
-  N --> A[backend<br/>Express TS]
-  A -->|typed stored procedures| DB[(SQL Server)]
-  A --> V[(payment proofs volume)]
+  N -->|migrated routes| D[dotnet-api<br/>ASP.NET Core]
+  N -->|the rest of /api| A[backend<br/>Express TS]
+  D -->|EF Core and SQL| DB[(SQL Server)]
+  A -->|typed procedures| DB
+  D --> V[(payment proofs volume)]
   M[db-migrate<br/>V/R/S runner] --> DB
 ```
 
-**How controllers and routes are organised.** Each module in `backend/src/modules/<module>/` has the same four folders, and a request goes through them in order:
+**How it is organised.** In .NET each context in `dotnet/src/Contexts/` has one vertical slice per feature ([.NET README](dotnet/README.md)). Express keeps the `audit` (version, jobs and reconciliation) and `dashboard` (export) modules, with the rule `presentation → application → domain ← infrastructure` that `dependency-cruiser` checks in CI.
 
-| Layer | Where | What it does |
-|---|---|---|
-| Routes and controllers | `presentation/*.routes.ts` | Validates the body with zod, applies security, rate limiting and idempotency, calls the port and builds the answer. It has no business logic |
-| Application | `application/` | The ports (interfaces) that the presentation layer uses |
-| Domain | `domain/` | Pure rules, with no Express and no SQL |
-| Infrastructure | `infrastructure/sql-*-repository.ts` | The only place that calls a stored procedure, with typed parameters |
-
-Example in .NET, `POST /api/v1/orders/{id}/payment/attempts`: the `Features/CreateDepositAttempt` slice of the Payments context takes the user from the token and hashes their idempotency key, and `Infrastructure/DepositAttempts` opens the new payment attempt in a single transaction. The rules that protect the data also stay in `CHECK` constraints, unique indexes and triggers ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)).
+Example, `POST /api/v1/orders/{id}/payment/attempts`: the `Features/CreateDepositAttempt` slice of the Payments context takes the user from the token and hashes their idempotency key, and `Infrastructure/DepositAttempts` opens the new payment attempt in a single transaction. The rules that protect the data also stay in `CHECK` constraints, unique indexes and triggers.
 
 The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **97 operations**:
 
@@ -83,12 +78,12 @@ More detail in [docs/architecture](docs/architecture/01-system-overview.md) and 
 
 ## 4. Technical decisions
 
-Decisions are recorded as ADRs (25 in total). The ones that shape everything:
+The decisions are recorded as [ADRs](docs/adr/README.md). The ones that shape everything:
 
 | Decision | ADR |
 |---|---|
 | Modular monolith with vertical slices | [0001](docs/adr/0001-modular-monolith-with-vertical-slices.md) |
-| Critical rules live in procedures and `CHECK` | [0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md) |
+| Critical rules live in procedures and `CHECK` (0032 supersedes it where the move is done) | [0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md) |
 | Own forward-only migration runner | [0003](docs/adr/0003-own-forward-only-migration-runner-in-node.md) |
 | Idempotency at two levels | [0004](docs/adr/0004-idempotency-at-two-levels.md) |
 | The server never takes cards | [0005](docs/adr/0005-server-never-takes-cards.md) |
@@ -96,6 +91,8 @@ Decisions are recorded as ADRs (25 in total). The ones that shape everything:
 | Half-even rounding and integer arithmetic | [0019](docs/adr/0019-half-even-rounding-and-integer-arithmetic.md) |
 | Amounts as decimal strings in the API | [0020](docs/adr/0020-amounts-as-decimal-strings-in-the-api.md) |
 | British English everywhere, comments in Spanish | [0024](docs/adr/0024-language-and-spelling-conventions.md) |
+| The backend moves to .NET and out of the database | [0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md) |
+| The card sits behind a switch | [0042](docs/adr/0042-card-payments-behind-a-switch-and-a-provider-port.md) |
 
 ## 5. Open decisions and assumptions
 
@@ -103,7 +100,7 @@ The brief leaves some decisions open on purpose. These are the positions taken; 
 
 | Topic | What was decided |
 |---|---|
-| Payment gateway | There is no gateway. The payment is a simulated **bank deposit**: the customer uploads the proof, the staff reviews it and approves it (success) or rejects it with a reason (rejection), and the customer opens another attempt, up to three (retry). The card code is inactive by default |
+| Ways to pay | **Bank deposit** (proof, approval or rejection and up to three attempts) and **cash** on pickup in a branch. The card is built and **off** by default; its real adapter has not been run against the provider |
 | Stock and reservation | When the payment starts the units are reserved for 15 minutes. The order is created in a single transaction that takes the reservation; the exit movement of the ledger is written when the payment is approved ([ADR-0007](docs/adr/0007-stock-reservation-as-expiring-counter.md)). An abandoned order leaves no noise in the ledger |
 | Returns | Total or partial by line, **several per order**. The operator or the administrator registers them; the customer does not. The brief defines no return window and none was invented |
 | Cancellation | While the order has not been dispatched. It releases the reservation or returns the units to the ledger and leaves a pending refund |
@@ -305,7 +302,7 @@ The passwords are **not in the repository**: `npm run up` generates them at rand
 
 ## 11. Payments
 
-The payment is a **bank deposit** simulated end to end, with no gateway. The customer confirms the order and chooses a bank account; there is a window to pay and the customer uploads the proof (JPEG, PNG or PDF up to 5 MB, validated by its first bytes). The payment goes through these states:
+Payments are by **bank deposit**, **cash** on pickup or **card**. For a deposit, which is simulated end to end, the customer confirms the order and chooses a bank account; there is a window to pay and the customer uploads the proof (JPEG, PNG or PDF up to 5 MB, validated by its first bytes). The payment goes through these states:
 
 | Payment state | What it means |
 |---|---|
@@ -315,13 +312,14 @@ The payment is a **bank deposit** simulated end to end, with no gateway. The cus
 | `Rejected` | **Rejection:** with a reason; the customer can open another attempt, up to three |
 | `Expired` | The window ended without payment: the order is cancelled and the reservation is released by itself |
 
-The rule for when the deposit is offered according to the delivery date is in [payments/availability-rule](docs/payments/availability-rule.md) and the full flow in [payments/bank-deposit](docs/payments/bank-deposit.md). Card payment (Recurrente) is not required for this delivery: simulating the payment is enough. Its code exists but stays inactive while there are no credentials, and without them only the deposit is offered, both in the interface and in the backend (`422 PAYMENT_METHOD_UNAVAILABLE`).
+The rule for when each method is offered is in [payments/availability-rule](docs/payments/availability-rule.md) and the deposit flow in [payments/bank-deposit](docs/payments/bank-deposit.md). The card is off unless the deployment turns it on with `CARD_PAYMENTS_ENABLED` and a provider (simulator or Recurrente, the latter with test keys only); see [card payments](docs/payments/recurrente.md).
 
 ## 12. Repository map
 
 | Path | Content |
 |---|---|
-| `backend/` | Express + TypeScript API organised by modules |
+| `dotnet/` | .NET 10 backend: one vertical slice per feature, with its tests |
+| `backend/` | Express + TypeScript API, with what has not moved yet |
 | `frontend/` | React 18 + Vite + Tailwind |
 | `db/` | `V` migrations, `R` objects, `S` seeds, tSQLt tests, performance benchmark, lint and runner |
 | `docker/`, `docker-compose.yml` | nginx, SQL Server initialisation and profiles |
@@ -332,12 +330,10 @@ The rule for when the deposit is offered according to the delivery date is in [p
 
 Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml). Acceptance criteria map in [docs/quality/acceptance-criteria-map.md](docs/quality/acceptance-criteria-map.md). Database performance in [docs/operations/performance.md](docs/operations/performance.md). Contribution guide in [CONTRIBUTING.md](CONTRIBUTING.md) and security policy in [SECURITY.md](SECURITY.md).
 
-## 14. Delivery status
+## 14. Project status
 
-**Phase 1, database and backend: complete.** 70 migrations, 19 procedures, the 97-operation API, authentication with token rotation, the simulated payment, the background jobs (expiry of reservations and payments, data purge, reconciliation of amounts and stock) and the tests described in section 8. The history of changes and the decisions are in [STATUS](docs/progress/STATUS.md) and [ROADMAP](docs/progress/ROADMAP.md).
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 70 migrations.
 
-**Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. The runner creates them, the stock and the coupons through their procedures, and repeating the step duplicates nothing ([details and how to see each coupon message](docs/operations/demo-data.md)). The Postman collection still creates its own data.
+**Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 
-**Phase 2, frontend: complete.** The shop: catalogue with server-side search and filters, product with its variants and packagings, cart with coupon, checkout with stock reservation, deposit payment with proof and my orders. The administration, by role: the **operator** reviews deposits and cash payments, handles orders and returns and moves the inventory by category; the **administrator** also sees the dashboard with its charts, maintains the catalogue, the coupons, the branches, the payment methods and the users, marks the refunds and reads the audit log. Protected routes and menus by role, forms with validation in Spanish, tables with server-side paging and filters (kept in the address), loading, empty and error states in every view, transparent token renewal and a responsive interface. The tests are unit tests (Vitest) and end-to-end tests (Playwright, `npm run test:e2e` with `E2E_ADMIN_PASSWORD`). The design is in [the frontend design](docs/architecture/06-frontend-lld.md).
-
-**Known improvements.** What was not done or was done halfway: editing a product does not send the row version because the API does not expose it yet (two administrators editing the same product at the same time would overwrite each other); a deactivated product has no operation to reactivate it; the list of refunds comes whole (up to 100) and is not paged; the units per pack of a packaging cannot be edited once created (a different size is a new packaging); guests accumulate without a retention rule; and the optional extras of the brief (cache, export and real time) are not done.
+**Known limitations.** The product edit screen does not send the row version, so two administrators at once overwrite each other; a deactivated product has no operation to reactivate it; the refund list comes whole (up to 100) and is not paged; the units per pack of a packaging cannot be edited; guest accounts accumulate without a retention rule; the dashboard does not update in real time; and the rate limits are kept in the memory of each process.

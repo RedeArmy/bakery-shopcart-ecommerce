@@ -1,6 +1,6 @@
 # Stored procedure, view and function catalogue
 
-Planned objects, grouped by module. Procedures marked **critical** need a tSQLt case and fail `npm run sql:coverage` without one. Status of every item is "planned" until the stage that builds it (see the [roadmap](../progress/ROADMAP.md)).
+The objects of the database, grouped by module, with what was retired and why. Every procedure needs a tSQLt case (`npm run sql:coverage`). The .NET backend is replacing the procedures ([roadmap](../progress/ROADMAP.md)).
 
 ## Stored procedures
 

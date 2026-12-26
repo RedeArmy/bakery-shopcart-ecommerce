@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+
+- The backend moves from Express and stored procedures to .NET 10 and EF Core, slice by slice ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)). The current state is in [STATUS](docs/progress/STATUS.md).
+- `V0070` drops the payment, cancellation and expiry procedures and is not backwards compatible.
+
 ### Added
 
 - Stage 0 foundations: npm workspaces monorepo, ESLint, Prettier, cspell (en-GB), British spelling check, README sync check, commitlint, husky, `dependency-cruiser` with a deliberate-violation self-test.

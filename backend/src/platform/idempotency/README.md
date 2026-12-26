@@ -1,6 +1,6 @@
 # Platform: idempotency
 
-**Responsibility:** Idempotency-Key middleware and the IdempotencyStore port (Stage 5).
+**Responsibility:** Idempotency-Key middleware and the IdempotencyStore port.
 
 **May contain:** Middleware and port definitions.
 

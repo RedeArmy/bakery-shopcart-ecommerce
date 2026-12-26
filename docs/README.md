@@ -7,17 +7,17 @@ All documents are British English. The only Spanish files are the root `README.m
 | Document | Purpose |
 |---|---|
 | [progress/STATUS.md](progress/STATUS.md) | Where the project is right now |
-| [progress/ROADMAP.md](progress/ROADMAP.md) | Every stage with owner, dates and acceptance |
+| [progress/ROADMAP.md](progress/ROADMAP.md) | Phases done and pending, in order |
 | [glossary.md](glossary.md) | Spanish design terms ↔ British English code |
-| [adr/README.md](adr/README.md) | The 25 architecture decision records |
+| [adr/README.md](adr/README.md) | The architecture decision records |
 
 ## Architecture
 
 | Document | Purpose |
 |---|---|
-| [01-system-overview](architecture/01-system-overview.md) | Context, requirements, scope levels, delivery phases |
+| [01-system-overview](architecture/01-system-overview.md) | Context, concerns and their mechanisms, quality targets |
 | [02-hld](architecture/02-hld.md) | Components and the checkout, deposit and card sequences |
-| [03-backend-lld](architecture/03-backend-lld.md) | Modules, ports and adapters, composition root, error mapping |
+| [03-backend-lld](architecture/03-backend-lld.md) | The two backends: structure, data access, jobs, errors |
 | [04-state-machines](architecture/04-state-machines.md) | Order and payment states and transitions |
 | [05-security](architecture/05-security.md) | Authentication, authorisation, uploads, webhooks, secrets |
 | [06-frontend-lld](architecture/06-frontend-lld.md) | Frontend structure, state, screens |
@@ -49,10 +49,11 @@ All documents are British English. The only Spanish files are the root `README.m
 | [payments/availability-rule](payments/availability-rule.md) | When each method is offered |
 | [quality/acceptance-criteria-map](quality/acceptance-criteria-map.md) | Each acceptance criterion of the brief, what enforces it and the test that proves it |
 | [quality/test-strategy](quality/test-strategy.md) | Test types and scenarios |
+| [quality/technical-debt](quality/technical-debt.md) | Current and coming debt, security review and next steps |
 | [quality/sql-testing-tsqlt](quality/sql-testing-tsqlt.md) | tSQLt layers, rules and cases |
 | [quality/definition-of-done](quality/definition-of-done.md) | When work counts as done |
 | [quality/ci-pipeline](quality/ci-pipeline.md) | CI jobs and gates |
-| [quality/technical-audit-stage-2](quality/technical-audit-stage-2.md) | Living technical audit (revision 2, Delivery Phase 1 complete): findings, fixes, open and anticipated debt and risks for Phase 2 |
+| [quality/technical-audit-stage-2](quality/technical-audit-stage-2.md) | Dated audit of November 2026, kept as a record; the current debt is in the register below |
 | [operations/runbook](operations/runbook.md) | Running, resetting and troubleshooting |
 | [operations/environment-windows-linux](operations/environment-windows-linux.md) | Windows and Linux setup |
 | [operations/configuration-reference](operations/configuration-reference.md) | Every environment variable |

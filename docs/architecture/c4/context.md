@@ -13,6 +13,7 @@ flowchart TB
   admin -->|manages and reports| shopcart
   customer -->|deposits money| bank
   operator -->|checks the statement| bank
+  shopcart -.->|card, only when switched on| provider[["Card provider<br/>hosted checkout"]]
 ```
 
-The bank is not integrated: a human compares the proof with the bank statement. There is no payment gateway.
+The bank is not integrated: a human compares the proof with the bank statement. The card is off unless the deployment turns it on; the server never receives a card number.

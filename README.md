@@ -4,9 +4,9 @@
 
 Plataforma de comercio electrónico de nivel productivo para una pastelería, construida para el **Tech Challenge 360 · Reto ShopCart (Grupo Pentandra)**. Incluye catálogo, carrito, cupones, checkout con reserva de existencias durante 15 minutos, pago por **depósito bancario** simulado de punta a punta (comprobante, revisión, rechazo y reintento), pedidos y devoluciones, tablero de ventas y bitácora de auditoría.
 
-Stack obligatorio: **SQL Server 2019+ (solo procedimientos almacenados) · Node 26 + TypeScript `strict` + Express · React 18 + TypeScript**. Fechas de entrega: **Fase 1 (base de datos y backend) lunes 2 de noviembre de 2026, 23:59** y **Fase 2 (frontend y proyecto completo) lunes 9 de noviembre de 2026, 23:59**.
+**Stack:** SQL Server 2022 · **.NET 10 + EF Core** y, mientras dura la migración, Node 26 + Express con procedimientos almacenados · React 18 + TypeScript. El enunciado original exigía solo Express y procedimientos; el proyecto nació como ese reto y desde diciembre de 2026 es un proyecto personal.
 
-**Estado:** las dos fases están completas. La Fase 1 se puede verificar en minutos con una colección de Postman (sección 8) y la Fase 2, el frontend, cubre la tienda y la administración por rol (sección 14).
+**Estado:** el reto se entregó completo en noviembre de 2026. Ahora el backend se está moviendo a .NET, corte por corte; qué sirve cada uno está en [STATUS](docs/progress/STATUS.md) y lo que sigue en el [ROADMAP](docs/progress/ROADMAP.md).
 
 ## 1. El escenario
 
@@ -43,28 +43,23 @@ Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](d
 
 ## 3. Arquitectura
 
-Monolito modular con cortes verticales; dentro de cada módulo la regla de dependencia es `presentation → application → domain ← infrastructure` y `dependency-cruiser` la verifica en CI.
+Dos monolitos modulares detrás del mismo nginx mientras dura la migración ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): cada ruta migrada va al backend .NET y el resto a Express.
 
 ```mermaid
 flowchart LR
   B[Browser<br/>React 18] --> N[nginx<br/>limit_req]
   N --> F[frontend<br/>static files]
-  N --> A[backend<br/>Express TS]
-  A -->|typed stored procedures| DB[(SQL Server)]
-  A --> V[(payment proofs volume)]
+  N -->|migrated routes| D[dotnet-api<br/>ASP.NET Core]
+  N -->|the rest of /api| A[backend<br/>Express TS]
+  D -->|EF Core and SQL| DB[(SQL Server)]
+  A -->|typed procedures| DB
+  D --> V[(payment proofs volume)]
   M[db-migrate<br/>V/R/S runner] --> DB
 ```
 
-**Cómo se organizan los controladores y las rutas.** Cada módulo de `backend/src/modules/<módulo>/` tiene las mismas cuatro carpetas, y una petición las recorre en orden:
+**Cómo está organizado.** En .NET cada contexto de `dotnet/src/Contexts/` tiene un corte vertical por funcionalidad ([README de .NET](dotnet/README.md)). En Express quedan los módulos `audit` (versión, trabajos y conciliación) y `dashboard` (exportación), con la regla `presentation → application → domain ← infrastructure` que `dependency-cruiser` verifica en CI.
 
-| Capa | Dónde | Qué hace |
-|---|---|---|
-| Rutas y controladores | `presentation/*.routes.ts` | Valida el cuerpo con zod, aplica seguridad, límite de tasa e idempotencia, llama al puerto y arma la respuesta. No tiene lógica de negocio |
-| Aplicación | `application/` | Los puertos (interfaces) que la capa de presentación usa |
-| Dominio | `domain/` | Reglas puras, sin Express ni SQL |
-| Infraestructura | `infrastructure/sql-*-repository.ts` | Único lugar que llama a un procedimiento almacenado, con parámetros tipados |
-
-Ejemplo en .NET, `POST /api/v1/orders/{id}/payment/attempts`: el corte `Features/CreateDepositAttempt` del contexto Payments toma el usuario del token y resume su llave de idempotencia, y `Infrastructure/DepositAttempts` abre el nuevo intento de pago en una sola transacción. Las reglas que protegen los datos siguen además en `CHECK`, índices únicos y triggers ([ADR-0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md)).
+Ejemplo, `POST /api/v1/orders/{id}/payment/attempts`: el corte `Features/CreateDepositAttempt` del contexto Payments toma el usuario del token y resume su llave de idempotencia, y `Infrastructure/DepositAttempts` abre el nuevo intento de pago en una sola transacción. Las reglas que protegen los datos siguen además en `CHECK`, índices únicos y triggers.
 
 El contrato está en [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) y tiene **97 operaciones**:
 
@@ -83,12 +78,12 @@ Más detalle en [docs/architecture](docs/architecture/01-system-overview.md) y e
 
 ## 4. Decisiones técnicas
 
-Las decisiones están registradas como ADR (25 en total). Las que dan forma a todo:
+Las decisiones están registradas como [ADR](docs/adr/README.md). Las que dan forma a todo:
 
 | Decisión | ADR |
 |---|---|
 | Monolito modular con cortes verticales | [0001](docs/adr/0001-modular-monolith-with-vertical-slices.md) |
-| Las reglas críticas viven en procedimientos y `CHECK` | [0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md) |
+| Las reglas críticas viven en procedimientos y `CHECK` (la 0032 la reemplaza en lo ya migrado) | [0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md) |
 | Runner de migraciones propio, solo hacia adelante | [0003](docs/adr/0003-own-forward-only-migration-runner-in-node.md) |
 | Idempotencia en dos niveles | [0004](docs/adr/0004-idempotency-at-two-levels.md) |
 | El servidor nunca cobra tarjetas | [0005](docs/adr/0005-server-never-takes-cards.md) |
@@ -96,6 +91,8 @@ Las decisiones están registradas como ADR (25 en total). Las que dan forma a to
 | Redondeo half-even y aritmética entera | [0019](docs/adr/0019-half-even-rounding-and-integer-arithmetic.md) |
 | Importes como cadenas decimales en la API | [0020](docs/adr/0020-amounts-as-decimal-strings-in-the-api.md) |
 | Inglés británico en todo, comentarios en español | [0024](docs/adr/0024-language-and-spelling-conventions.md) |
+| El backend pasa a .NET y sale de la base de datos | [0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md) |
+| La tarjeta, detrás de un interruptor | [0042](docs/adr/0042-card-payments-behind-a-switch-and-a-provider-port.md) |
 
 ## 5. Decisiones abiertas y supuestos
 
@@ -103,7 +100,7 @@ El enunciado deja algunas decisiones a propósito. Estas son las posturas tomada
 
 | Tema | Qué se decidió |
 |---|---|
-| Pasarela de pagos | No hay pasarela. El pago es un **depósito bancario** simulado: el cliente sube el comprobante, el personal lo revisa y lo aprueba (éxito) o lo rechaza con un motivo (rechazo), y el cliente abre otro intento, hasta tres (reintento). El código de tarjeta queda inactivo por defecto |
+| Formas de pago | **Depósito bancario** (comprobante, aprobación o rechazo y hasta tres intentos) y **efectivo** al recoger en sucursal. La tarjeta está construida y **apagada** por defecto; su adaptador real no se ha probado contra el proveedor |
 | Existencias y reserva | Al iniciar el pago se reservan las unidades 15 minutos. El pedido se crea en una sola transacción que toma la reserva; el movimiento de salida del kardex se escribe cuando se aprueba el pago ([ADR-0007](docs/adr/0007-stock-reservation-as-expiring-counter.md)). Un pedido abandonado no deja ruido en el kardex |
 | Devoluciones | Totales o parciales por línea, **varias por pedido**. Las registra el operador o el administrador; el cliente no. El enunciado no define un plazo de devolución y no se inventó uno |
 | Cancelación | Mientras el pedido no se haya despachado. Libera la reserva o devuelve las unidades al kardex y deja un reembolso pendiente |
@@ -305,7 +302,7 @@ Las contraseñas **no están en el repositorio**: `npm run up` las genera al aza
 
 ## 11. Pagos
 
-El pago es un **depósito bancario** que se simula de punta a punta, sin pasarela. El cliente confirma el pedido y elige una cuenta bancaria; tiene una ventana para pagar y sube el comprobante (JPEG, PNG o PDF de hasta 5 MB, validado por sus bytes iniciales). El pago pasa por estos estados:
+Los pagos son por **depósito bancario**, **efectivo** al recoger o **tarjeta**. En el depósito, que se simula de punta a punta, el cliente confirma el pedido y elige una cuenta bancaria; tiene una ventana para pagar y sube el comprobante (JPEG, PNG o PDF de hasta 5 MB, validado por sus bytes iniciales). El pago pasa por estos estados:
 
 | Estado del pago | Qué significa |
 |---|---|
@@ -315,13 +312,14 @@ El pago es un **depósito bancario** que se simula de punta a punta, sin pasarel
 | `Rejected` | **Rechazo:** con motivo; el cliente puede abrir otro intento, hasta tres |
 | `Expired` | La ventana terminó sin pago: el pedido se cancela y la reserva se libera sola |
 
-La regla de cuándo se ofrece el depósito según la fecha de entrega está en [payments/availability-rule](docs/payments/availability-rule.md) y el flujo completo en [payments/bank-deposit](docs/payments/bank-deposit.md). El pago con tarjeta (Recurrente) no se requiere para esta entrega: basta simular el pago. Su código existe pero queda inactivo mientras no haya credenciales, y sin ellas solo se ofrece el depósito, tanto en la interfaz como en el backend (`422 PAYMENT_METHOD_UNAVAILABLE`).
+La regla de cuándo se ofrece cada método está en [payments/availability-rule](docs/payments/availability-rule.md) y el flujo del depósito en [payments/bank-deposit](docs/payments/bank-deposit.md). La tarjeta está apagada salvo que el despliegue la encienda con `CARD_PAYMENTS_ENABLED` y un proveedor (simulador o Recurrente, este solo con llaves de prueba); ver [pagos con tarjeta](docs/payments/recurrente.md).
 
 ## 12. Mapa del repositorio
 
 | Ruta | Contenido |
 |---|---|
-| `backend/` | API Express + TypeScript organizada por módulos |
+| `dotnet/` | Backend .NET 10: un corte vertical por funcionalidad, con sus pruebas |
+| `backend/` | API Express + TypeScript, con lo que aún no se ha migrado |
 | `frontend/` | React 18 + Vite + Tailwind |
 | `db/` | Migraciones `V`, objetos `R`, semillas `S`, pruebas tSQLt, banco de rendimiento, lint y runner |
 | `docker/`, `docker-compose.yml` | nginx, inicialización de SQL Server y perfiles |
@@ -332,12 +330,10 @@ La regla de cuándo se ofrece el depósito según la fecha de entrega está en [
 
 Índice completo en [docs/README.md](docs/README.md). Contrato de la API en [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml). Mapa de criterios de aceptación en [docs/quality/acceptance-criteria-map.md](docs/quality/acceptance-criteria-map.md). Rendimiento de la base de datos en [docs/operations/performance.md](docs/operations/performance.md). Guía de colaboración en [CONTRIBUTING.md](CONTRIBUTING.md) y política de seguridad en [SECURITY.md](SECURITY.md).
 
-## 14. Estado de la entrega
+## 14. Estado del proyecto
 
-**Fase 1, base de datos y backend: completa.** 70 migraciones, 19 procedimientos, la API de 97 operaciones, la autenticación con rotación de tokens, el pago simulado, los trabajos de fondo (vencimiento de reservas y pagos, purga de datos, conciliación de importes y existencias) y las pruebas descritas en la sección 8. El historial de cambios y las decisiones están en [STATUS](docs/progress/STATUS.md) y [ROADMAP](docs/progress/ROADMAP.md).
+**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración a .NET** ya cubre la identidad, el catálogo, el carrito, el checkout, los pedidos, todos los pagos y las lecturas del tablero; en Express quedan la exportación del tablero, el estado del sistema y tres trabajos. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 70 migraciones.
 
-**Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. Los crea el runner, las existencias y los cupones por sus procedimientos, y repetir el paso no duplica nada ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)). La colección de Postman sigue creando sus propios datos.
+**Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)).
 
-**Fase 2, frontend: completa.** La tienda: catálogo con búsqueda y filtros del lado del servidor, producto con sus variantes y empaques, carrito con cupón, checkout con reserva de existencias, pago por depósito con comprobante y mis pedidos. La administración, por rol: el **operador** revisa depósitos y cobros en efectivo, atiende pedidos y devoluciones y mueve el inventario por categoría; el **administrador**, además, ve el tablero con sus gráficas, mantiene el catálogo, los cupones, las sucursales, los métodos de pago y los usuarios, marca los reembolsos y consulta la bitácora. Rutas protegidas y menús por rol, formularios con validación en español, tablas con paginación y filtros del lado del servidor (guardados en la dirección), estados de carga, vacío y error en cada vista, renovación transparente del token e interfaz responsive. Las pruebas son unitarias (Vitest) y de extremo a extremo (Playwright, `npm run test:e2e` con `E2E_ADMIN_PASSWORD`). El diseño está en [el diseño del frontend](docs/architecture/06-frontend-lld.md).
-
-**Mejoras conocidas.** Lo que no se hizo o se hizo a medias: la edición de un producto no envía la versión de la fila porque el API todavía no la expone (dos administradores que editen el mismo producto a la vez se pisarían); un producto desactivado no tiene una operación para reactivarlo; la lista de reembolsos llega entera (hasta 100) y no se pagina; las unidades por paquete de un empaque no se editan una vez creado (un tamaño distinto es un empaque nuevo); los invitados se acumulan sin una regla de retención; y los extras opcionales del enunciado (caché, exportación y tiempo real) no están hechos.
+**Limitaciones conocidas.** La pantalla de edición de un producto no envía la versión de la fila, así que dos administradores a la vez se pisan; un producto desactivado no tiene una operación para reactivarlo; la lista de reembolsos llega entera (hasta 100) y no se pagina; las unidades por paquete de un empaque no se editan; las cuentas de invitado se acumulan sin una regla de retención; el tablero no se actualiza en tiempo real; y los límites de tasa se llevan en la memoria de cada proceso.

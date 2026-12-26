@@ -1,6 +1,6 @@
 # Database: test scripts
 
-**Responsibility:** run-tsqlt.ts and sp-coverage.ts (Stage 2 onwards).
+**Responsibility:** The tSQLt runner, the procedure coverage, the concurrency scenarios and the benchmark.
 
 **May contain:** Node scripts.
 

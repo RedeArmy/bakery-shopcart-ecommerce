@@ -1,13 +1,14 @@
 # Payments overview
 
-ShopCart offers two payment methods. Neither requires the server to touch card data ([ADR-0005](../adr/0005-server-never-takes-cards.md)).
+ShopCart takes bank deposits, cash on pickup and, when switched on, cards. None of them requires the server to touch card data ([ADR-0005](../adr/0005-server-never-takes-cards.md)). An administrator maintains the methods in the panel ([ADR-0029](../adr/0029-payment-methods-maintenance-and-cash-on-pickup.md)).
 
-| Method | Code | Phase | Confirmation |
-|---|---|---|---|
-| Bank deposit | `BANK_DEPOSIT` | 1 (complete) | A person reviews a proof of payment |
-| Card through Recurrente | `CARD` | 2 | Signed webhook, return verification, reconciliation job |
+| Kind | Confirmation |
+|---|---|
+| Bank deposit | A person reviews a proof of payment ([bank deposit](bank-deposit.md)) |
+| Cash | An operator confirms what was collected in the branch |
+| Card | Signed webhook, check on return and reconciliation job ([card payments](recurrente.md)) |
 
-Without valid Recurrente credentials **only bank deposit is offered**, in the UI and enforced by the backend ([availability rule](availability-rule.md)).
+The card is **off by default** and is offered only under the conditions of the [availability rule](availability-rule.md).
 
 ## Key decisions
 
@@ -19,7 +20,7 @@ Without valid Recurrente credentials **only bank deposit is offered**, in the UI
 | One line to the gateway | The whole order total in integer cents, GTQ, so descriptions do not need reconciling against discounts or VAT |
 | Stock | Reserved at checkout; physically decremented only when the payment is approved |
 | Ledger | Every charge, refund and fee is an append-only financial movement ([ADR-0021](../adr/0021-financial-movements-ledger.md)) |
-| Method switching | Not in Phase 1: the customer cancels and buys again. Endpoints arrive in Phase 2 |
+| Method switching | Not built: the customer cancels and buys again |
 
 ## Industry validation
 
@@ -34,7 +35,7 @@ The question reviewed was whether an order should exist before a deposit is conf
 | Navigo (Île-de-France Mobilités) | Ten calendar days, then cancelled |
 | Amazon | Pending until the payment is verified, with automatic cancellation; third-party sources quote days up to 21 days (low confidence) |
 
-Conclusions: the order exists before payment wherever offline payments are accepted; automatic expiry is mandatory (the `expirePayments` job does it); typical windows range from six hours to ten days, and a bakery uses a short window capped by the delivery date; the proof upload and review queue fill the gap that third-party apps cover elsewhere.
+Conclusions: the order exists before payment wherever offline payments are accepted; automatic expiry is mandatory (the expiry job does it); typical windows range from six hours to ten days, and a bakery uses a short window capped by the delivery date; the proof upload and review queue fill the gap that third-party apps cover elsewhere.
 
 **Decision: a `PendingPayment` state before `Paid` is valid, so the model stands.** The question it answers: *In checkout, is it valid to model a `PendingPayment` state before `Paid` to support asynchronous payment methods (for example a bank deposit with a proof), so order creation stays atomic and stock stays reserved until payment is confirmed? Or must the order be created only when payment is already confirmed?* Had the answer been "only on payment", the fallback would have been a separate "deposit request" entity; it is not needed.
 

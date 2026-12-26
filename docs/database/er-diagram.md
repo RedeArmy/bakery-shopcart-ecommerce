@@ -127,7 +127,7 @@ The complete DDL is in `db/migrations/V0001` to `V0009`, translated from the des
 
 - `AuditLog`, `FinancialMovements`, `InventoryMovements`, `OrderStatusHistory` and `PaymentStatusHistory` are insert-only (`INSTEAD OF UPDATE, DELETE` triggers that raise 50422).
 - `TR_Orders_AmountsImmutable`, `TR_OrderLines_PricesImmutable` and `TR_Payments_AmountImmutable` block changes to amounts; only `ReturnedQuantity` can change on a line.
-- `shopcart_app` has `GRANT EXECUTE` and `DENY SELECT, INSERT, UPDATE, DELETE` on the schema. The container initialisation creates the login and grants; `V0009` repeats the grants when the user exists (it does not in CI). `PaymentProofs` and `ReceivedWebhooks` are also insert-only for the application, but through permissions and not a trigger, because old webhooks are purged by a dedicated procedure.
+- The application login `shopcart_app` has `EXECUTE` on the procedures and is a member of `shopcart_reader` and `shopcart_writer`, whose table and column grants are added by migrations. `PaymentProofs` and `ReceivedWebhooks` are insert-only for it through permissions.
 
 ## Reference and seed values
 
