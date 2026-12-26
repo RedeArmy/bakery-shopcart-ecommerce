@@ -18,6 +18,7 @@ internal sealed record OrderRequest(
     DateOnly? DeliveryDate,
     string? DeliveryNotes,
     MethodRow Method,
+    IPaymentKindRule Kind,
     int? BankAccountId,
     string StoredKey);
 
@@ -242,20 +243,10 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
                 FROM dbo.Addresses WHERE IDAddress = {request.AddressId} AND IDUser = {request.UserId} AND IsActive = 1
                 """).ToListAsync(cancellationToken)).SingleOrDefault();
 
-    // Con tarjeta, la ventana de la reserva; con depósito, la que deja la fecha de entrega; en efectivo, hasta que termina el día
+    // El plazo lo pone la regla del tipo de pago
     private async Task<Result<DateTime>> PaymentExpiryAsync(
         OrderRequest request, DateOnly delivery, int leadDays, DateTime now, CheckoutSettings settings, CancellationToken cancellationToken)
     {
-        if (request.Method.Kind == "Cash")
-        {
-            return Result.Success(DeliveryWindow.CashDeadline(delivery));
-        }
-
-        if (request.Method.Kind != "Deposit")
-        {
-            return Result.Success(now.AddMinutes(settings.ReservationMinutes));
-        }
-
         // La cuenta es informativa: si llega una (llamadas anteriores) debe existir
         if (request.BankAccountId is { } bank && !await ExistsAsync(
                 database.Database.SqlQuery<int>($"SELECT 1 AS Value FROM dbo.BankAccounts WHERE IDBankAccount = {bank} AND IsActive = 1"),
@@ -264,10 +255,7 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             return Result.Failure<DateTime>(CheckoutRules.BankAccountNotFound);
         }
 
-        var deadline = DeliveryWindow.DepositFor(delivery, leadDays, now, settings);
-        return deadline.Minutes < settings.MinDepositHours * 60
-            ? Result.Failure<DateTime>(CheckoutRules.DepositTooLate)
-            : Result.Success(deadline.At);
+        return request.Kind.Deadline(new PaymentTiming(delivery, leadDays, now, settings));
     }
 
     // El bloqueo es de la persona (la clave del correo) y no de la cuenta, con el mismo recurso que usaba el procedimiento
@@ -361,7 +349,7 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
 
     private async Task RecordPaymentAsync(OrderRequest request, int orderId, int paymentId, DateTime now, CancellationToken cancellationToken)
     {
-        if (request.Method.Kind == "Deposit")
+        if (request.Kind.UsesBankAccount)
         {
             await database.Database.ExecuteSqlAsync(
                 $"INSERT INTO dbo.PaymentDeposits (IDPayment, IDBankAccount) VALUES ({paymentId}, {request.BankAccountId})", cancellationToken);

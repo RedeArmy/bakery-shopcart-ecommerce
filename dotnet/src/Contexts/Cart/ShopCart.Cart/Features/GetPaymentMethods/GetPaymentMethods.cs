@@ -42,7 +42,7 @@ public sealed record PaymentMethodsViewResponse(
     IReadOnlyList<MethodOfferResponse> Methods,
     IReadOnlyList<OfferedBankAccountResponse> BankAccounts);
 
-internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader checkout, ICardAvailability card, IClock clock)
+internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader checkout, PaymentKindRules kinds, IClock clock)
     : IQueryHandler<GetPaymentMethodsQuery, PaymentMethodsViewResponse>
 {
     public async Task<PaymentMethodsViewResponse> HandleAsync(GetPaymentMethodsQuery query, CancellationToken cancellationToken)
@@ -55,32 +55,27 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
         var earliest = DeliveryWindow.LocalDay(now).AddDays(leadDays);
         var estimated = DeliveryWindow.EstimatedDate(leadDays, now, settings);
         var evaluated = query.DeliveryDate ?? estimated;
-        var deadline = DeliveryWindow.DepositFor(evaluated, leadDays, now, settings);
+        var timing = new PaymentTiming(evaluated, leadDays, now, settings);
 
-        string? depositReason = null;
-        if (evaluated < earliest)
+        var usesAccounts = false;
+        var methods = new List<MethodOfferResponse>();
+        foreach (var row in (await checkout.ActiveMethodsAsync(cancellationToken)).Where(row => row.AppliesTo(query.Fulfilment)))
         {
-            depositReason = "DELIVERY_DATE_TOO_SOON";
-        }
-        else if (deadline.Minutes < settings.MinDepositHours * 60)
-        {
-            depositReason = "DEPOSIT_UNAVAILABLE_FOR_DATE";
-        }
-
-        var methods = (await checkout.ActiveMethodsAsync(cancellationToken))
-            .Where(row => row.AppliesTo(query.Fulfilment) && (row.Kind != "Card" || card.Offered))
-            .Select(row =>
+            var rule = kinds.For(row.Kind);
+            if (!rule.Offered)
             {
-                var reason = row.Kind == "Deposit" ? depositReason : null;
-                var expires = row.Kind == "Deposit" && reason is null ? ApiDates.Instant(deadline.At) : null;
-                return new MethodOfferResponse(row.Id, row.Code, row.Kind, row.Title, row.Description, reason is null, reason, expires);
-            })
-            .ToList();
+                continue;
+            }
+
+            var offer = rule.Offer(timing);
+            var expires = offer.Deadline is { } at ? ApiDates.Instant(at) : null;
+            methods.Add(new MethodOfferResponse(
+                row.Id, row.Code, row.Kind, row.Title, row.Description, offer.Reason is null, offer.Reason, expires));
+            usesAccounts |= rule.UsesBankAccount && offer.Reason is null;
+        }
 
         // Las cuentas se muestran como información cuando se puede depositar: no se eligen
-        var accounts = methods.Any(method => method.Kind == "Deposit" && method.Available)
-            ? await checkout.ActiveBankAccountsAsync(cancellationToken)
-            : [];
+        var accounts = usesAccounts ? await checkout.ActiveBankAccountsAsync(cancellationToken) : [];
         return new PaymentMethodsViewResponse(
             ApiDates.Day(evaluated),
             ApiDates.Day(estimated),

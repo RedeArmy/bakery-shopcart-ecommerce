@@ -44,3 +44,4 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0041](0041-content-security-policy-enforced.md) | Enforce the Content-Security-Policy | Accepted |
 | [0042](0042-card-payments-behind-a-switch-and-a-provider-port.md) | Card payments behind a switch and a provider port | Accepted |
 | [0043](0043-revocable-access-tokens.md) | Revocable access tokens | Accepted |
+| [0044](0044-payment-kinds-as-strategies.md) | One strategy per payment kind | Accepted |

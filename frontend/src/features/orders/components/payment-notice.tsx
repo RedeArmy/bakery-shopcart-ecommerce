@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useOrderPayments } from '../../payments/hooks/use-payment';
+import { paymentKind } from '../../payments/model/payment-kinds';
 
 /**
  * Qué se espera de un pedido pendiente de pago, según cómo se paga: un depósito sin comprobante espera el comprobante, uno con
@@ -17,10 +18,8 @@ export function PaymentNotice({
   const current =
     payments.data?.find((payment) => payment.isCurrent === true) ?? payments.data?.[0];
 
-  let key = 'orders.awaitingDeposit';
-  if (current?.methodKind === 'Cash') key = 'orders.awaitingCash';
-  else if (current?.methodKind === 'Card') key = 'orders.awaitingCard';
-  else if (paymentStatusName === 'UnderReview') key = 'orders.verifyingDeposit';
+  const key =
+    paymentKind(current?.methodKind)?.noticeKey(paymentStatusName) ?? 'orders.awaitingPayment';
 
   return <p className="rounded-card bg-amber-50 p-3 text-sm text-stone-700">{t(key)}</p>;
 }

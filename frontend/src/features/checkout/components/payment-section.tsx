@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../../shared/i18n';
-import { formatDateTime } from '../../../shared/lib/date';
-import { BankAccountsInfo } from '../../payments/components/bank-accounts-info';
+import { CheckoutDetail } from '../../payments/components/checkout-detail';
 import type { MethodOffer, PaymentMethodsView } from '../hooks/use-checkout';
 
 /** Texto en español del motivo por el que un método no se ofrece; un código nuevo cae en un mensaje genérico. */
@@ -66,25 +65,6 @@ export function PaymentSection({
     onMethod(methods.find((method) => method.available)?.idPaymentMethod ?? null);
   }, [view, chosen, methods.length]);
 
-  let detail = null;
-  if (chosen?.kind === 'Deposit') {
-    detail = (
-      <>
-        <p className="text-sm text-stone-600">{t('checkout.payment.depositText')}</p>
-        {chosen.deadlineAt ? (
-          <p className="text-sm text-stone-600">
-            {t('checkout.payment.deadline', { date: formatDateTime(chosen.deadlineAt) })}
-          </p>
-        ) : null}
-        <BankAccountsInfo accounts={view?.bankAccounts ?? []} />
-      </>
-    );
-  } else if (chosen?.kind === 'Card') {
-    detail = <p className="text-sm text-stone-600">{t('checkout.payment.cardText')}</p>;
-  } else if (chosen?.kind === 'Cash') {
-    detail = <p className="text-sm text-stone-600">{t('checkout.payment.cashText')}</p>;
-  }
-
   return (
     <section aria-labelledby="checkout-payment" className="space-y-3">
       <h2 id="checkout-payment" className="text-2xl text-stone-900">
@@ -112,7 +92,9 @@ export function PaymentSection({
           </ul>
         </fieldset>
       )}
-      {detail}
+      {chosen === undefined ? null : (
+        <CheckoutDetail method={chosen} accounts={view?.bankAccounts ?? []} />
+      )}
     </section>
   );
 }
