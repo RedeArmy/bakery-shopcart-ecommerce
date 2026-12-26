@@ -64,7 +64,7 @@ Capacity assumptions: about 3 000 active users a day, 400 orders a day (peak ×1
 |---|---|
 | Whole schema, including payment tables and states | Complete frontend (including deposit and review queue) |
 | Procedures for the nine modules and the deposit | Recurrente adapter, webhook, verification, reconciliation |
-| Backend slices, auth, idempotency, `/auth/*` rate limit | Recurrente simulator (`payments-sandbox`) |
+| Backend slices, auth, idempotency, `/auth/*` rate limit | Card provider simulator (inside the .NET backend) |
 | Proof upload, review queue, approve and reject | Payment method switching and refunds |
 | Expiry jobs, tests, README, ADRs | SonarQube, Schemathesis, extras |
 

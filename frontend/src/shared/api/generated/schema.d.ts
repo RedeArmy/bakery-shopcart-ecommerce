@@ -413,7 +413,7 @@ export interface paths {
         };
         /**
          * The payment methods an administrator manages, including deactivated ones
-         * @description The card is not listed here because it depends on the credentials of the provider.
+         * @description The card is listed so that it can be paused. It is offered only where the deployment has a provider configured, and it cannot be created here.
          */
         get: operations["adminListPaymentMethods"];
         put?: never;

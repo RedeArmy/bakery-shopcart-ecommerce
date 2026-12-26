@@ -79,6 +79,8 @@ export function PaymentSection({
         <BankAccountsInfo accounts={view?.bankAccounts ?? []} />
       </>
     );
+  } else if (chosen?.kind === 'Card') {
+    detail = <p className="text-sm text-stone-600">{t('checkout.payment.cardText')}</p>;
   } else if (chosen?.kind === 'Cash') {
     detail = <p className="text-sm text-stone-600">{t('checkout.payment.cashText')}</p>;
   }

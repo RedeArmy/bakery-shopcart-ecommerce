@@ -257,6 +257,8 @@ export const esGT = {
       title: 'Método de pago',
       methods: 'Elija cómo pagar',
       none: 'Todavía no hay métodos de pago para esta forma de recibir su pedido.',
+      cardText:
+        'Al confirmar su pedido podrá pagar en la página segura de nuestro proveedor. La tienda no recibe los datos de su tarjeta.',
       cashText: 'Pagará en efectivo en la sucursal, al recoger su pedido.',
       depositText:
         'Pague por depósito o transferencia bancaria. Al confirmar le damos el monto exacto y la referencia que debe usar, y usted sube su comprobante para que una persona lo revise.',
@@ -273,7 +275,7 @@ export const esGT = {
         'Elija cómo recibirlo (con su dirección, si es entrega) y cómo pagar para poder reservar.',
       reserved: 'Sus productos están reservados por',
       confirmText:
-        'Si cambia algo del carrito la reserva se suelta y hay que reservar otra vez. Al confirmar se crea el pedido, pendiente del depósito.',
+        'Si cambia algo del carrito la reserva se suelta y hay que reservar otra vez. Al confirmar se crea el pedido, pendiente del pago.',
       confirm: 'Confirmar pedido',
     },
     personalisation: {
@@ -1221,6 +1223,8 @@ export const esGT = {
     intro:
       'Lo que se ofrece al cliente al pagar y para qué forma de recibir el pedido. El efectivo solo se ofrece para recogidas en sucursal. Quitar un método lo desactiva: los pagos ya hechos lo conservan.',
     add: 'Agregar método de pago',
+    cardHint:
+      'Desactívela para pausar los pagos con tarjeta. La tienda solo la ofrece si el despliegue tiene un proveedor configurado.',
     newTitle: 'Nuevo método de pago',
     editTitle: 'Editar método de pago',
     create: 'Crear método',
@@ -1292,6 +1296,7 @@ export const esGT = {
     deliveryOn: 'fecha estimada: {{date}}',
     pickup: 'Recoger en sucursal',
     deliveryNotes: 'Notas para la entrega',
+    awaitingCard: 'Pague con tarjeta antes de que venza el plazo para confirmar su pedido.',
     awaitingCash:
       'Su pedido está reservado hasta que llegue a la sucursal y pague en efectivo. Quien lo atienda confirmará el pago.',
     verifyingDeposit:
@@ -1352,6 +1357,16 @@ export const esGT = {
       hint: 'Deposite o transfiera a cualquiera de ellas; no tiene que elegir una.',
       holder: 'A nombre de {{holder}}',
     },
+    card: {
+      title: 'Pague con tarjeta',
+      note: 'Lo llevaremos a la página segura de nuestro proveedor. La tienda no recibe los datos de su tarjeta.',
+      amount: 'Monto:',
+      pay: 'Pagar con tarjeta',
+      check: 'Ya pagué, comprobar',
+      notPaid: 'Todavía no nos consta el pago. Si ya pagó, vuelva a comprobar en unos minutos.',
+      notApplied:
+        'Recibimos un cobro que no pudimos aplicar a este pedido. No vuelva a pagar: nos comunicaremos con usted.',
+    },
     cash: {
       title: 'Pague en la sucursal',
       branch: 'Sucursal',
@@ -1391,6 +1406,20 @@ export const esGT = {
       attemptsLeft_other: 'Le quedan {{count}} intentos.',
       noAttempts: 'Ya no quedan intentos. Escríbanos para resolverlo.',
       retry: 'Subir otro comprobante',
+      card: {
+        Pending: {
+          title: 'Esperando su pago con tarjeta',
+          text: 'Su pedido está reservado mientras completa el pago.',
+        },
+        Approved: {
+          title: 'Pago aprobado',
+          text: 'Recibimos su pago con tarjeta. Su pedido ya está confirmado.',
+        },
+        Expired: {
+          title: 'Plazo vencido',
+          text: 'No se completó el pago a tiempo y el pedido se canceló.',
+        },
+      },
       // Un pago en efectivo no tiene comprobante ni revisión: solo espera, se recibe o vence
       cash: {
         Pending: {
@@ -1482,7 +1511,8 @@ export const esGT = {
         'Esa fecha no alcanza para preparar sus productos. Elija una posterior.',
       PAYMENT_METHOD_UNAVAILABLE: 'Ese método de pago no está disponible.',
       PAYMENT_METHOD_TITLE_IN_USE: 'Ya hay un método de pago activo con ese nombre.',
-      PAYMENT_METHOD_NOT_MANAGED: 'La tarjeta se configura con el proveedor, no aquí.',
+      PAYMENT_PROVIDER_UNAVAILABLE:
+        'El proveedor de pagos con tarjeta no respondió. Intente de nuevo en un momento.',
       DEPOSIT_UNAVAILABLE_FOR_DATE:
         'Falta muy poco para la entrega y ya no se puede pagar con depósito.',
       DEPOSIT_ATTEMPTS_EXCEEDED: 'Este pedido ya usó todos sus intentos de depósito.',

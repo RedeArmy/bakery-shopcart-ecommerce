@@ -28,10 +28,8 @@ export function PaymentStatus({
   const attempt = useNewAttempt(idOrder);
   const status = payment.statusName;
   // El efectivo se paga en la sucursal: sus estados hablan de pagar en efectivo y no de depósito ni de comprobante
-  const prefix =
-    payment.methodKind === 'Cash' && i18n.exists(`payment.status.cash.${status}.title`)
-      ? 'cash.'
-      : '';
+  const group = { Cash: 'cash.', Card: 'card.', Deposit: '' }[payment.methodKind ?? 'Deposit'];
+  const prefix = group !== '' && i18n.exists(`payment.status.${group}${status}.title`) ? group : '';
   const known = ['Pending', 'UnderReview', 'Approved', 'Rejected', 'Expired'].includes(status);
   const attemptsLeft = Math.max(0, payment.maxAttempts - payment.attemptsRejected);
 

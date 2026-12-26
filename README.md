@@ -326,7 +326,7 @@ La regla de cuándo se ofrece el depósito según la fecha de entrega está en [
 | `db/` | Migraciones `V`, objetos `R`, semillas `S`, pruebas tSQLt, banco de rendimiento, lint y runner |
 | `docker/`, `docker-compose.yml` | nginx, inicialización de SQL Server y perfiles |
 | `docs/` | ADR, arquitectura, base de datos, API (con la colección de Postman), pagos, calidad, operación y avance |
-| `tools/` | Scripts de verificación y simulador de Recurrente |
+| `tools/` | Scripts de verificación |
 
 ## 13. Documentación
 

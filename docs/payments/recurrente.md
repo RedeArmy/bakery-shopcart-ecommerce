@@ -85,4 +85,6 @@ Use case `ProcessRecurrenteWebhook`:
 
 ## Simulator
 
-`tools/recurrente-simulator` (compose profile `payments-sandbox`) implements `GET /api/test`, `POST /api/checkouts`, `GET /api/checkouts/:id`, a page with "Pay" and "Fail" buttons and a **Svix-signed** webhook to the API. The API uses it by changing only `RECURRENTE_BASE_URL` and using sample keys; the adapter does not change. This matters because the brief penalises features that do not run in the delivered environment.
+The .NET backend has a `Simulator` provider (`CARD_PAYMENTS_PROVIDER=Simulator`, [ADR-0042](../adr/0042-card-payments-behind-a-switch-and-a-provider-port.md)). It creates a checkout that sends the customer back to the order and never reports it as paid, so it cannot confirm a payment. It replaces the separate simulator workspace, which was never built.
+
+The sections above describe the design written for Express. What is built is described in ADR-0042: the webhook route is `/webhooks/recurrente`, the events are `intent.*` and the reconciliation runs every five minutes.

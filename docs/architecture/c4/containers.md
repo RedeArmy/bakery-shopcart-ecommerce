@@ -24,4 +24,4 @@ flowchart TB
   migrate -->|migrations, objects, seeds| db
 ```
 
-Compose profiles: default (`db`, `db-migrate`, `proofs-init`, `backend`, `dotnet-api`, `frontend`, `nginx`), `payments-sandbox` (Recurrente simulator), `quality` (SonarQube) and `observability` (OpenTelemetry collector).
+Compose profiles: default (`db`, `db-migrate`, `proofs-init`, `backend`, `dotnet-api`, `frontend`, `nginx`), `quality` (SonarQube) and `observability` (OpenTelemetry collector).

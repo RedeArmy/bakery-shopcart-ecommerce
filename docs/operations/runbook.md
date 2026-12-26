@@ -14,7 +14,6 @@ npm run down
 Default services: `db` (SQL Server 2022), `db-migrate` (the migration runner: applies the pending migrations, objects and seeds, and aligns the application login; it exits when done), `backend`, `frontend` and `nginx`. Optional profiles:
 
 ```bash
-docker compose --profile payments-sandbox up -d
 docker compose --profile quality up -d
 docker compose --profile observability up -d
 ```

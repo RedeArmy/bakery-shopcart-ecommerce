@@ -43,6 +43,9 @@ export function PaymentMethodCard({ method }: Readonly<{ method: PaymentMethod }
       </div>
       {method.description ? <p className="text-sm text-stone-700">{method.description}</p> : null}
       <p className="text-sm text-stone-600">{t(`paymentMethods.applies.${appliesKey(method)}`)}</p>
+      {method.kind === 'Card' ? (
+        <p className="text-sm text-stone-600">{t('paymentMethods.cardHint')}</p>
+      ) : null}
 
       {mode === 'view' ? (
         <div className="flex flex-wrap gap-3">
@@ -60,7 +63,7 @@ export function PaymentMethodCard({ method }: Readonly<{ method: PaymentMethod }
               onClick={() => {
                 reactivate.mutate({
                   values: {
-                    kind: method.kind === 'Cash' ? 'Cash' : 'Deposit',
+                    kind: method.kind,
                     title: method.title,
                     description: method.description ?? '',
                     appliesToDelivery: method.appliesToDelivery,

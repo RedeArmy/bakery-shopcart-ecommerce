@@ -26,11 +26,6 @@ internal sealed class DeactivatePaymentMethodHandler(PaymentMethodWriter writer,
                 return Result.Failure<PaymentMethodStateResponse>(PaymentMethodRules.NotFound);
             }
 
-            if (row.Kind == PaymentKinds.Card)
-            {
-                return Result.Failure<PaymentMethodStateResponse>(PaymentMethodRules.NotManaged);
-            }
-
             if (row.IsActive)
             {
                 row.IsActive = false;

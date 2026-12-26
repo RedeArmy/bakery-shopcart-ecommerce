@@ -10,7 +10,6 @@ COPY frontend/package.json frontend/
 COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/
 COPY tools/scripts/package.json tools/scripts/
-COPY tools/recurrente-simulator/package.json tools/recurrente-simulator/
 RUN npm ci --ignore-scripts
 COPY tsconfig.base.json ./
 COPY frontend frontend

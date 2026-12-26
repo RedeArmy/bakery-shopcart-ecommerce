@@ -326,7 +326,7 @@ The rule for when the deposit is offered according to the delivery date is in [p
 | `db/` | `V` migrations, `R` objects, `S` seeds, tSQLt tests, performance benchmark, lint and runner |
 | `docker/`, `docker-compose.yml` | nginx, SQL Server initialisation and profiles |
 | `docs/` | ADRs, architecture, database, API (with the Postman collection), payments, quality, operations and progress |
-| `tools/` | Verification scripts and the Recurrente simulator |
+| `tools/` | Verification scripts |
 
 ## 13. Documentation
 
