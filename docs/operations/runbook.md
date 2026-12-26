@@ -150,6 +150,17 @@ VALUES (N'Users', N'UserSecondFactor', CAST(@IDUser AS NVARCHAR(40)), N'Deactiva
 COMMIT;
 ```
 
+### Ownership of the proofs volume
+
+`proofs-init` runs before both backends and gives the volume to the user of the .NET image (1654), including the files stored before the upload moved there. A backup restored into the volume needs the same owner: start the stack again, or run `docker compose run --rm proofs-init`.
+
+The Express image from before the move runs as user 1000 and can neither read nor write a volume in this state. If that change has to be reverted (a revert commit that keeps migration `V0063`), stop both backends and give the volume back while `proofs-init` still exists, before starting the reverted stack:
+
+```bash
+docker compose stop backend dotnet-api
+docker compose run --rm --no-deps proofs-init chown -R 1000:1000 /data/payment-proofs
+```
+
 ### Orphan payment proofs
 
 The job `sweepOrphanProofs` removes the stored files that no payment uses (ADR-0018). If it logs that there are too many, it has removed nothing: check that the database is the one that matches the proofs volume (for example after restoring a backup) before touching any file.

@@ -106,6 +106,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0060 | `V0060__retire_the_release_payment_method_list_and_abandoned_cart_procedures.sql` | Retire three procedures with no caller | Objects | Low | Draft |
 | V0061 | `V0061__add_the_token_version_of_an_account.sql` | Add the token version of an account | Security | Medium | Draft |
 | V0062 | `V0062__grant_the_payment_reads_to_the_dotnet_role.sql` | Grant the payment reads to the .NET role | Security | Low | Draft |
+| V0063 | Grant the proof upload to the .NET role | Security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1278,6 +1279,25 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Compatibility | Additive; the new .NET backend needs it, so migrate first |
 | Rollback | Revoke the grants |
 | Tests | `PaymentReadsTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
+### V0063: Grant the proof upload to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0063__grant_the_proof_upload_to_the_dotnet_role.sql` |
+| SHA-256 | `8bc4e09fab7caa60df91b2574dd0e2b43a3cda9f5ab2d4aaf2387c94f02c3186` |
+| Description | Lets the .NET backend take over the deposit attempts, the proof upload and the proof downloads |
+| Objects created, altered or dropped | `SELECT (StorageKey, Sha256Hash)` to `shopcart_reader` and `INSERT` to `shopcart_writer` on `PaymentProofs`; `UPDATE` grants to `shopcart_writer` on `Payments.IDPaymentStatus` and on three columns of `PaymentDeposits` |
+| Key rules | The deposit writes keep the locks of the procedures, so the review and the expiry, still in procedures, wait on the same rows |
+| Depends on | V0062 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive for the database; the new .NET backend needs it, so migrate first. The procedures of the three writes stay as reference until a later PR |
+| Rollback | Revoke the grants |
+| Tests | `PaymentWritesTests` |
 | Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
