@@ -91,6 +91,7 @@ const servedByDotnet = [
   'POST /api/v1/orders/:id/payment/attempts',
   'POST /api/v1/orders/:id/payment/proofs',
   'GET /api/v1/admin/refunds',
+  'PATCH /api/v1/admin/refunds/:id',
   'GET /api/v1/bank-accounts',
   'GET /api/v1/orders/:id/payment',
   'GET /api/v1/admin/branches',

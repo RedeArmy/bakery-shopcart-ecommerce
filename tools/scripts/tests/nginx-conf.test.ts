@@ -146,7 +146,7 @@ describe('docker/nginx/nginx.conf', () => {
     '~ ^/api/v1/(?:admin/)?orders/[^/]+/payment$',
     '~ ^/api/v1/admin/payments/(?:deposits|cash)$',
     '~ ^/api/v1/admin/payments/[^/]+/(?:approve|reject|confirm-cash)$',
-    '= /api/v1/admin/refunds',
+    '~ ^/api/v1/admin/refunds(?:/[^/]+)?$',
     '= /api/v1/admin/bank-accounts',
     '~ ^/api/v1/admin/bank-accounts/[^/]+$',
     '= /api/v1/admin/branches',
@@ -190,8 +190,7 @@ describe('docker/nginx/nginx.conf', () => {
     expect(pattern.test('/api/v1/admin/dashboard/summary/extra')).toBe(false);
   });
 
-  // Cerrar un reembolso sigue en Express: ninguna ruta de .NET debe atraparlo
-  it('keeps the closing of a refund in Express and sends the other payment routes to .NET', () => {
+  it('sends every payment route to .NET', () => {
     const dotnet = locations.filter(({ body }) =>
       /proxy_pass http:\/\/dotnet_upstream;/.test(body),
     );
@@ -201,8 +200,9 @@ describe('docker/nginx/nginx.conf', () => {
           ? new RegExp(selector.slice(2)).test(path)
           : selector === `= ${path}`,
       );
-    expect(caught('/api/v1/admin/refunds/3')).toBe(false);
     for (const path of [
+      'admin/refunds',
+      'admin/refunds/3',
       'orders/5/payment',
       'orders/5/payment/attempts',
       'orders/5/payment/checkout',

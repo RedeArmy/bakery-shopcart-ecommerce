@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
-import { createSqlPaymentsRepository } from '../../src/modules/payments/infrastructure/sql-payments-repository.js';
 import { createSqlProofKeys } from '../../src/platform/db/jobs-store.js';
 import { createSqlIdempotencyStore } from '../../src/platform/db/idempotency-store.js';
 import type { ProcedureExecutor } from '../../src/platform/db/execute-procedure.js';
@@ -95,12 +94,6 @@ const cases: Case[] = [
   ],
   // Pedidos
   // Pagos
-  [
-    'markRefund',
-    (e) => createSqlPaymentsRepository(e).markRefund(1, 2, 'Processed', 't'),
-    'dbo.SP_Refunds_Mark',
-    ['IDActor', 'IDRefund', 'Status', 'ExternalReference'],
-  ],
   [
     'findUnreferencedProofKeys',
     (e) => createSqlProofKeys(e)(['a']),

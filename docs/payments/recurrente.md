@@ -72,8 +72,8 @@ export function verifySvix(raw: Buffer, headers: { id: string; timestamp: string
 Use case `ProcessRecurrenteWebhook`:
 
 1. Verify the signature. On failure answer **401** (Recurrente will retry).
-2. `SP_Payments_RegisterWebhookEvent`. If the message already existed, answer **200** immediately.
-3. `payment_intent.succeeded`: find the payment by `checkout.id` (fallback `metadata`), validate `amount_in_cents / 100 = Payment.Amount` and `currency = 'GTQ'`, call `SP_Payments_ConfirmPayment` (source `Webhook`, with `fee` as provider fee).
+2. Record the message (`PaymentWebhooks`). If the message already existed, answer **200** immediately.
+3. `payment_intent.succeeded`: find the payment by `checkout.id` (fallback `metadata`), validate `amount_in_cents / 100 = Payment.Amount` and `currency = 'GTQ'`, confirm the payment (source `Webhook`, with `fee` as provider fee).
 4. `payment_intent.failed` and any other event: record and answer 200 without changing states.
 5. Answer **2xx quickly**; an internal error answers 500 to trigger a retry (idempotency makes it safe).
 

@@ -111,6 +111,9 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0065 | Add the card provider of a payment and grant its checkout | Schema | Low | Draft |
 | V0066 | Grant the card webhook to the .NET role | Security | Low | Draft |
 | V0067 | Grant the card check to the .NET role | Security | Low | Draft |
+| V0068 | Grant the refund closing to the .NET role | Security | Low | Draft |
+| V0069 | Grant the order cancellation to the .NET role | Security | Low | Draft |
+| V0070 | Retire the payment, cancellation and expiry procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1338,6 +1341,38 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Revoke the grant |
 | Tests | `PaymentReviewTests` |
 
+### V0068: Grant the refund closing to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0068__grant_the_refund_closing_to_the_dotnet_role.sql` |
+| SHA-256 | `4f5dd01252db86431ceac4fd04cac5b1e307e99efe913c684b6f93d0fea0bac5` |
+| Description | Lets the .NET backend mark a refund as processed or failed |
+| Objects created, altered or dropped | `shopcart_writer` gets `UPDATE` on `Status`, `ExternalReference` and `ProcessedAt` of `Refunds`, and `SELECT` on `IDPayment` and `Type` of `FinancialMovements` |
+| Key rules | A processed refund is what writes the money ledger; it cannot change afterwards |
+| Depends on | V0067 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive; the new .NET backend needs it, so migrate first and deploy `edge` with the backends |
+| Rollback | Revoke the grant |
+| Tests | `PaymentReviewTests` |
+
+### V0069: Grant the order cancellation to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0069__grant_the_order_cancellation_to_the_dotnet_role.sql` |
+| SHA-256 | `b974124373be1092ef20bf089d730ae8d710b544e4161c627098c77790300da3` |
+| Description | Lets the .NET backend cancel an unpaid order without `SP_Orders_CancelPending`, and run the expiry |
+| Objects created, altered or dropped | `shopcart_writer` gets `SELECT` on `IDOrder` and `UPDATE` on `IsVoided` of `CouponUsages` |
+| Key rules | Cancelling gives the coupon use back |
+| Depends on | V0068 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive; migrate first and deploy both backends together, so the expiry runs in one place |
+| Rollback | Revoke the grant |
+| Tests | `PaymentReviewTests` |
+
 ### V0065: Add the card provider of a payment and grant its checkout
 
 | Field | Value |
@@ -1372,6 +1407,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Author, date | Eder Yafeth Garcia Quiroa, 25 December 2026 |
 | Pull request | Pending |
 | Reviewer | Repository owner |
+
+### V0070: Retire the payment, cancellation and expiry procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0070__retire_the_payment_cancellation_and_expiry_procedures.sql` |
+| SHA-256 | `335668cb4a0e90731bd42cb8bdec6b8cb4fe7062ea9ea27e35e57f92bc38cdc2` |
+| Description | Drops the 18 procedures that the .NET backend replaced |
+| Objects created, altered or dropped | Drops the payment, refund, bank account list, order cancellation, expiry job and expired reservation procedures; marks their versions as not current |
+| Key rules | None: the rules moved to the .NET backend. `SP_Payments_ListUnreferencedProofKeys` stays |
+| Depends on | V0069 |
+| Data migration | None |
+| Online impact | A backend that still calls one of these procedures fails: stop the old containers before migrating, or deploy both backends together |
+| Compatibility | Not backwards compatible with releases before the .NET payment writes and expiry |
+| Rollback | Create the objects again from the git history |
+| Tests | `PaymentReviewTests`, `PaymentWritesTests`, `Test_Jobs`, `Test_Lifecycle` |
 
 ## 6. Verification evidence
 
@@ -1479,3 +1530,6 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 25 December 2026 | V0065 added: the card provider of a payment and the grants of its checkout | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0066 added: the card webhook for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0067 added: the card check for the .NET role | Eder Yafeth Garcia Quiroa |
+| 26 December 2026 | V0068 added: the refund closing for the .NET role | Eder Yafeth Garcia Quiroa |
+| 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
+| 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |

@@ -58,16 +58,16 @@ sequenceDiagram
   U->>API: POST /orders/:id/payment/proofs (multipart) + Idempotency-Key
   API->>API: validates size, real type (magic bytes), SHA-256
   API->>FS: saves under a uuid key
-  API->>DB: SP_Payments_RegisterProof
+  API->>DB: registers the proof (one transaction)
   Note over DB: validates owner, status Pending, unused reference and hash<br/>Payment becomes UnderReview and the reservation stops expiring
   O->>API: GET /admin/payments/deposits?status=UnderReview
   O->>API: GET proof (authenticated stream)
   alt approves
     O->>API: POST /admin/payments/:id/approve
-    API->>DB: SP_Payments_ApproveDeposit (calls SP_Payments_ConfirmPayment)
+    API->>DB: approves and confirms (one transaction)
   else rejects
     O->>API: POST /admin/payments/:id/reject {reason}
-    API->>DB: SP_Payments_RejectDeposit (Payment Rejected, order stays PendingPayment)
+    API->>DB: rejects (Payment Rejected, order stays PendingPayment)
     Note over U: the customer sees the reason and, within the window and up to MaxDepositAttempts,<br/>opens another attempt (POST /orders/:id/payment/attempts) and uploads another proof
   end
 ```
@@ -86,18 +86,18 @@ sequenceDiagram
   U->>R: redirected to checkout_url, pays by card
   R->>API: POST /webhooks/recurrente (payment_intent.succeeded, Svix-signed)
   API->>API: verifies signature and age (5 minutes)
-  API->>DB: SP_Payments_RegisterWebhookEvent (UNIQUE svix-id)
+  API->>DB: records the message (UNIQUE svix-id)
   alt message already processed
     API-->>R: 200 (no effect)
   else new message
-    API->>DB: SP_Payments_ConfirmPayment (validates amount, currency, reference)
+    API->>DB: confirms (validates amount, currency, reference)
     Note over DB: Payment Approved, Order Paid, inventory Exit,<br/>reservation Consumed, audit
     API-->>R: 200
   end
   R-->>U: redirects to success_url
   U->>API: POST /orders/:id/payment/verify (if the webhook has not arrived)
   API->>R: GET /api/checkouts/:id (status)
-  API->>DB: SP_Payments_ConfirmPayment (idempotent)
+  API->>DB: confirms (idempotent)
 ```
 
 ## Architecture decisions behind the design

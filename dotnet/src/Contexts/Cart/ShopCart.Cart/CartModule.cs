@@ -34,6 +34,8 @@ public static class CartModule
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         return services
+            .AddSingleton<AbandonedReservationExpiry>()
+            .AddHostedService(provider => provider.GetRequiredService<AbandonedReservationExpiry>())
             .AddScoped<CartReader>()
             .AddScoped<CartWriter>()
             .AddScoped<CartLinesWriter>()

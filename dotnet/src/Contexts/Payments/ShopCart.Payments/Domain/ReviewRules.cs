@@ -7,6 +7,10 @@ internal static class ReviewRules
 {
     public const string Approved = "Approved";
     public const string Orphan = "Orphan";
+    public const string AmountMismatch = "AmountMismatch";
+
+    /// <summary>El motivo del reembolso de un cobro con otro importe; también lo lee <c>VW_Reconciliation_Amounts</c>.</summary>
+    public const string MismatchRefundReason = "Card charge of a different amount than the order";
     public const string AlreadyApproved = "AlreadyApproved";
     public const string RejectedAmountMismatch = "RejectedAmountMismatch";
     public const string Rejected = "Rejected";

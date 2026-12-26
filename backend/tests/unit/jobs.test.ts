@@ -271,8 +271,6 @@ function purged(overrides: Partial<Record<string, number>> = {}) {
 
 function fakePort(overrides: Partial<JobsPort> = {}): JobsPort {
   return {
-    expirePayments: () =>
-      Promise.resolve({ outcome: 'Ran', expiredOrders: 3, releasedReservations: 2 }),
     purgeExpired: () => Promise.resolve({ outcome: 'Ran', ...purged({ purgedIdempotency: 7 }) }),
     reconcile: () =>
       Promise.resolve({ outcome: 'Ran', amountDiscrepancies: 0, inventoryDiscrepancies: 0 }),
@@ -282,14 +280,13 @@ function fakePort(overrides: Partial<JobsPort> = {}): JobsPort {
 }
 
 describe('job definitions', () => {
-  const config = { expireEverySeconds: 60, purgeEveryHours: 24, reconcileEveryHours: 12 };
+  const config = { purgeEveryHours: 24, reconcileEveryHours: 12 };
   const byName = (port: JobsPort) =>
     Object.fromEntries(buildJobs(port, config).map((definition) => [definition.name, definition]));
 
   it('defines the jobs with the configured intervals', () => {
     const jobs = buildJobs(fakePort(), config);
     expect(jobs.map((definition) => [definition.name, definition.intervalMs])).toEqual([
-      ['expirePayments', 60_000],
       ['purgeExpired', 24 * 3600_000],
       ['reconcileAmounts', 12 * 3600_000],
       ['sweepOrphanProofs', 24 * 3600_000],
@@ -312,22 +309,10 @@ describe('job definitions', () => {
 
   it('turns what each procedure did into counts', async () => {
     const jobs = byName(fakePort());
-    expect(await jobs['expirePayments']?.run()).toEqual({
-      outcome: 'Ran',
-      counts: { expiredOrders: 3, releasedReservations: 2 },
-    });
     expect(await jobs['purgeExpired']?.run()).toEqual({
       outcome: 'Ran',
       counts: purged({ purgedIdempotency: 7 }),
     });
-  });
-
-  it('asks the expiry procedure for a bounded batch', async () => {
-    const expirePayments = vi.fn(() =>
-      Promise.resolve({ outcome: 'Skipped' as const, expiredOrders: 0, releasedReservations: 0 }),
-    );
-    await byName(fakePort({ expirePayments }))['expirePayments']?.run();
-    expect(expirePayments).toHaveBeenCalledWith(100);
   });
 
   it('raises an alert only when the reconciliation finds a discrepancy', async () => {
@@ -345,7 +330,7 @@ describe('job definitions', () => {
 });
 
 describe('SQL jobs adapter', () => {
-  it('calls the three job procedures and reads their outcomes', async () => {
+  it('calls the two job procedures and reads their outcomes', async () => {
     const calls: { procedure: string; inputs: string[]; outputs: string[] }[] = [];
     const execute = ((
       procedure: string,
@@ -361,11 +346,6 @@ describe('SQL jobs adapter', () => {
     }) as unknown as ProcedureExecutor;
     const jobs = createSqlJobs(execute);
 
-    expect(await jobs.expirePayments(50)).toEqual({
-      outcome: 'Skipped',
-      expiredOrders: 0,
-      releasedReservations: 0,
-    });
     expect(await jobs.purgeExpired()).toEqual({ outcome: 'Skipped', ...purged() });
     expect(await jobs.reconcile()).toEqual({
       outcome: 'Skipped',
@@ -373,11 +353,6 @@ describe('SQL jobs adapter', () => {
       inventoryDiscrepancies: 0,
     });
     expect(calls).toEqual([
-      {
-        procedure: 'dbo.SP_Jobs_ExpirePayments',
-        inputs: ['BatchSize'],
-        outputs: ['Outcome', 'ExpiredOrders', 'ReleasedReservations'],
-      },
       {
         procedure: 'dbo.SP_Jobs_PurgeExpired',
         inputs: [],

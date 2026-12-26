@@ -35,11 +35,16 @@ public sealed partial class PaymentReviewTests(ShopCartDatabaseFixture database)
         DELETE FROM dbo.Refunds WHERE IDPayment IN (SELECT IDPayment FROM @payments);
         DELETE FROM dbo.PaymentDeposits WHERE IDPayment IN (SELECT IDPayment FROM @payments);
         DELETE FROM dbo.Payments WHERE IDPayment IN (SELECT IDPayment FROM @payments);
-        DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT IDReservation FROM dbo.Reservations WHERE IDOrder IN (SELECT IDOrder FROM @orders));
-        DELETE FROM dbo.Reservations WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DECLARE @reservations TABLE (IDReservation INT PRIMARY KEY);
+        INSERT @reservations SELECT IDReservation FROM dbo.Reservations
+          WHERE IDUser IN (SELECT IDUser FROM dbo.Users WHERE Email LIKE N'%@revision.test');
+        DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT IDReservation FROM @reservations);
+        DELETE FROM dbo.Reservations WHERE IDReservation IN (SELECT IDReservation FROM @reservations);
+        DELETE FROM dbo.CouponUsages WHERE IDOrder IN (SELECT IDOrder FROM @orders);
         DELETE FROM dbo.Carts WHERE IDUser IN (SELECT IDUser FROM dbo.Users WHERE Email LIKE N'%@revision.test');
         DELETE FROM dbo.OrderLines WHERE IDOrder IN (SELECT IDOrder FROM @orders);
         DELETE FROM dbo.Orders WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DELETE FROM dbo.Coupons WHERE Code LIKE N'REV%';
         """;
 
     private const string Deposit = "Deposit";
@@ -47,6 +52,7 @@ public sealed partial class PaymentReviewTests(ShopCartDatabaseFixture database)
 
     private int _customer;
     private int _operator;
+    private int _administrator;
     private int _inactive;
     private int _unit;
     private int _pack;
@@ -54,7 +60,7 @@ public sealed partial class PaymentReviewTests(ShopCartDatabaseFixture database)
     public async ValueTask InitializeAsync()
     {
         await database.ExecuteAsync(Cleanup);
-        foreach (var (role, name, active) in new[] { (1, "cliente", 1), (2, "operador", 1), (2, "inactivo", 0) })
+        foreach (var (role, name, active) in new[] { (1, "cliente", 1), (2, "operador", 1), (2, "inactivo", 0), (3, "administrador", 1) })
         {
             await database.ExecuteAsync($"""
                 IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Email = N'{name}@revision.test')
@@ -73,6 +79,7 @@ public sealed partial class PaymentReviewTests(ShopCartDatabaseFixture database)
         _customer = await NumberAsync("SELECT IDUser FROM dbo.Users WHERE Email = N'cliente@revision.test'");
         _operator = await NumberAsync("SELECT IDUser FROM dbo.Users WHERE Email = N'operador@revision.test'");
         _inactive = await NumberAsync("SELECT IDUser FROM dbo.Users WHERE Email = N'inactivo@revision.test'");
+        _administrator = await NumberAsync("SELECT IDUser FROM dbo.Users WHERE Email = N'administrador@revision.test'");
         _unit = await NumberAsync($"SELECT IDVariant FROM dbo.Variants WHERE SKU = N'REV-{suffix}'");
         _pack = await NumberAsync($"SELECT IDVariant FROM dbo.Variants WHERE SKU = N'REV-{suffix}-6'");
     }

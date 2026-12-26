@@ -112,7 +112,6 @@ services:
       JWT_ACCESS_SECRET_PREVIOUS: ${JWT_ACCESS_SECRET_PREVIOUS:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       JOBS_ENABLED: ${JOBS_ENABLED:-}
-      JOB_EXPIRE_SECONDS: ${JOB_EXPIRE_SECONDS:-}
       JOB_PURGE_HOURS: ${JOB_PURGE_HOURS:-}
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
       PAYMENT_PROOFS_DIR: /data/payment-proofs
@@ -159,6 +158,7 @@ services:
       Payments__Card__Recurrente__WebhookSecret: ${RECURRENTE_WEBHOOK_SECRET:-}
       Payments__Card__ReconcileSeconds: ${CARD_RECONCILE_SECONDS:-}
       JOBS_ENABLED: ${JOBS_ENABLED:-}
+      JOB_EXPIRE_SECONDS: ${JOB_EXPIRE_SECONDS:-}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}

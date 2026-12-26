@@ -22,6 +22,8 @@ The volume is ten times the one the seed data of the delivery will have (about 5
 
 Measured on 30 October 2026, SQL Server 2022 in Docker on a developer laptop. "Before" is the code of `main` at commit `4832e8f`.
 
+The payment list procedures named below were retired by V0070: their rows record what was measured, and the benchmark no longer guards those reads.
+
 | Operation | Before | After |
 |---|---|---|
 | `SP_Orders_List`, a customer's own orders | 375 reads when a customer built the cached plan, **231,226** when the staff did; 11 ms or **164 ms** | 486 reads, about 1.3 ms |

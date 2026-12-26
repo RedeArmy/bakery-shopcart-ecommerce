@@ -79,23 +79,3 @@ END;
 GO
 
 -- Expiración -------------------------------------------------------------------------------------
-
--- La reserva ligada a un pedido ya no la libera el job de expiración: la gobierna el vencimiento del pago
-CREATE PROCEDURE Test_Orders.[test the expiry job leaves the reservation of an order alone]
-AS
-BEGIN
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @IDReservation INT, @IDOrder INT, @IDPayment INT;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 2;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-    EXEC Test_Shop.SeedOrder @IDUser = @Ana, @IDReservation = @IDReservation, @IDPaymentMethod = 1, @Key = N'key-1',
-         @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-
-    CREATE TABLE #Result (ReleasedReservations INT);
-    INSERT INTO #Result EXEC dbo.SP_Inventory_ReleaseExpiredReservations @Now = '2031-01-01T00:00:00';
-
-    DECLARE @Released INT = (SELECT ReleasedReservations FROM #Result);
-    DECLARE @Reserved INT = (SELECT ReservedStock FROM dbo.Variants WHERE SKU = N'A-CAKE');
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Released;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Reserved;
-END;
-GO

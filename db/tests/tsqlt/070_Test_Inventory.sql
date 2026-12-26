@@ -32,7 +32,6 @@ END;
 GO
 -- Datos ------------------------------------------------------------------------------------
 
-
 -- Segunda línea de defensa: aunque un procedimiento defectuoso lo intentara, los datos lo rechazan
 CREATE PROCEDURE Test_Inventory.[test the data refuse a second active reservation for the same cart]
 AS
@@ -47,54 +46,3 @@ END;
 GO
 
 -- Expirar ------------------------------------------------------------------------------------
-
--- Tres reservas de 1 unidad: vencida sin pedido (se libera), vigente (se queda) y vencida con pedido (la gobierna el pago)
-CREATE PROCEDURE Test_Inventory.[test the expiry releases only expired reservations that have no order]
-AS
-BEGIN
-    DECLARE @IDUser INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'fixture.customer@shopcart.test');
-    DECLARE @IDVariant INT = (SELECT IDVariant FROM dbo.Variants WHERE SKU = N'FIXTURE-SKU');
-    DECLARE @IDOrder INT = (SELECT IDOrder FROM dbo.Orders WHERE OrderNumber = N'FIX-0001');
-    DECLARE @Now DATETIME2(3) = '2030-01-01T12:00:00';
-
-    -- Una reserva por carrito: la segunda línea de defensa impide dos activas en el mismo carrito
-    INSERT INTO dbo.Carts (GuestToken, Status) VALUES (NEWID(), N'Active'), (NEWID(), N'Active'), (NEWID(), N'Active');
-    DECLARE @Carts TABLE (Position INT IDENTITY(1,1), IDCart INT);
-    INSERT INTO @Carts (IDCart) SELECT IDCart FROM dbo.Carts WHERE IDUser IS NULL ORDER BY IDCart;
-
-    INSERT INTO dbo.Reservations (IDCart, IDUser, IDOrder, Status, ExpiresAt)
-    SELECT c.IDCart, @IDUser, x.IDOrder, N'Active', x.ExpiresAt
-    FROM @Carts AS c
-    JOIN (VALUES (1, CAST(NULL AS INT), CAST('2030-01-01T11:00:00' AS DATETIME2(3))),
-                 (2, CAST(NULL AS INT), CAST('2030-01-01T13:00:00' AS DATETIME2(3))),
-                 (3, @IDOrder,          CAST('2030-01-01T11:00:00' AS DATETIME2(3)))) AS x (Position, IDOrder, ExpiresAt)
-      ON x.Position = c.Position;
-    INSERT INTO dbo.ReservationLines (IDReservation, IDVariant, Quantity)
-    SELECT IDReservation, @IDVariant, 1 FROM dbo.Reservations;
-    UPDATE dbo.Variants SET ReservedStock = 3 WHERE IDVariant = @IDVariant;
-
-    CREATE TABLE #Result (ReleasedReservations INT);
-    INSERT INTO #Result EXEC dbo.SP_Inventory_ReleaseExpiredReservations @Now = @Now;
-
-    DECLARE @Released INT = (SELECT ReleasedReservations FROM #Result);
-    DECLARE @Reserved INT = (SELECT ReservedStock FROM dbo.Variants WHERE IDVariant = @IDVariant);
-    DECLARE @Expired INT = (SELECT COUNT(*) FROM dbo.Reservations WHERE Status = N'Expired');
-    DECLARE @StillActive INT = (SELECT COUNT(*) FROM dbo.Reservations WHERE Status = N'Active');
-
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Released;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @Reserved;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Expired;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @StillActive;
-END;
-GO
-
-CREATE PROCEDURE Test_Inventory.[test the expiry does nothing when no reservation has expired]
-AS
-BEGIN
-    CREATE TABLE #Result (ReleasedReservations INT);
-    INSERT INTO #Result EXEC dbo.SP_Inventory_ReleaseExpiredReservations @Now = '2030-01-01T12:00:00';
-
-    DECLARE @Released INT = (SELECT ReleasedReservations FROM #Result);
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Released;
-END;
-GO

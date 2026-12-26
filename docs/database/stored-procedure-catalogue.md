@@ -8,18 +8,18 @@ Planned objects, grouped by module. Procedures marked **critical** need a tSQLt 
 |---|---|
 | Auth (RF-01) | **Built:** `SP_Users_GetTokenState` (`R0103`: Express checks the account of an access token, ADR-0043). Nothing else is left: the registration (V0031 retired `SP_Users_Register`), the sign-in, the lockout, the refresh tokens, the account status and the guest accounts are served by the .NET backend, and V0037 retired the last ten (`SP_Users_GetByEmail`, `SP_Users_GetById`, `SP_Users_SetStatus`, `SP_Users_RecordFailedAttempt`, `SP_Users_RecordSuccessfulLogin`, `SP_Users_CreateGuest`, `SP_Users_SetGuestContact`, `SP_Tokens_Save`, `SP_Tokens_Rotate`, `SP_Tokens_RevokeFamily`). V0032 retired `SP_Users_Provision`, as the runner inserts the demo accounts |
 | Catalogue (RF-02) | No procedures left: the reads and the writes are served by the .NET backend (V0031 and V0032 retired the writes, V0038 retired `SP_Addresses_List`) |
-| Inventory (RF-03) | **Built:** **`SP_Inventory_ReleaseExpiredReservations`**. The entries, the adjustments and the ledger are served by the .NET backend (V0041), and so is holding the units of a cart (V0056 retired `SP_Inventory_ReserveStock`) and releasing them (V0060 retired `SP_Inventory_ReleaseCartReservation`) |
+| Inventory (RF-03) | No procedures left: the entries, the adjustments and the ledger are served by the .NET backend (V0041), and so is holding the units of a cart (V0056), releasing them (V0060) and freeing the expired holds (V0070) |
 | Cart (RF-04) | **Moved to .NET:** the cart view with the pricing rules in C#, applying and removing the coupon (V0046 retired `SP_Cart_ApplyCoupon` and `SP_Cart_RemoveCoupon`), the lines and the merge of the visitor cart (V0048 retired `SP_Cart_SetItemQuantity`, `SP_Cart_RemoveItem`, `SP_Cart_MergeGuest` and `FU_Cart_AvailableStock`), and the start of the checkout (V0056 retired `SP_Cart_Get`) |
 | Coupons (RF-05) | **Administration moved to .NET** (V0043 retired `SP_Coupons_Create/Update/Deactivate/Reactivate/Delete/List`: the list filters by state and the delete only removes a deactivated coupon that no order used, now in code with parity tests against the last version of the procedures). V0038 retired `SP_Coupons_Validate`: nothing called it, the cart applies the coupon (now in .NET) and shows the discount itself |
 | Branches (pickup) | The .NET backend creates, edits and deactivates branches (V0031 and V0032) |
-| Payment methods (maintenance) | **Built:** `SP_Payments_ConfirmCash` (a cash payment collected in the branch). The .NET backend maintains and lists the methods (V0031, V0060) |
+| Payment methods (maintenance) | No procedures left: the .NET backend maintains and lists the methods (V0031, V0060) and collects the cash payments (V0070) |
 | Checkout (RF-06) | **Built:** `SP_Idempotency_Begin/Complete/Fail/PurgeExpired`. **Moved to .NET:** the payment methods and the order creation (V0058 retired `SP_Orders_CreateOrder` and `SP_Payments_GetMethodsAndWindow`) |
-| Payments | **Built (readers):** `SP_BankAccounts_List` (the draft called it `ListActive`; the .NET backend saves the accounts), `SP_Payments_GetByOrder`, `SP_Payments_GetProof`, `SP_Payments_ListPendingDeposits`, `SP_Payments_ListCash`. Core: **`SP_Payments_ConfirmPayment`**, **`SP_Payments_RegisterProof`**, **`SP_Payments_ApproveDeposit`**, **`SP_Payments_RejectDeposit`**, **`SP_Payments_ExpirePending`**, `SP_Payments_RegisterOrphanPayment`, **Built:** `SP_Refunds_Mark`, `SP_Refunds_List` (refunds are opened by cancellations, returns and late payments, so there is no separate register procedure). The .NET backend serves the payment lists and attempts since V0062; Express still calls `SP_Payments_GetByOrder` and `SP_Payments_GetProof` for the proofs, and the four list procedures (bank accounts, deposits, cash, refunds) have no caller and remain as the reference of the parity tests until PR 6.6 |
+| Payments | **Built:** `SP_Payments_ListUnreferencedProofKeys`, used by the Express sweep of orphan proofs. Everything else is served by the .NET backend: the lists, the attempts, the proofs, the review, the cash confirmation, the refunds and the expiry; V0070 retired those procedures |
 | Payments, card (Phase 2) | `SP_Payments_RegisterExternalCheckout`, `SP_Payments_RegisterCreationFailure`, `SP_Payments_RegisterWebhookEvent`, `SP_Payments_ListPendingCardsToReconcile`, `SP_Webhooks_Purge` |
-| Orders (RF-07) | Listing, showing, tracking, moving forward, cancelling and returning an order are served by .NET since V0050, V0052 and V0054; `SP_Orders_CancelPending` stays because the payments and the cancellation use it |
+| Orders (RF-07) | No procedures left: every order operation is served by the .NET backend (V0050, V0052, V0054 and V0070) |
 | Dashboard (RF-08) | **Built:** `SP_Dashboard_Summary`, `SP_Dashboard_SalesByPeriod`, `SP_Dashboard_SalesByCategory`, `SP_Dashboard_TopProducts` (the draft called it `TopTenProducts`; it takes a limit), `SP_Dashboard_DataVersion` (one cheap row, a text that changes when the orders, payments, returns, products or categories change; the backend uses it to know whether a cached report is still valid). The abandoned carts are served only by the .NET backend (V0060) |
 | Audit (RF-09) | `SP_Audit_Record` (built, internal use); the log is read by the .NET backend (V0024 retired `SP_Audit_Query`) |
-| Jobs | **Built:** `SP_Jobs_ExpirePayments`, `SP_Jobs_PurgeExpired`, `SP_Jobs_ReconcileAmounts`, `SP_Reconciliation_List`; `SP_Payments_ListUnreferencedProofKeys` tells the sweep of orphan proofs which stored files no payment uses |
+| Jobs | **Built:** `SP_Jobs_PurgeExpired`, `SP_Jobs_ReconcileAmounts`, `SP_Reconciliation_List`. The expiry of unpaid orders and abandoned holds runs in the .NET backend |
 | System | `SP_System_GetSchemaVersion` (built, `R0100`), `SP_System_ListObjectVersions` (built), `SP_System_WarmUp` (built, `R0102`; the backend calls it once at start-up so that the first time zone conversion, which takes seconds, is not paid by the first checkout) |
 
 ## Views and functions
@@ -47,27 +47,18 @@ Planned objects, grouped by module. Procedures marked **critical** need a tSQLt 
 
 The Cart context serves `GET /api/v1/checkout/payment-methods` (`GetPaymentMethods`) and `POST /api/v1/checkout/confirm` (`OrderPlacer`); V0058 retired `SP_Orders_CreateOrder`, `SP_Payments_GetMethodsAndWindow` and their functions. The rules are C# (`ShopCart.Pricing`, `DeliveryWindow`) and are tested by `CheckoutConfirmTests` and `PricingParityTests`, against the last version of the SQL, which the test project keeps.
 
-### Deposit payments (built)
+### Deposit, cash and card payments (.NET)
 
-Sources: `R0301` (`SP_Orders_CancelPending`) and `R0310` to `R0316` (`SP_Payments_*`). 45 tSQLt tests in `Test_Payments` (399 in the whole suite), plus two races in `npm run sql:concurrency`.
-
-- **`SP_Payments_ConfirmPayment`** is the single door through which money is recognised. It locks the payment row, so two confirmations serialise, and answers in `@Outcome` instead of raising when the result is an expected one: `Approved`, `AlreadyApproved` (a repeat is a no-op) or `Orphan` (the payment arrived for an order that can no longer take it, so a refund is registered). A different amount raises `422 AMOUNT_MISMATCH` and approves nothing. On approval, in one transaction: payment `Approved`, order `Paid`, variants locked in ascending order, physical stock decremented with an `InventoryMovements` exit (type 2) that stores the resulting balance, reservation `Consumed`, and the financial ledger gets the charge and the provider fee.
-- **`SP_Payments_RegisterProof`** takes the customer's file data (the file lives outside the database: only its opaque key and SHA-256 hash arrive). Ownership is checked in the same query that locks the payment, so another customer's payment answers 404. It refuses a bank reference that backs another live payment (`REFERENCE_ALREADY_USED`), a file already backing a payment under review or approved (`PAYMENT_PROOF_REUSED`) and an order with no attempts left (`DEPOSIT_ATTEMPTS_EXCEEDED`). The payment moves to `UnderReview`.
-- **`SP_Payments_ApproveDeposit`** and **`SP_Payments_RejectDeposit`** are for operators and administrators. Approving a deposit whose amount differs from the order rejects it with that reason (`RejectedAmountMismatch`); there are no partial approvals. Rejecting needs a reason, frees the bank reference (`IsCurrent = 0`) and extends the reservation to at least `now + RejectionGraceHours`. When `MaxDepositAttempts` rejections are reached the order is cancelled and everything is released (`RejectedOrderCancelled`).
-- **`SP_Payments_CreateDepositAttempt`** opens a new pending payment for an order whose deposit was rejected: a rejected payment is terminal, so retrying creates another one, never reopens it. Only one open attempt per order, and it lives as long as the reservation.
-- **`SP_Orders_CancelPending`** (internal) cancels an order that was never paid: it closes its open payments, returns the reservation to the stock, voids the coupon use and writes the histories. It is shared by the maximum-attempts rule, by expiry and, later, by the customer's cancellation. Cancelling twice is a no-op.
-- **`SP_Payments_ExpirePending`** expires pending payments past their deadline and the orders left with no open payment whose reservation ran out. A payment under review never expires. The job that calls it is still pending (D-06).
-- **`SP_Payments_RegisterOrphanPayment`** registers the refund for a payment that cannot be applied; repeating it changes nothing.
-- **Concurrency, proven with real connections.** Twenty simultaneous confirmations of one payment decrement the stock once and write one charge. An operator approving while another rejects the same deposit ends in exactly one outcome. This race found a real deadlock: the two procedures reached the `Payments` row through different indexes and took their locks in opposite order. Both now enter through the primary key with no join. Reads of "the payments of this order" force `IX_Payments_Order` for the same reason (a tiny table makes the optimiser scan the status index and collide with other orders' uncommitted rows).
+The Payments context of the .NET backend owns every payment write (`ReviewWriter`, `DepositWriter`, `DepositAttempts`, `RefundWriter`, `UnpaidOrderExpiry`). V0070 retired the procedures that did it. The last version of the ones that the parity tests compare with lives in `dotnet/tests/ShopCart.Host.Tests/ReferenceProcedures/`, loaded only into the test database.
 
 ### Order lifecycle and returns (built)
 
 Sources: `R0062` (`VW_Reconciliation_Amounts`), `R0320`, `R0321` and, for the order writes, the Orders context of the .NET backend. Their tests are `Test_Lifecycle` (tSQLt) and `OrderWritesTests` (.NET).
 
 - **Moving an order forward** (.NET) is for operators and administrators and only sets `InPreparation`, `Dispatched` and `Delivered`. It locks the order, so two operators asking for the same step get `422 INVALID_STATE_TRANSITION` the second time; the transition trigger still checks it. Payment, cancellation and returns are separate because they move money or stock.
-- **Cancelling** (.NET) is for the customer (own order only; another customer's order answers 404) or staff. A pending order goes through `SP_Orders_CancelPending`. A paid or in-preparation order is cancelled in one transaction: the units go back to the physical stock with a `Return` movement that stores the resulting balance, and a **pending refund for the whole payment** is opened. From `Dispatched` on it answers `422 INVALID_STATE_TRANSITION`. Cancelling twice is a no-op, so a double click opens one refund. The coupon use of a paid order is not voided.
+- **Cancelling** (.NET) is for the customer (own order only; another customer's order answers 404) or staff. A pending order closes its open payments, releases the reservation and voids the coupon use. A paid or in-preparation order is cancelled in one transaction: the units go back to the physical stock with a `Return` movement that stores the resulting balance, and a **pending refund for the whole payment** is opened. From `Dispatched` on it answers `422 INVALID_STATE_TRANSITION`. Cancelling twice is a no-op, so a double click opens one refund. The coupon use of a paid order is not voided.
 - **Returning** (.NET) is for operators and administrators, on a `Delivered` or `PartiallyReturned` order. Lines come as a JSON array `[{"idOrderLine":1,"quantity":2}]` and a line cannot repeat. A unit is worth `LineTotal / Quantity` rounded half to even, and **the last pending unit refunds what is missing from the line total**, so a line of Q100.00 and 3 units refunds 33.33, 33.33 and 33.34. Asking for more units than are pending answers `422 RETURN_QUANTITY_EXCEEDED` and changes nothing. The return restores the stock through the ledger, opens one pending refund and moves the order to `PartiallyReturned`, or to `Returned` when no unit is left.
-- **`SP_Refunds_Mark`** is for administrators. Marking a refund `Processed` needs the reference of the transfer and writes the money ledger (`Refund`, negative). When the processed refunds equal what was charged, the payment moves to `Refunded`. A late payment that arrived after the order was cancelled never reached the ledger, so its `Charge` is written first and the refund subtracts from it. Repeating the same result is a no-op; a `Failed` refund can be processed later; a processed one cannot change. `SP_Refunds_List` feeds the administrator panel, oldest first, with the amount as text.
+- **Closing a refund** (.NET) is for administrators. Marking a refund `Processed` needs the reference of the transfer and writes the money ledger (`Refund`, negative). When the processed refunds equal what was charged, the payment moves to `Refunded`. A late payment that arrived after the order was cancelled never reached the ledger, so its `Charge` is written first and the refund subtracts from it. Repeating the same result is a no-op; a `Failed` refund can be processed later; a processed one cannot change. `SP_Refunds_List` feeds the administrator panel, oldest first, with the amount as text.
 - **`VW_Reconciliation_Amounts`** returns one row per discrepancy and must be empty. It checks the order subtotal and discount against the lines, the approved payment against the order total, the ledger charge and fee against each payment, refunds against what was charged, the ledger refunds against the processed ones, each return against its lines, the returned units against the return lines, a fully returned line against its exact total, and the coupon counters. `npm run sql:concurrency` asserts it is empty after every payment, return and cancellation scenario.
 - **Concurrency, proven with real connections.** Twenty simultaneous returns of one unit from a line of five accept exactly five, refuse fifteen with a 422, leave the stock at its starting level and refund exactly the line total. Ten simultaneous cancellations of one paid order cancel it once, restore the stock once and open one refund. All procedures take the order lock first and then the variants in ascending order.
 
@@ -75,18 +66,15 @@ Sources: `R0062` (`VW_Reconciliation_Amounts`), `R0320`, `R0321` and, for the or
 
 Sources: `R0101`, `R0122`, `R0305`, `R0306`, `R0330` to `R0335`. 29 tSQLt tests in `Test_Readers`.
 
-- **Ownership is decided inside the procedure.** `SP_Payments_GetByOrder` and `SP_Payments_GetProof` take `@IDActor` (always the `IDUser` of the verified token) and `@AsStaff`. A customer only sees what is theirs; anything else answers `50404`, the same as a missing row. The order list ignores the search text for a customer, so a customer cannot find another customer's order by number.
+- **Payment reads** (order payments, proof download, cash list, review queue, bank accounts and refunds) are served by .NET; a customer only sees their own (404 otherwise).
 - **Order detail** returns one row with `Lines` and `History` as JSON arrays and every amount as text. **Payment view** returns one row per attempt (newest first) with the bank, the deposit data, the rejection reason, the proofs as JSON and the attempts used against `MaxDepositAttempts`.
-- **Cash list** (`SP_Payments_ListCash`, 8 November 2026) lists the cash payments for the person who collects them in the branch: the pending ones with the ones that expire first at the top, or the collected and expired ones as a history, newest first. `@Search` is a literal text (`CHARINDEX`) looked for in the order number and in the name and email of the customer; the cash kind is recognised by the method kind, not by its identifier.
-- **Review queue** (`SP_Payments_ListPendingDeposits`, `@Search` added in 1.3.0 with the same meaning) lists deposits under review oldest first, with their age in hours; with another status it works as a history, newest first. A text search takes its own branch with `RECOMPILE` and `HASH JOIN`: the first plan looked up the order of each payment one by one (104,647 reads with 50,000 orders) and the hash join reads each table once (3,569). The design's `VW_Payments_PendingDeposits` view was dropped in favour of this procedure, which takes the status filter.
-- **Bank accounts** (`SP_BankAccounts_List` and `Save`): only an administrator saves; the change is audited.
 - **Audit and versions**: the .NET backend pages the immutable log newest first; `SP_System_ListObjectVersions` returns the current version of every programmable object.
 
 ### Jobs (built)
 
 Sources: `R0340` to `R0343`. 9 tSQLt tests in `Test_Jobs`, plus two scenarios in `npm run sql:concurrency`.
 
-- **One lock per job.** `SP_Jobs_ExpirePayments`, `SP_Jobs_PurgeExpired` and `SP_Jobs_ReconcileAmounts` take `sp_getapplock` (`Job:<Name>`, `Exclusive`, owner `Session`, timeout 0). Whoever does not get it returns `@Outcome = 'Skipped'` without waiting; whoever does returns `'Ran'` with the counts. A failure releases the lock in the `CATCH` and is raised unchanged. The design draft used a *transaction* lock; a session lock was chosen because `SP_Payments_ExpirePending` handles each order in its own transaction (see the [backend design](../architecture/03-backend-lld.md#jobs)).
+- **One lock per job.** `SP_Jobs_PurgeExpired` and `SP_Jobs_ReconcileAmounts` take `sp_getapplock` (`Job:<Name>`, `Exclusive`, owner `Session`, timeout 0). Whoever does not get it returns `@Outcome = 'Skipped'` without waiting; whoever does returns `'Ran'` with the counts. A failure releases the lock in the `CATCH` and is raised unchanged. The design draft used a *transaction* lock; a session lock was chosen because a job can handle each row in its own transaction (see the [backend design](../architecture/03-backend-lld.md#jobs)).
 - **Reconciliation.** `SP_Jobs_ReconcileAmounts` counts the discrepancies of the money and inventory views. If there is any, it writes an audit entry (module `Reconciliation`) with the counts and the first 20 rows of each view as JSON. `SP_Reconciliation_List` returns the current discrepancies for the administrator panel, because the application login cannot read the views.
 - `SP_Inventory_ReleaseExpiredReservations` 1.1.0 also returns its count in `@Released`, so the job procedure does not have to capture a result set.
 
@@ -110,7 +98,7 @@ Sources: `V0012`, `S0006`, `R0070`, `R0071` and `R0344`; the procedures changed 
 
 - **Retention.** `SP_Retention_Purge(@Now, @BatchSize, @MaxBatches, ...)` deletes refresh tokens (whole families, in identifier order so the `IDReplacedBy` key never fails), webhooks, guest carts, released or expired reservations without an order and DDL history, in batches that are their own transactions, and returns what it deleted. `SP_Jobs_PurgeExpired` 1.1.0 calls it after `SP_Idempotency_PurgeExpired` and exposes the counts. The periods come from `Configuration` (`S0006`) through `FU_Configuration_PositiveInteger(@SettingKey, @Default)`.
 - **Abandoned carts.** `FU_Carts_AbandonmentCutoff(@Now)` returns the instant before which a cart's last activity makes it abandoned, so the filter is `LastActivityAt <= cutoff` and uses `IX_Carts_LastActivity`. `SP_Dashboard_AbandonedCarts` and `SP_Dashboard_Summary` (both 1.1.0) use it; `VW_Carts_Abandoned` is no longer used by any procedure and stays only to inspect carts by hand.
-- **Paged lists.** `SP_Inventory_GetLedger`, `SP_Payments_ListPendingDeposits` (all 1.1.0) return the same columns as before. The total is a separate `COUNT(*)` and the page is built from the identifiers, because `COUNT(*) OVER ()` writes every row to `tempdb`. The order list, served by .NET since V0050, keeps one path for the customer (stable plan) and one for the staff (recompiled); the others recompile for their optional filters, except the deposit queue, where compiling cost more than running.
+- **Paged lists.** `SP_Inventory_GetLedger` (1.1.0) returns the same columns as before. The total is a separate `COUNT(*)` and the page is built from the identifiers, because `COUNT(*) OVER ()` writes every row to `tempdb`. The order list, served by .NET since V0050, keeps one path for the customer (stable plan) and one for the staff (recompiled); the others recompile for their optional filters.
 - **Integrity.** `FK_OrderLines_Categories` makes the frozen category of a line a real category.
 - **Database options.** `READ_COMMITTED_SNAPSHOT`, Query Store and `PAGE_VERIFY CHECKSUM` are applied by the runner (`ALTER DATABASE` cannot run in a migration) and checked by `db:verify`.
 
@@ -185,14 +173,14 @@ The variants of a product can draw from one stock measured in units. `Variants.U
 
 - **Packs and units.** Cart, reservation and order lines count **packs** of a variant; `OnHandStock`, `ReservedStock`, the ledger, the entries and the counts are **units** of the holder. Packs available are the free units divided by `UnitsPerPack`, rounded down (54 units: 9 bags of 6 and 4 dozens; 50 units: 8 bags and 2 loose units).
 - **Packagings.** A variant has `UnitsPerPack` (1 to 1000, default 1) and may draw its stock from another variant of the same product that holds its own; the .NET backend checks both. Deactivating a variant never touches the stock, not even the holder's.
-- **Holding and releasing the units in .NET, `SP_Inventory_ReleaseExpiredReservations`, `SP_Orders_CancelPending`, `SP_Payments_ConfirmPayment` (and the cancellation of a paid order and the returns in .NET)** add the units of every line (`Quantity * UnitsPerPack`) per holder, lock the **holder** rows in ascending order and write the ledger on the holder. Lines of two packagings of the same product add their units before they are compared with the stock.
+- **Every .NET write that holds, releases, sells or returns units** add the units of every line (`Quantity * UnitsPerPack`) per holder, lock the **holder** rows in ascending order and write the ledger on the holder. Lines of two packagings of the same product add their units before they are compared with the stock.
 - **The entries, the adjustments and the ledger** of the .NET backend accept any variant of the product and act on its holder; quantities are units.
 - **The cart of the .NET backend** answers in packs; it in packs, and so does the product sheet that the .NET backend serves: it also gives `OnHandStock` (units), `OnHandPacks`, `LooseUnits`, `UnitsPerPack` and `IDStockHolder`. The search reports the most packs of one active variant, not the sum.
 - **`VW_Inventory_Reconciliation`** compares the reservations of every holder, in units, with its `ReservedStock`.
 
 ### Holding the units of a cart: anti-oversell (.NET)
 
-`POST /api/v1/checkout/start` is served by the Cart context (`StartCheckout` and `ReservationWriter`), which also releases an earlier reservation of the cart (`ReservationRelease`), with `R0112` (`SP_Inventory_ReleaseExpiredReservations`) still in SQL. It reserves every line of the cart or none of them:
+`POST /api/v1/checkout/start` is served by the Cart context (`StartCheckout` and `ReservationWriter`), which also releases an earlier reservation of the cart (`ReservationRelease`), and the expiry of abandoned reservations (`AbandonedReservationExpiry`). It reserves every line of the cart or none of them:
 
 1. Refuses a cart with no lines (`422 CART_EMPTY`) and one with a line that is withdrawn or asks for more than the free units (`409 CART_HAS_UNAVAILABLE_LINES`). Like the procedure it replaces, this check does not count the customer's own reservation, so whoever holds the last units gets the 409 until the reservation expires.
 2. In one transaction, reads the reservation window from `Configuration` (`422`) and takes `UPDLOCK` on the active cart of the user (`404`), so two requests for the same cart (double click, retry) are serialised. `UX_Reservations_OneActivePerCart` (V0011) is the second line of defence in the data.
@@ -206,86 +194,30 @@ The clock is injected, so tests can fix it. `CK_Variants_ReservedVsOnHand` remai
 
 Proof: `CheckoutStartTests` against a real SQL Server, which compares what is written with what the procedure wrote and runs the races: ten customers after the last unit leave one holder, ten simultaneous starts of one cart hold the units once, and twenty crossing carts finish with no deadlock. `Test_Inventory` covers releasing and expiring.
 
-### `SP_Payments_ConfirmPayment`: idempotent core
+### Confirming, reviewing and proving a payment (.NET)
 
-```sql
-CREATE OR ALTER PROCEDURE dbo.SP_Payments_ConfirmPayment
-  @IDPayment INT, @ReceivedAmount DECIMAL(18,2), @Source NVARCHAR(20),
-  @IDUser INT = NULL, @ProviderFee DECIMAL(18,2) = NULL
-AS
-BEGIN
-  SET NOCOUNT ON; SET XACT_ABORT ON;
-  BEGIN TRAN;
-    DECLARE @IDOrder INT, @Status TINYINT, @Amount DECIMAL(18,2);
-    -- 1. Bloquea el pago: dos confirmaciones simultáneas se serializan aquí
-    SELECT @IDOrder = IDOrder, @Status = IDPaymentStatus, @Amount = Amount
-    FROM dbo.Payments WITH (UPDLOCK, ROWLOCK) WHERE IDPayment = @IDPayment;
-    IF @IDOrder IS NULL THROW 50404, 'Payment not found.', 1;
-
-    -- 2. Idempotencia natural: ya aprobado => no hace nada y no falla
-    IF @Status = 3 BEGIN COMMIT; RETURN; END;
-
-    -- 3. Cobro sobre un pedido cancelado o expirado => se registra para reembolso, no se resucita el pedido
-    IF @Status IN (6, 8) OR (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder) = 6
-    BEGIN
-      EXEC dbo.SP_Payments_RegisterOrphanPayment @IDPayment = @IDPayment, @ReceivedAmount = @ReceivedAmount;
-      COMMIT; THROW 50409, 'The order was no longer valid; a pending refund was recorded.', 1;
-    END;
-    IF @Status NOT IN (1, 2) THROW 50422, 'The payment is not in a state that allows approval.', 1;
-
-    -- 4. El monto recibido debe ser exactamente el del pedido
-    IF @ReceivedAmount <> @Amount THROW 50422, 'The received amount does not match the order total.', 1;
-
-    -- 5. Cobro aprobado y pedido pagado (los triggers validan ambas transiciones)
-    UPDATE dbo.Payments SET IDPaymentStatus = 3, ResolvedAt = SYSUTCDATETIME(), ProviderFee = @ProviderFee WHERE IDPayment = @IDPayment;
-    UPDATE dbo.Orders SET IDOrderStatus = 2, PaidAt = SYSUTCDATETIME() WHERE IDOrder = @IDOrder;
-
-    -- 6. Descuenta existencia física y reservada; movimiento de Salida con saldo resultante
-    UPDATE v SET OnHandStock = v.OnHandStock - l.Quantity, ReservedStock = v.ReservedStock - l.Quantity
-    FROM dbo.Variants v WITH (UPDLOCK, ROWLOCK)
-    JOIN dbo.OrderLines l ON l.IDVariant = v.IDVariant WHERE l.IDOrder = @IDOrder;
-    -- INSERT dbo.InventoryMovements (Exit, ResultingBalance = OnHandStock posterior) por línea
-
-    UPDATE dbo.Reservations SET Status = 'Consumed' WHERE IDOrder = @IDOrder AND Status = 'Active';
-
-    -- 7. Libro de dinero: el cobro y, si existe, la comisión del proveedor (solo se anexa)
-    INSERT dbo.FinancialMovements (IDOrder, IDPayment, Type, Amount, IDUser) VALUES (@IDOrder, @IDPayment, 'Charge', @Amount, @IDUser);
-    IF @ProviderFee > 0
-      INSERT dbo.FinancialMovements (IDOrder, IDPayment, Type, Amount, IDUser) VALUES (@IDOrder, @IDPayment, 'Fee', -@ProviderFee, @IDUser);
-
-    -- 8. INSERT PaymentStatusHistory, OrderStatusHistory; EXEC SP_Audit_Record
-  COMMIT;
-END;
-```
-
-Properties defended: a repeated webhook or approval is a no-op; a concurrent confirmation serialises with `UPDLOCK`; a different amount never approves; `UX_Payments_OneApproved` blocks two approved payments even with a bug; `UX_FinancialMovements_OneChargePerPayment` blocks two accounting charges.
-
-### Deposit: proof, approve, reject
-
-- **`SP_Payments_RegisterProof`** (one transaction): the payment belongs to the user (404 otherwise); status `Pending`; the bank reference is not used by another live payment (409); the file hash is not in another `UnderReview` or `Approved` payment (422 `PAYMENT_PROOF_REUSED`); previous attempts `< MaxDepositAttempts`. It inserts `PaymentProofs`, completes `PaymentDeposits`, moves the payment to `UnderReview` and **suspends reservation expiry**.
-- **`SP_Payments_ApproveDeposit`**: Operator or Administrator, payment `UnderReview`, `DepositedAmount = Amount`. If the amount differs it rejects with a reason; there are no partial approvals. It calls `SP_Payments_ConfirmPayment` with source `Operator`. With two operators approving at once, the second gets the idempotent no-op (or 422 if it was rejected).
-- **`SP_Payments_RejectDeposit`**: requires `@Reason`. Payment becomes `Rejected`, `PaymentDeposits.IsCurrent = 0` (frees the reference), the order stays `PendingPayment`, and the reservation window resumes with `MAX(current, now + RejectionGraceHours)`. If `MaxDepositAttempts` is reached, the order is cancelled and everything is released.
+- **Lock order:** the order, then the payments by key, then the variants in ascending order.
+- **Confirming** (cash, approved deposit or card) is idempotent: an approved payment stays as it is. A different amount never approves; if card money was taken, a pending refund is opened. A charge on a cancelled or expired order also opens a pending refund and the order is not revived.
+- **Proof upload:** the payment belongs to the user (404 otherwise) and is `Pending`; the bank reference and the file hash are unique among the live payments. It moves to `UnderReview`, which never expires.
+- **Rejecting** needs a reason and frees the bank reference; the last allowed attempt cancels the order.
 
 ### Cancel and returns
 
 - **Cancel** (.NET) (Customer on their own order, in `PendingPayment`, `Paid` or `InPreparation`): see [state machines](../architecture/04-state-machines.md).
 - **Return** (.NET): per line validates `Quantity <= Quantity − ReturnedQuantity`; on the last pending unit it refunds `LineTotal − previously refunded`, so the sum closes to the cent. It restores stock through the ledger, moves the order to `PartiallyReturned` or `Returned` and creates a pending `Refund`.
 
-### Expiry (job every 60 s with `sp_getapplock`, built)
+### Expiry (two .NET jobs, every 60 s, with `sp_getapplock`)
 
-`SP_Jobs_ExpirePayments(@Now, @BatchSize, outputs @Outcome, @ExpiredOrders, @ReleasedReservations)` takes the session lock `Job:ExpirePayments` and runs the two procedures below; see [Jobs](#jobs-built).
-
-1. **`SP_Payments_ExpirePending`:** `Pending` payments past `ExpiresAt` become `Expired`; their `PendingPayment` order becomes `Cancelled`; the reservation is released and the coupon voided. `UnderReview` payments **never** expire.
-2. **Card (Phase 2):** before expiring, the backend queries `GET /api/checkouts/:id`; if Recurrente says `paid`, it confirms instead of expiring. Two minutes of grace after the deadline.
-3. **`SP_Inventory_ReleaseExpiredReservations`:** releases reservations **without an order** (carts that started but never confirmed).
+1. **`UnpaidOrderExpiry`** (lock `Job:ExpirePayments`): `Pending` payments past `ExpiresAt` become `Expired`; their `PendingPayment` order becomes `Cancelled`, the reservation is released and the coupon use voided. Each order has its own transaction. `UnderReview` never expires.
+2. **`AbandonedReservationExpiry`** (lock `Job:ReleaseReservations`): releases the expired reservations **without an order**.
 
 ### Edge cases covered
 
 | Case | Handling |
 |---|---|
-| Duplicate webhook or approval | Idempotent `ConfirmPayment`; `UNIQUE (Provider, MessageID)` |
+| Duplicate webhook or approval | Idempotent confirmation; `UNIQUE (Provider, MessageID)` |
 | Different amount or currency | Does not approve; anomaly in the audit log and, if money was taken, a `Refund` |
-| Late payment (order already expired) | `RegisterOrphanPayment` creates a pending refund visible to the Administrator |
+| Late payment (order already expired) | The confirmation opens a pending refund visible to the Administrator |
 | Customer pays by card and also uploads a deposit | One open attempt per order; the second charge becomes an orphan payment |
 | `payment_intent.failed` | Only recorded; it does **not** end the payment: the customer may retry on the Recurrente page until it expires |
 | Recurrente checkout creation fails | Payment `Failed`; the order stays `PendingPayment` and the customer may cancel and buy again |
@@ -301,8 +233,8 @@ Properties defended: a repeated webhook or approval is a no-op; a concurrent con
 
 - **A method has a kind and a place.** `PaymentMethods.Kind` (`Card`, `Deposit`, `Cash`) decides how the payment is processed; `AppliesToDelivery` and `AppliesToPickup` decide for which way of receiving the order it is offered. The .NET backend stores the cash for pickups only whatever is sent (`CK_PaymentMethods_CashPickupOnly` backs it), answers `50409 PAYMENT_METHOD_TITLE_IN_USE` and `50422` to anyone who is not an active administrator, and writes the audit log (module `PaymentMethods`). The card is not managed there (`50422 PAYMENT_METHOD_NOT_MANAGED`).
 - **The order** reads the kind, the active flag and the places of the method: a method that is inactive or not offered for the way of receiving is `422 PAYMENT_METHOD_UNAVAILABLE`. A deposit needs no bank account; a cash payment has no deposit row and expires at the end of the estimated day (local time).
-- **`SP_Payments_ConfirmCash`** lets an operator or an administrator confirm a pending cash payment: it reuses `SP_Payments_ConfirmPayment` (the order becomes paid and the stock leaves). Confirming twice answers `AlreadyApproved`; a payment that is not cash is `50404`.
-- The deposit procedures (`SP_Payments_RegisterProof`, `ApproveDeposit`, `RejectDeposit`, `CreateDepositAttempt`, `ListPendingDeposits`, `SP_Dashboard_Summary`) recognise a deposit by its kind and not by the identifier 2, and `SP_Payments_GetByOrder` returns `MethodKind`.
+- **Confirming a cash payment** (.NET) is for operators and administrators: the order becomes paid and the stock leaves. Confirming twice answers that it was already approved; a payment that is not cash is 404.
+- The deposit operations and `SP_Dashboard_Summary` recognise a deposit by its kind and not by the identifier 2, and the order payments carry the kind of the method.
 
 ### Branches and pickup (built)
 

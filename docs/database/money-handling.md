@@ -186,11 +186,13 @@ The backend **does not calculate** totals or discounts: the database does. `Mone
 | Discount | `Orders.Discount = Σ LineDiscount` |
 | Total against payment | The `Approved` payment has `Amount = Orders.Total` |
 | Ledger against payments | `Σ Charge` per payment = `Payments.Amount` of approved payments |
-| Refunds | `Σ Refunds.Amount ≤ Payments.Amount`; and `Σ Refund` in the ledger = `Σ` processed refunds |
+| Refunds | `Σ Refunds.Amount ≤ Payments.Amount`, except the return of a card charge of another amount (below); and `Σ Refund` in the ledger = `Σ` processed refunds |
 | Returns | `Returns.RefundAmount = Σ ReturnLines.RefundAmount`; a full return of a line equals its exact `LineTotal` |
 | Fees | `Σ Fee` in the ledger = `Σ Payments.ProviderFee` |
 | Inventory | `OnHandStock = Σ ledger` |
 | Coupons | `Coupons.UsageCount = COUNT(CouponUsages WHERE IsVoided = 0)` |
+
+**A card charge of a different amount.** It never approves the payment. It opens a pending refund for everything that was received, so it can exceed the amount of the payment, and the order expires on its own. While that refund exists, in any state, no other path can approve the payment: an administrator who finds the warning was false marks the refund as failed and settles the case with the customer. On a payment that was already approved the difference is only logged.
 
 A non-zero result writes an audit entry and raises an alert in the Administrator panel.
 

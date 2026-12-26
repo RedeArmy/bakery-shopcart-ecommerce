@@ -162,22 +162,6 @@ GO
 
 -- Reserva -------------------------------------------------------------------------------------
 
-CREATE PROCEDURE Test_Packaging.[test an expired reservation gives the units back to the shared stock]
-AS
-BEGIN
-    DECLARE @IDReservation INT, @Released INT;
-    EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'CHAMP-DOZEN', @Quantity = 1;
-    EXEC Test_Orders.Reserve @Email = N'ana@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-    DECLARE @Held INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
-
-    EXEC dbo.SP_Inventory_ReleaseExpiredReservations @Now = '2031-01-01T00:00:00', @Released = @Released OUTPUT;
-
-    DECLARE @After INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
-    EXEC tSQLt.AssertEquals @Expected = 12, @Actual = @Held;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @After;
-END;
-GO
-
 -- Catálogo -------------------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Packaging.[test the availability offers the most packs of an active packaging, not the sum of them]
@@ -204,26 +188,6 @@ END;
 GO
 
 -- Venta, cancelación y devolución ----------------------------------------------------------------
-
-CREATE PROCEDURE Test_Packaging.[test a paid order takes the units of its packs out of the shared stock and writes the exit in units]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Unit INT = Test_Shop.VariantId(N'CHAMP-UNIT');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'CHAMP-BAG6', @Quantity = 2, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-
-    DECLARE @OnHand INT = Test_Packaging.OnHand(N'CHAMP-UNIT');
-    DECLARE @Reserved INT = Test_Packaging.Reserved(N'CHAMP-UNIT');
-    DECLARE @Exit INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDOrder = @IDOrder AND IDVariant = @Unit AND IDInventoryMovementType = 2 AND Quantity = -12 AND ResultingBalance = 42);
-    DECLARE @OnBag INT = (SELECT COUNT(*) FROM dbo.InventoryMovements WHERE IDOrder = @IDOrder AND IDVariant = Test_Shop.VariantId(N'CHAMP-BAG6'));
-    DECLARE @LineQuantity INT = (SELECT Quantity FROM dbo.OrderLines WHERE IDOrder = @IDOrder);
-
-    EXEC tSQLt.AssertEquals @Expected = 42, @Actual = @OnHand;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Reserved;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Exit;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @OnBag;
-    EXEC tSQLt.AssertEquals @Expected = 2, @Actual = @LineQuantity;   -- el pedido cuenta paquetes, no unidades
-END;
-GO
 
 CREATE PROCEDURE Test_Packaging.[test the reconciliation finds nothing after reserving and selling packs]
 AS

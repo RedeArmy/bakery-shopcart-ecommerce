@@ -16,8 +16,9 @@ import { signAccessToken } from '../support/access-token.js';
 import { createRecorder, loadContract } from '../support/contract.js';
 
 /**
- * Flujos completos contra un SQL Server real, por HTTP: catálogo, carrito, checkout, depósito con comprobante, revisión,
- * entrega, devolución, reembolso, cancelación y los accesos ajenos (IDOR). Se salta sola si no hay servidor configurado.
+ * Lo que Express sirve todavía, contra un SQL Server real y por HTTP: la versión del sistema, los trabajos, la conciliación y la
+ * exportación del panel. La compra, el cobro y los reembolsos son del backend .NET y se prueban allí y de extremo a extremo.
+ * Se salta sola si no hay servidor configurado.
  * Deja sus datos en la base: está pensada para una base desechable (la del CI o la de pruebas locales).
  */
 const configured = process.env['SQL_TEST_HOST'] !== undefined;
@@ -31,38 +32,27 @@ const list = (value: unknown, path: string): Json[] => field(value, path) as Jso
 
 const runId = Date.now().toString(36);
 // El contenido lleva el identificador de la ejecución: la base conserva las huellas de los archivos de ejecuciones anteriores
-const png = (fill: number): Buffer =>
-  Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    Buffer.from(`${runId}-${fill}`),
-    Buffer.alloc(64, fill),
-  ]);
-/** Ejecuta una tras otra, esperando cada una: el orden importa y no se hace `await` dentro de un bucle. */
-const inOrder = <T, R>(items: readonly T[], step: (item: T) => Promise<R>): Promise<R[]> =>
-  items.reduce<Promise<R[]>>(
-    async (done, item) => [...(await done), await step(item)],
-    Promise.resolve([]),
-  );
-const PNG = png(7);
-const OTHER_PNG = png(9);
+const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from(runId),
+  Buffer.alloc(64, 7),
+]);
 
 describe.skipIf(!configured)('API against a real SQL Server', () => {
   // El secreto con el que se firman los tokens de las cuentas que se siembran: es el mismo que verifica la aplicación
   let accessSecret = '';
   let container: Container;
-  // El inicio de sesión lo sirve el backend .NET: aquí se emite el token de acceso de cada cuenta con el mismo secreto
   let storageDir: string;
   let admin: SA;
-  let counter = 0;
+  let customer: string;
+  let operator: string;
+  let administrator: string;
 
   interface SA {
     query: (text: string) => Promise<sql.IResult<Json>>;
     close: () => Promise<void>;
   }
 
-  const key = (): string => `it-${runId}-${(counter += 1)}`;
-  // La entrega se interpreta a las 00:00 de Guatemala (UTC-6): "hoy" es el día de Guatemala, no el de UTC, que desde las 18:00
-  // locales ya es el siguiente y daría tiempo para un depósito
   // Delante de la aplicación va un registro de cada respuesta JSON: la última prueba las comprueba contra el contrato OpenAPI
   const recorder = createRecorder();
   const recorded = express();
@@ -70,95 +60,16 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   const api = (): ReturnType<typeof request> => request(recorded);
 
   const as = (token: string, call: Test): Test => call.set('Authorization', `Bearer ${token}`);
-  const patch = (token: string, path: string, body: unknown): Test =>
-    as(
-      token,
-      api()
-        .patch(`/api/v1${path}`)
-        .set('Idempotency-Key', key())
-        .send(body as object),
-    );
   const get = (token: string, path: string): Test => as(token, api().get(`/api/v1${path}`));
 
-  // Leer, cancelar y cambiar de estado un pedido lo sirve el backend .NET, donde se prueba: aquí se mira en la base lo que
-  // necesitan los flujos de pago y devolución, con la misma respuesta de «no encontrado» para el pedido ajeno
-  async function orderOf(token: string, idOrder: number): Promise<{ status: number; body: Json }> {
-    const result = await admin.query(
-      `SELECT o.OrderNumber AS orderNumber, s.Name AS statusName, CONVERT(VARCHAR(20), o.Total) AS total, CONVERT(VARCHAR(20), o.Discount) AS discount,
-              o.FulfilmentType AS fulfilmentType, o.PickupBranchName AS pickupBranchName, o.DeliveryLine1 AS deliveryLine1,
-              CONVERT(VARCHAR(10), o.RequestedDeliveryDate, 23) AS requestedDeliveryDate,
-              (SELECT l.IDOrderLine AS idOrderLine FROM dbo.OrderLines AS l WHERE l.IDOrder = o.IDOrder FOR JSON PATH) AS lines
-       FROM dbo.Orders AS o JOIN dbo.OrderStatuses AS s ON s.IDOrderStatus = o.IDOrderStatus
-       WHERE o.IDOrder = ${idOrder} AND o.IDUser = ${userOf(token)};`,
-    );
-    const row = result.recordset[0];
-    if (row === undefined) return { status: 404, body: {} };
-    return { status: 200, body: { ...row, lines: JSON.parse(row['lines'] as string) as Json[] } };
-  }
-
-  // Las lecturas de los pagos son del backend .NET: el estado de los intentos se mira con el procedimiento que Express usa para el comprobante
-  async function paymentsOf(token: string, idOrder: number): Promise<Json[]> {
-    const result = await admin.query(
-      `EXEC dbo.SP_Payments_GetByOrder @IDActor = ${userOf(token)}, @AsStaff = 0, @IDOrder = ${idOrder};`,
-    );
-    return (result.recordset as Json[]).map((row) => ({
-      idPaymentStatus: row['IDPaymentStatus'],
-      statusName: row['StatusName'],
-      methodKind: row['MethodKind'],
-      rejectionReason: row['RejectionReason'],
-      attemptsRejected: row['AttemptsRejected'],
-      proofs: JSON.parse(row['Proofs'] as string) as Json[],
-    }));
-  }
-
-  // Deja un pedido pagado como entregado, con los pasos en su historial
-  async function deliver(idOrder: number): Promise<void> {
-    await inOrder([3, 4, 5], (status) =>
-      admin.query(
-        `INSERT INTO dbo.OrderStatusHistory (IDOrder, IDPreviousStatus, IDNewStatus)
-         SELECT IDOrder, IDOrderStatus, ${status} FROM dbo.Orders WHERE IDOrder = ${idOrder};
-         UPDATE dbo.Orders SET IDOrderStatus = ${status} WHERE IDOrder = ${idOrder};`,
-      ),
-    );
-  }
-
-  // Lo que deja una devolución de una unidad: la línea, la existencia, el estado y el reembolso pendiente
-  async function returnOneUnit(idOrder: number, idOrderLine: number): Promise<void> {
-    await admin.query(
-      `INSERT INTO dbo.Returns (IDOrder, Type, Reason, RefundAmount, IDUser)
-       SELECT IDOrder, N'Partial', N'Crushed box', UnitPrice, IDUser FROM dbo.OrderLines CROSS APPLY
-              (SELECT IDUser FROM dbo.Orders WHERE Orders.IDOrder = OrderLines.IDOrder) AS o WHERE IDOrderLine = ${idOrderLine};
-       DECLARE @return INT = SCOPE_IDENTITY();
-       INSERT INTO dbo.ReturnLines (IDReturn, IDOrderLine, Quantity, RefundAmount)
-       SELECT @return, IDOrderLine, 1, UnitPrice FROM dbo.OrderLines WHERE IDOrderLine = ${idOrderLine};
-       UPDATE dbo.OrderLines SET ReturnedQuantity = 1 WHERE IDOrderLine = ${idOrderLine};
-       UPDATE v SET OnHandStock = v.OnHandStock + 1
-       FROM dbo.Variants AS v JOIN dbo.OrderLines AS l ON l.IDVariant = v.IDVariant WHERE l.IDOrderLine = ${idOrderLine};
-       INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser, IDOrder)
-       SELECT v.IDVariant, 4, 1, v.OnHandStock, N'Return', (SELECT IDUser FROM dbo.Orders WHERE IDOrder = ${idOrder}), ${idOrder}
-       FROM dbo.Variants AS v JOIN dbo.OrderLines AS l ON l.IDVariant = v.IDVariant WHERE l.IDOrderLine = ${idOrderLine};
-       UPDATE dbo.Orders SET IDOrderStatus = 7 WHERE IDOrder = ${idOrder};
-       INSERT INTO dbo.Refunds (IDPayment, IDReturn, Amount, Reason, Status)
-       SELECT p.IDPayment, @return, r.RefundAmount, N'Return: Crushed box', N'Pending'
-       FROM dbo.Payments AS p JOIN dbo.Returns AS r ON r.IDReturn = @return WHERE p.IDOrder = ${idOrder} AND p.IDPaymentStatus = 3;`,
-    );
-  }
-
-  async function createStaff(
-    role: number,
-    label: string,
-  ): Promise<{ email: string; token: string }> {
-    const email = `it-${label}-${runId}@shopcart.test`;
-    await admin.query(
-      `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (${role}, N'${email}', N'not-a-real-hash', N'IT ${label}')`,
-    );
-    return { email, token: await accessTokenOf(email) };
-  }
-
-  async function accessTokenOf(email: string): Promise<string> {
+  // Las cuentas las crea el backend .NET: aquí se siembran y se emite su token de acceso con el mismo secreto
+  async function createAccount(role: number, label: string): Promise<string> {
     const account = (
       await admin.query(
-        `SELECT u.IDUser AS id, r.Name AS role FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole WHERE u.Email = N'${email}'`,
+        `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
+         VALUES (${role}, N'it-${label}-${runId}@shopcart.test', N'not-a-real-hash', N'IT ${label}');
+         SELECT u.IDUser AS id, r.Name AS role FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
+         WHERE u.IDUser = SCOPE_IDENTITY();`,
       )
     ).recordset[0];
     return signAccessToken(accessSecret, {
@@ -167,277 +78,38 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
   }
 
-  // La cuenta del token, para sembrar en su nombre lo que ya se crea en el backend .NET
-  const userOf = (token: string): number =>
-    Number(
-      (
-        JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()) as {
-          sub: string;
-        }
-      ).sub,
-    );
-
-  // El carrito lo sirve el backend .NET (su suite prueba las líneas y la fusión): aquí se siembra el de una cuenta para probar el cobro
-  // La reserva la hace el backend .NET, donde se prueba: aquí se siembra lo que deja para probar la creación del pedido
-  async function startCheckout(token: string): Promise<number> {
-    const idUser = userOf(token);
-    const result = await admin.query(
-      `DECLARE @cart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = ${idUser} AND Status = N'Active');
-       UPDATE v SET ReservedStock = v.ReservedStock - u.Units
-       FROM dbo.Variants AS v
-       JOIN (SELECT sv.IDStockHolder, Units = SUM(rl.Quantity * sv.UnitsPerPack)
-             FROM dbo.Reservations AS r
-             JOIN dbo.ReservationLines AS rl ON rl.IDReservation = r.IDReservation
-             JOIN dbo.Variants AS sv ON sv.IDVariant = rl.IDVariant
-             WHERE r.IDCart = @cart AND r.IDOrder IS NULL AND r.Status = N'Active'
-             GROUP BY sv.IDStockHolder) AS u ON u.IDStockHolder = v.IDVariant;
-       UPDATE dbo.Reservations SET Status = N'Released' WHERE IDCart = @cart AND IDOrder IS NULL AND Status = N'Active';
-       UPDATE v SET ReservedStock = v.ReservedStock + u.Units
-       FROM dbo.Variants AS v
-       JOIN (SELECT sv.IDStockHolder, Units = SUM(ci.Quantity * sv.UnitsPerPack)
-             FROM dbo.CartItems AS ci JOIN dbo.Variants AS sv ON sv.IDVariant = ci.IDVariant
-             WHERE ci.IDCart = @cart GROUP BY sv.IDStockHolder) AS u ON u.IDStockHolder = v.IDVariant;
-       INSERT INTO dbo.Reservations (IDCart, IDUser, Status, ExpiresAt)
-       VALUES (@cart, ${idUser}, N'Active', DATEADD(MINUTE, 15, SYSUTCDATETIME()));
-       DECLARE @reservation INT = SCOPE_IDENTITY();
-       INSERT INTO dbo.ReservationLines (IDReservation, IDVariant, Quantity)
-       SELECT @reservation, IDVariant, Quantity FROM dbo.CartItems WHERE IDCart = @cart;
-       SELECT @reservation AS idReservation;`,
-    );
-    return Number(result.recordset[0]?.['idReservation']);
-  }
-
-  // Las formas de pago y la creación del pedido las sirve el backend .NET (su suite las prueba): aquí el pedido pendiente de pago se
-  // siembra sin ninguna de sus reglas, para probar los pagos que vienen después. Sin sucursal es una entrega a la dirección dada
-  async function seedPendingOrder(
-    token: string,
-    order: { idReservation: number; idAddress?: number; idBranch?: number; idMethod?: number },
-  ): Promise<{ idOrder: number; idPayment: number }> {
-    const idMethod = order.idMethod ?? 2;
-    const result = await admin.query(
+  // Una venta cobrada por depósito y su comprobante, como los deja el backend .NET: la exportación necesita qué sumar y el
+  // barrido de comprobantes, un archivo que sí tiene registro
+  async function seedPaidSale(): Promise<void> {
+    const storageKey = randomUUID();
+    await writeFile(join(storageDir, storageKey), PNG);
+    await admin.query(
       `SET XACT_ABORT ON;
        BEGIN TRANSACTION;
-       DECLARE @user INT = ${userOf(token)}, @order INT, @payment INT, @expires DATETIME2(3) = DATEADD(DAY, 1, SYSUTCDATETIME());
-       DECLARE @cart INT = (SELECT IDCart FROM dbo.Reservations WHERE IDReservation = ${order.idReservation});
-       DECLARE @total DECIMAL(18,2) = (SELECT SUM(ci.Quantity * v.Price) FROM dbo.CartItems AS ci
-                                       JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant WHERE ci.IDCart = @cart);
-       DECLARE @base DECIMAL(18,2) = ROUND(@total / 1.12, 2);
+       INSERT INTO dbo.Categories (Name) VALUES (N'IT Cakes ${runId}');
+       INSERT INTO dbo.Products (IDCategory, Name) VALUES (SCOPE_IDENTITY(), N'IT Milk cake ${runId}');
+       DECLARE @product INT = SCOPE_IDENTITY();
+       INSERT INTO dbo.Variants (IDProduct, SKU, Price) VALUES (@product, N'IT${runId}', 100.00);
+       DECLARE @variant INT = SCOPE_IDENTITY();
+       DECLARE @user INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'it-ana-${runId}@shopcart.test');
        INSERT INTO dbo.Orders
          (OrderNumber, IDUser, IDOrderStatus, DeliveryRecipient, DeliveryPhone, DeliveryLine1, DeliveryMunicipality, DeliveryDepartment,
-          FulfilmentType, IDBranch, PickupBranchName, PickupBranchAddress, RequestedDeliveryDate, Subtotal, Discount, Shipping, Total,
-          TaxableBase, Vat)
-       SELECT CONCAT(N'TMP-', ${order.idReservation}), @user, 1, a.Recipient, a.Phone, a.Line1, a.Municipality, a.Department,
-              N'${order.idBranch === undefined ? 'Delivery' : 'Pickup'}', b.IDBranch, b.Name,
-              IIF(b.IDBranch IS NULL, NULL, CONCAT(b.Line1, N', ', b.Municipality, N', ', b.Department)), DATEADD(DAY, 7, CAST(SYSUTCDATETIME() AS DATE)),
-              @total, 0, 0, @total, @base, @total - @base
-       FROM (VALUES (1)) AS one (x)
-       LEFT JOIN dbo.Addresses AS a ON a.IDAddress = ${order.idAddress ?? 'NULL'}
-       LEFT JOIN dbo.Branches AS b ON b.IDBranch = ${order.idBranch ?? 'NULL'};
-       SET @order = SCOPE_IDENTITY();
-       UPDATE dbo.Orders SET OrderNumber = CONCAT(N'PED-', YEAR(SYSUTCDATETIME()), N'-', RIGHT(CONCAT(N'000000', @order), 6))
-       WHERE IDOrder = @order;
+          RequestedDeliveryDate, Subtotal, Discount, Shipping, Total, TaxableBase, Vat, PaidAt)
+       VALUES (N'IT-${runId}', @user, 2, N'IT Ana', N'55550000', N'5th Avenue 10-20', N'Guatemala', N'Guatemala',
+               DATEADD(DAY, 7, CAST(SYSUTCDATETIME() AS DATE)), 200.00, 0, 0, 200.00, 178.57, 21.43, SYSUTCDATETIME());
+       DECLARE @order INT = SCOPE_IDENTITY();
        INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal)
-       SELECT @order, v.IDVariant, p.IDCategory, v.SKU, p.Name, N'', ci.Quantity, v.Price, 0, ci.Quantity * v.Price
-       FROM dbo.CartItems AS ci JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
-       WHERE ci.IDCart = @cart;
+       SELECT @order, @variant, IDCategory, N'IT${runId}', Name, N'', 2, 100.00, 0, 200.00 FROM dbo.Products WHERE IDProduct = @product;
        INSERT INTO dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt)
-       VALUES (@order, ${idMethod}, 1, @total, N'${key()}', @expires);
-       SET @payment = SCOPE_IDENTITY();
-       IF EXISTS (SELECT 1 FROM dbo.PaymentMethods WHERE IDPaymentMethod = ${idMethod} AND Kind = N'Deposit')
-         INSERT INTO dbo.PaymentDeposits (IDPayment, IDBankAccount) VALUES (@payment, ${idMethod === 2 ? idBankAccount : 'NULL'});
-       INSERT INTO dbo.PaymentStatusHistory (IDPayment, IDNewStatus, IDUser, Source) VALUES (@payment, 1, @user, N'Customer');
-       INSERT INTO dbo.OrderStatusHistory (IDOrder, IDNewStatus, IDUser) VALUES (@order, 1, @user);
-       UPDATE dbo.Reservations SET IDOrder = @order, ExpiresAt = @expires WHERE IDReservation = ${order.idReservation};
-       UPDATE dbo.Carts SET Status = N'Converted' WHERE IDCart = @cart;
-       COMMIT TRANSACTION;
-       SELECT @order AS idOrder, @payment AS idPayment;`,
+       VALUES (@order, 2, 3, 200.00, N'it-${runId}', DATEADD(DAY, 1, SYSUTCDATETIME()));
+       DECLARE @payment INT = SCOPE_IDENTITY();
+       INSERT INTO dbo.FinancialMovements (IDOrder, IDPayment, Type, Amount) VALUES (@order, @payment, N'Charge', 200.00);
+       INSERT INTO dbo.PaymentDeposits (IDPayment, ReferenceNumber, DepositDate, DepositedAmount)
+       VALUES (@payment, N'IT-${runId}', CAST(SYSUTCDATETIME() AS DATE), 200.00);
+       INSERT INTO dbo.PaymentProofs (IDPayment, OriginalFileName, StorageKey, MimeType, SizeBytes, Sha256Hash, IDUser)
+       VALUES (@payment, N'receipt.png', N'${storageKey}', N'image/png', ${PNG.length}, '${createHash('sha256').update(PNG).digest('hex')}', @user);
+       COMMIT TRANSACTION;`,
     );
-    const row = result.recordset[0];
-    return { idOrder: num(row, 'idOrder'), idPayment: num(row, 'idPayment') };
-  }
-
-  // La cuenta donde se deposita, que se siembra al empezar
-  let idBankAccount = 0;
-
-  async function putInCart(token: string, idVariantToAdd: number, quantity: number): Promise<void> {
-    const idUser = userOf(token);
-    await admin.query(
-      `IF NOT EXISTS (SELECT 1 FROM dbo.Carts WHERE IDUser = ${idUser} AND Status = N'Active')
-         INSERT INTO dbo.Carts (IDUser, Status) VALUES (${idUser}, N'Active');
-       DECLARE @cart INT = (SELECT IDCart FROM dbo.Carts WHERE IDUser = ${idUser} AND Status = N'Active');
-       UPDATE dbo.CartItems SET Quantity = ${quantity} WHERE IDCart = @cart AND IDVariant = ${idVariantToAdd};
-       IF @@ROWCOUNT = 0 INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (@cart, ${idVariantToAdd}, ${quantity});`,
-    );
-  }
-
-  const seedAddress = async (token: string, recipient: string): Promise<number> =>
-    num(
-      (
-        await admin.query(
-          `INSERT INTO dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
-           OUTPUT INSERTED.IDAddress
-           VALUES (${userOf(token)}, N'Home', N'${recipient}', N'55550000', N'5th Avenue 10-20', N'Guatemala', N'Guatemala');`,
-        )
-      ).recordset[0],
-      'IDAddress',
-    );
-
-  // Las cuentas las crea el backend .NET: aquí se siembran con el mismo hash que verifica el inicio de sesión
-  const seedAccount = async (email: string, fullName: string): Promise<void> => {
-    await admin.query(
-      `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
-       VALUES (1, N'${email}', N'not-a-real-hash', N'${fullName}');`,
-    );
-  };
-
-  const seedBranch = async (name: string): Promise<number> =>
-    num(
-      (
-        await admin.query(
-          `INSERT INTO dbo.Branches (Name, Line1, Municipality, Department)
-           OUTPUT INSERTED.IDBranch
-           VALUES (N'${name}', N'6th Avenue 10-20', N'Guatemala', N'Guatemala');`,
-        )
-      ).recordset[0],
-      'IDBranch',
-    );
-
-  async function newCustomer(label: string): Promise<{ token: string; idAddress: number }> {
-    const email = `it-${label}-${runId}@shopcart.test`;
-    await seedAccount(email, `IT ${label}`);
-    const token = await accessTokenOf(email);
-    return { token, idAddress: await seedAddress(token, `IT ${label}`) };
-  }
-
-  let operator: string;
-  let administrator: string;
-
-  // Las lecturas del catálogo, las cuentas, la bitácora y las sucursales las sirve el backend .NET (su propia suite las prueba):
-  // aquí se consulta la base de pruebas directamente para comprobar lo que las escrituras y los procedimientos dejaron
-  const rowsOf = async (text: string): Promise<Json[]> => (await admin.query(text)).recordset;
-  const onHandOf = async (idV: number): Promise<number> =>
-    num(
-      (await rowsOf(`SELECT OnHandStock FROM dbo.Variants WHERE IDVariant = ${idV}`))[0],
-      'OnHandStock',
-    );
-  // Las categorías las escribe el backend .NET: aquí se siembran en la base para colgar de ellas los productos
-  const seedCategory = async (name: string): Promise<number> =>
-    num(
-      (
-        await rowsOf(
-          `INSERT INTO dbo.Categories (Name) VALUES (N'${name}'); SELECT CAST(SCOPE_IDENTITY() AS INT) AS IDCategory;`,
-        )
-      )[0],
-      'IDCategory',
-    );
-  const seedProduct = async (idCategory: number, name: string, leadTimeDays = 0): Promise<number> =>
-    num(
-      (
-        await rowsOf(
-          `INSERT INTO dbo.Products (IDCategory, Name, LeadTimeDays) VALUES (${idCategory}, N'${name}', ${leadTimeDays}); SELECT CAST(SCOPE_IDENTITY() AS INT) AS IDProduct;`,
-        )
-      )[0],
-      'IDProduct',
-    );
-  // Las existencias las mueve el backend .NET: aquí se siembran en la base, en el titular y con su movimiento en el libro
-  const seedStock = async (idVariant: number, units: number): Promise<void> => {
-    await admin.query(
-      `DECLARE @holder INT = (SELECT IDStockHolder FROM dbo.Variants WHERE IDVariant = ${idVariant});
-       UPDATE dbo.Variants SET OnHandStock = OnHandStock + ${units} WHERE IDVariant = @holder;
-       INSERT INTO dbo.InventoryMovements (IDVariant, IDInventoryMovementType, Quantity, ResultingBalance, Reason, IDUser)
-       SELECT @holder, 1, ${units}, OnHandStock, N'IT stock', ${userOf(administrator)} FROM dbo.Variants WHERE IDVariant = @holder;`,
-    );
-  };
-
-  // Las variantes las escribe el backend .NET: aquí se siembran en la base
-  const seedVariant = async (variant: {
-    productId: number;
-    sku: string;
-    price: string;
-    attributes?: { name: string; value: string }[];
-    unitsPerPack?: number;
-    stockVariantId?: number;
-  }): Promise<number> =>
-    num(
-      (
-        await rowsOf(
-          `DECLARE @id INT;
-           INSERT INTO dbo.Variants (IDProduct, SKU, Price, UnitsPerPack, IDStockVariant)
-           VALUES (${variant.productId}, N'${variant.sku}', ${variant.price}, ${variant.unitsPerPack ?? 1}, ${variant.stockVariantId ?? 'NULL'});
-           SET @id = SCOPE_IDENTITY();
-           DECLARE @parsed TABLE (Name NVARCHAR(40), Value NVARCHAR(60));
-           INSERT INTO @parsed (Name, Value)
-           SELECT Name, Value FROM OPENJSON(N'${JSON.stringify(variant.attributes ?? [])}')
-             WITH (Name NVARCHAR(40) '$.name', Value NVARCHAR(60) '$.value');
-           INSERT INTO dbo.Attributes (Name)
-           SELECT p.Name FROM @parsed AS p WHERE NOT EXISTS (SELECT 1 FROM dbo.Attributes AS a WHERE a.Name = p.Name);
-           INSERT INTO dbo.VariantAttributes (IDVariant, IDAttribute, Value)
-           SELECT @id, a.IDAttribute, p.Value FROM @parsed AS p JOIN dbo.Attributes AS a ON a.Name = p.Name;
-           SELECT @id AS IDVariant;`,
-        )
-      )[0],
-      'IDVariant',
-    );
-  let idVariant: number;
-  let idProduct: number;
-  let customerA: { token: string; idAddress: number };
-  let customerB: { token: string; idAddress: number };
-
-  /** Carrito de la cantidad pedida → reserva → pedido de depósito pendiente de pago. Devuelve los identificadores del pedido. */
-  async function placeOrder(
-    customer: { token: string; idAddress: number },
-    quantity: number,
-  ): Promise<{ idOrder: number; idPayment: number }> {
-    await putInCart(customer.token, idVariant, quantity);
-    const reserved = await startCheckout(customer.token);
-    return seedPendingOrder(customer.token, {
-      idReservation: reserved,
-      idAddress: customer.idAddress,
-    });
-  }
-
-  // La subida y los intentos los sirve el backend .NET (su suite los prueba): aquí se ejecutan los procedimientos equivalentes para
-  // dejar un depósito en revisión, con su archivo en el volumen, y comprobar lo que Express hace después
-  const payerOf = (idOrder: number): string =>
-    `(SELECT IDUser FROM dbo.Orders WHERE IDOrder = ${idOrder})`;
-
-  async function registerProof(
-    order: { idOrder: number; idPayment: number },
-    reference: string,
-    amount: string,
-    file = PNG,
-  ): Promise<void> {
-    const storageKey = randomUUID();
-    await writeFile(join(storageDir, storageKey), file);
-    await rowsOf(
-      `DECLARE @user INT = ${payerOf(order.idOrder)}, @today DATE = SYSUTCDATETIME();
-       EXEC dbo.SP_Payments_RegisterProof @IDUser = @user, @IDPayment = ${order.idPayment}, @OriginalFileName = N'receipt.png',
-            @StorageKey = N'${storageKey}', @MimeType = N'image/png', @SizeBytes = ${file.length},
-            @Sha256Hash = '${createHash('sha256').update(file).digest('hex')}', @ReferenceNumber = N'${reference}',
-            @DepositDate = @today, @DepositedAmount = ${amount};
-       SELECT 1 AS Ok;`,
-    );
-  }
-
-  async function openAttempt(idOrder: number): Promise<number> {
-    const [attempt] = await rowsOf(
-      `DECLARE @user INT = ${payerOf(idOrder)}, @payment INT;
-       EXEC dbo.SP_Payments_CreateDepositAttempt @IDUser = @user, @IDOrder = ${idOrder}, @IdempotencyKey = N'${key()}', @IDPayment = @payment OUTPUT;
-       SELECT @payment AS IDPayment;`,
-    );
-    return num(attempt, 'IDPayment');
-  }
-
-  // La revisión y el efectivo también son de .NET: se ejecutan sus procedimientos para seguir con lo que Express hace después
-  const operatorId = `(SELECT TOP (1) IDUser FROM dbo.Users WHERE IDRole = 2 AND Email LIKE N'%${runId}%')`;
-
-  async function review(procedure: string, idPayment: number, extra = ''): Promise<string> {
-    const [result] = await rowsOf(
-      `DECLARE @actor INT = ${operatorId}, @outcome VARCHAR(30);
-       EXEC dbo.${procedure} @IDActor = @actor, @IDPayment = ${idPayment}${extra}, @Outcome = @outcome OUTPUT;
-       SELECT @outcome AS Outcome;`,
-    );
-    return str(result, 'Outcome');
   }
 
   beforeAll(async () => {
@@ -470,31 +142,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       close: () => pool.close(),
     };
 
-    administrator = (await createStaff(3, 'admin')).token;
-    operator = (await createStaff(2, 'operator')).token;
-
-    // El catálogo mínimo en la base; las existencias y lo demás, por la API de administración
-    const idCategory = await seedCategory(`IT Cakes ${runId}`);
-    idProduct = await seedProduct(idCategory, `IT Milk cake ${runId}`);
-    idVariant = await seedVariant({
-      productId: idProduct,
-      sku: `IT${runId}`.toUpperCase(),
-      price: '100.00',
-      attributes: [{ name: 'Size', value: 'M' }],
-    });
-    await seedStock(idVariant, 20);
-
-    const [bank] = (
-      await admin.query(
-        `INSERT INTO dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName)
-         OUTPUT INSERTED.IDBankAccount
-         VALUES (N'IT Bank ${runId}', N'Checking', N'ACC-${runId}', N'Pastelería');`,
-      )
-    ).recordset as Json[];
-    idBankAccount = num(bank, 'IDBankAccount');
-
-    customerA = await newCustomer('ana');
-    customerB = await newCustomer('luis');
+    administrator = await createAccount(3, 'admin');
+    operator = await createAccount(2, 'operator');
+    customer = await createAccount(1, 'ana');
+    await seedPaidSale();
   });
 
   afterAll(async () => {
@@ -505,214 +156,19 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   // --- Público y seguridad ----------------------------------------------------------------
 
-  it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
-    const body = { status: 'Processed', externalReference: 'T' };
-    expect((await api().patch('/api/v1/admin/refunds/1').send(body)).status).toBe(401);
-    expect((await patch(operator, '/admin/refunds/1', body)).status).toBe(403);
-    const noKey = await as(administrator, api().patch('/api/v1/admin/refunds/1')).send(body);
-    expect(noKey.status).toBe(400);
-    expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
+  it('refuses a missing token, a wrong role and an unknown route', async () => {
+    expect((await api().get('/api/v1/admin/system/version')).status).toBe(401);
+    expect((await get(operator, '/admin/system/version')).status).toBe(403);
     expect((await api().get('/api/v1/nope')).status).toBe(404);
   });
 
-  // --- Compra completa --------------------------------------------------------------------
-
-  let first: { idOrder: number; idPayment: number };
-  let idOrderLine: number;
-
-  it('sells a product in packs that share one stock: 54 units are 9 bags of 6 and 4 dozens, and 50 are 8 bags', async () => {
-    const idPackCategory = await seedCategory(`IT Packs ${runId}`);
-    const idPackProduct = await seedProduct(idPackCategory, `IT Champurradas ${runId}`);
-    const sku = (suffix: string): string => `ITP${runId}${suffix}`.toUpperCase();
-    const idUnit = await seedVariant({ productId: idPackProduct, sku: sku('U'), price: '3.00' });
-    const idBag = await seedVariant({
-      productId: idPackProduct,
-      sku: sku('B'),
-      price: '16.00',
-      unitsPerPack: 6,
-      stockVariantId: idUnit,
-      attributes: [{ name: 'Packaging', value: 'Bag of 6' }],
-    });
-    const idDozen = await seedVariant({
-      productId: idPackProduct,
-      sku: sku('D'),
-      price: '30.00',
-      unitsPerPack: 12,
-      stockVariantId: idUnit,
-    });
-
-    // La existencia es de la variante que la tiene, se entre por el empaque que se entre
-    await seedStock(idDozen, 54);
-
-    // Lo que mostraba el detalle del producto, calculado de las tablas: la existencia es del titular de la existencia compartida y
-    // un paquete son unitsPerPack unidades
-    const variantsOf = async (): Promise<Record<string, Record<string, unknown>>> => {
-      const rows = await rowsOf(`
-        SELECT v.IDVariant, v.UnitsPerPack, h.IDVariant AS IDStockHolder, h.OnHandStock, h.ReservedStock
-        FROM dbo.Variants AS v JOIN dbo.Variants AS h ON h.IDVariant = v.IDStockHolder
-        WHERE v.IDProduct = ${idPackProduct}`);
-      return Object.fromEntries(
-        rows.map((row) => {
-          const pack = num(row, 'UnitsPerPack');
-          const onHand = num(row, 'OnHandStock');
-          return [
-            String(row['IDVariant']),
-            {
-              unitsPerPack: pack,
-              onHandStock: onHand,
-              onHandPacks: Math.floor(onHand / pack),
-              looseUnits: onHand % pack,
-              available: Math.floor((onHand - num(row, 'ReservedStock')) / pack),
-              idStockHolder: row['IDStockHolder'],
-            },
-          ];
-        }),
-      );
-    };
-    const shown = await variantsOf();
-    expect(shown[String(idBag)]).toMatchObject({
-      unitsPerPack: 6,
-      onHandStock: 54,
-      onHandPacks: 9,
-      looseUnits: 0,
-      available: 9,
-      idStockHolder: idUnit,
-    });
-    expect(shown[String(idDozen)]).toMatchObject({ onHandPacks: 4, looseUnits: 6, available: 4 });
-
-    // 50 unidades: 8 bolsas y sobran 2, que no cuentan como paquete
-    await seedStock(idBag, -4);
-    expect((await variantsOf())[String(idBag)]).toMatchObject({
-      onHandPacks: 8,
-      looseUnits: 2,
-      available: 8,
-    });
-  });
-
-  it('gives a customer an order waiting for its payment', async () => {
-    await putInCart(customerA.token, idVariant, 2);
-    const reserved = await startCheckout(customerA.token);
-    first = await seedPendingOrder(customerA.token, {
-      idReservation: reserved,
-      idAddress: customerA.idAddress,
-    });
-
-    const detail = await orderOf(customerA.token, first.idOrder);
-    expect(str(detail.body, 'statusName')).toBe('PendingPayment');
-    expect(str(detail.body, 'total')).toBe('200.00');
-    idOrderLine = num(list(detail.body, 'lines')[0], 'idOrderLine');
-  });
-
-  it('keeps every order away from another customer', async () => {
-    expect((await orderOf(customerB.token, first.idOrder)).status).toBe(404);
-  });
-
-  it('puts the payment under review once its proof is registered', async () => {
-    await registerProof(first, `REF-${runId}`, '200.00');
-
-    const [payment] = await paymentsOf(customerA.token, first.idOrder);
-    expect(num(payment, 'idPaymentStatus')).toBe(2);
-    expect(list(payment, 'proofs')).toHaveLength(1);
-  });
-
-  it('marks the order as paid and takes the units out once its deposit is approved', async () => {
-    expect(await review('SP_Payments_ApproveDeposit', first.idPayment)).toBe('Approved');
-
-    const order = await orderOf(customerA.token, first.idOrder);
-    expect(str(order.body, 'statusName')).toBe('Paid');
-    expect(await onHandOf(idVariant)).toBe(18);
-  });
-
-  it('refunds the unit returned from a delivered order', async () => {
-    await deliver(first.idOrder);
-
-    // La devolución la registra el backend .NET: aquí se siembra lo que deja para probar el reembolso
-    await returnOneUnit(first.idOrder, idOrderLine);
-
-    const [refund] = await rowsOf(
-      `SELECT IDRefund AS idRefund, CONVERT(VARCHAR(20), Amount) AS amount FROM dbo.Refunds
-       WHERE IDPayment = ${first.idPayment} AND Status = N'Pending'`,
-    );
-    expect(str(refund, 'amount')).toBe('100.00');
-    expect(
-      (
-        await patch(operator, `/admin/refunds/${num(refund, 'idRefund')}`, {
-          status: 'Processed',
-          externalReference: 'TRF-1',
-        })
-      ).status,
-    ).toBe(403);
-    const processed = await patch(administrator, `/admin/refunds/${num(refund, 'idRefund')}`, {
-      status: 'Processed',
-      externalReference: `TRF-${runId}`,
-    });
-    expect(processed.status).toBe(200);
-
-    const order = await orderOf(customerA.token, first.idOrder);
-    expect(str(order.body, 'statusName')).toBe('PartiallyReturned');
-    expect(await onHandOf(idVariant)).toBe(19);
-  });
-
-  it('shows the customer why a deposit was rejected and lets them try again', async () => {
-    const order = await placeOrder(customerB, 1);
-    await registerProof(order, `RJ-${runId}`, '100.00', OTHER_PNG);
-
-    const rejected = await review(
-      'SP_Payments_RejectDeposit',
-      order.idPayment,
-      ", @Reason = N'Blurry photo'",
-    );
-    expect(rejected).toBe('Rejected');
-
-    const [rejection] = await paymentsOf(customerB.token, order.idOrder);
-    expect(str(rejection, 'rejectionReason')).toBe('Blurry photo');
-    expect(num(rejection, 'attemptsRejected')).toBe(1);
-
-    const idPayment = await openAttempt(order.idOrder);
-    await registerProof({ idOrder: order.idOrder, idPayment }, `RJ2-${runId}`, '100.00', OTHER_PNG);
-  });
-
-  // --- Administración ----------------------------------------------------------------------
-
-  it('counts the accounts and reads the system version', async () => {
-    const users = await rowsOf(
-      `SELECT COUNT(*) AS Total FROM dbo.Users WHERE Email LIKE N'%${runId}%'`,
-    );
-    expect(num(users[0], 'Total')).toBeGreaterThanOrEqual(4);
+  it('reads the system version', async () => {
     const version = await get(administrator, '/admin/system/version');
     expect(num(version.body, 'schemaVersion')).toBeGreaterThan(0);
-    expect(list(version.body, 'objects').length).toBeGreaterThan(40);
-
-    const movements = await rowsOf(
-      `SELECT t.Name AS MovementType FROM dbo.InventoryMovements AS m
-       JOIN dbo.InventoryMovementTypes AS t ON t.IDInventoryMovementType = m.IDInventoryMovementType
-       WHERE m.IDVariant = ${idVariant}`,
-    );
-    expect(movements.map((row) => row['MovementType'])).toEqual(
-      expect.arrayContaining(['Entry', 'Exit', 'Return']),
-    );
+    expect(list(version.body, 'objects').length).toBeGreaterThan(20);
   });
 
-  it('expires an unpaid order with the job runner against the database and reports the state of the jobs', async () => {
-    const order = await placeOrder(customerB, 1);
-    const before = await onHandOf(idVariant);
-    // Se vence el plazo del pago como si hubiera pasado el tiempo
-    await admin.query(
-      `UPDATE dbo.Payments SET ExpiresAt = DATEADD(HOUR, -1, SYSUTCDATETIME()) WHERE IDPayment = ${order.idPayment}`,
-    );
-
-    const expire = await container.jobs.runNow('expirePayments');
-    expect(expire.lastOutcome).toBe('Ran');
-    expect(expire.lastCounts?.['expiredOrders']).toBeGreaterThanOrEqual(1);
-    const cancelled = await orderOf(customerB.token, order.idOrder);
-    expect(str(cancelled.body, 'statusName')).toBe('Cancelled');
-    expect(str((await paymentsOf(customerB.token, order.idOrder))[0], 'statusName')).toBe(
-      'Expired',
-    );
-    // Lo reservado volvió: el stock físico no cambió porque nunca se pagó
-    const after = await onHandOf(idVariant);
-    expect(after).toBe(before);
-
+  it('runs the jobs against the database and reports their state', async () => {
     expect((await container.jobs.runNow('purgeExpired')).lastOutcome).toBe('Ran');
     expect((await container.jobs.runNow('reconcileAmounts')).lastOutcome).toBe('Ran');
 
@@ -734,15 +190,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(swept.lastCounts).toEqual({ orphanFiles: 1, removedFiles: 1 });
     expect((await readdir(storageDir)).sort()).toEqual([...registered, recent].sort());
 
-    expect((await get(customerB.token, '/admin/system/jobs')).status).toBe(403);
+    expect((await get(customer, '/admin/system/jobs')).status).toBe(403);
     const jobs = await get(administrator, '/admin/system/jobs');
     const names = (jobs.body as Json[]).map((job) => job['name']);
-    expect(names).toEqual([
-      'expirePayments',
-      'purgeExpired',
-      'reconcileAmounts',
-      'sweepOrphanProofs',
-    ]);
+    expect(names).toEqual(['purgeExpired', 'reconcileAmounts', 'sweepOrphanProofs']);
     expect(num((jobs.body as Json[])[0], 'runs')).toBeGreaterThanOrEqual(1);
     const reconciliation = await get(administrator, '/admin/system/reconciliation');
     expect(reconciliation.status).toBe(200);
@@ -765,7 +216,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
           });
         });
 
-    expect((await get(customerA.token, '/admin/dashboard/export?format=pdf')).status).toBe(403);
+    expect((await get(customer, '/admin/dashboard/export?format=pdf')).status).toBe(403);
     expect((await get(operator, '/admin/dashboard/export?format=pdf')).status).toBe(403);
     expect((await get(administrator, '/admin/dashboard/export')).status).toBe(400);
 
@@ -784,84 +235,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((pdf.body as Buffer).subarray(0, 8).toString()).toBe('%PDF-1.4');
   });
 
-  it('lets a guest check out with a deposit and recover the order', async () => {
-    // La cuenta de invitado y su sesión las abre el backend .NET (su propia suite las prueba): aquí se siembra la cuenta y se firma su token
-    const startGuest = async (): Promise<{ token: string; idUser: number }> => {
-      const [created] = await rowsOf(
-        `INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName, IsGuest)
-         OUTPUT INSERTED.IDUser
-         VALUES (1, N'guest-${runId}@guest.invalid', N'!', N'Guest', 1);`,
-      );
-      const idUser = num(created, 'IDUser');
-      return {
-        token: await signAccessToken(accessSecret, { idUser, role: 'Customer' }),
-        idUser,
-      };
-    };
-    const guest = await startGuest();
-
-    // Que una cuenta de invitado no pida productos por encargo ni personalización lo prueba la suite de .NET
-    // Un producto del mismo día sí (el cupón, que es de las cuentas registradas, también)
-    await putInCart(guest.token, idVariant, 2);
-    const idAddress = await seedAddress(guest.token, 'Guest Buyer');
-    const reserved = await startCheckout(guest.token);
-    // Los datos de contacto los guarda el backend .NET (su suite prueba también el correo de una cuenta registrada): aquí se siembran
-    const guestEmail = `it-guest-${runId}@shopcart.test`;
-    await admin.query(
-      `UPDATE dbo.Users SET Email = N'${guestEmail}', FullName = N'Guest Buyer', Phone = N'55551234' WHERE IDUser = ${guest.idUser}`,
-    );
-
-    const { idOrder } = await seedPendingOrder(guest.token, {
-      idReservation: reserved,
-      idAddress,
-    });
-    const order = await orderOf(guest.token, idOrder);
-    expect(order.status).toBe(200);
-    expect(str(order.body, 'discount')).toBe('0.00');
-    expect(str(order.body, 'total')).toBe('200.00');
-    // Es del invitado y de nadie más
-    expect((await orderOf(customerA.token, idOrder)).status).toBe(404);
-  });
-
-  it('lets an operator confirm a cash payment', async () => {
-    // El alta, la edición y la baja de los métodos de pago las sirve el backend .NET (su propia suite las prueba):
-    // aquí el método se siembra en la base para comprobar lo que el checkout y los cobros hacen con él
-    const title = `Cash ${runId}`;
-    const [stored] = await rowsOf(
-      `DECLARE @id TINYINT = (SELECT MAX(IDPaymentMethod) + 1 FROM dbo.PaymentMethods);
-       INSERT INTO dbo.PaymentMethods (IDPaymentMethod, Code, Name, Kind, Title, AppliesToDelivery, AppliesToPickup)
-       VALUES (@id, CONCAT(N'CASH_', @id), N'${title}', N'Cash', N'${title}', 0, 1);
-       SELECT @id AS IDPaymentMethod;`,
-    );
-    const idCash = num(stored, 'IDPaymentMethod');
-
-    await putInCart(customerA.token, idVariant, 1);
-    const idBranch = await seedBranch(`Cash branch ${runId}`);
-    const reserved = await startCheckout(customerA.token);
-    const { idOrder, idPayment } = await seedPendingOrder(customerA.token, {
-      idReservation: reserved,
-      idBranch,
-      idMethod: idCash,
-    });
-
-    // El pago queda pendiente y es de efectivo
-    const payments = await paymentsOf(customerA.token, idOrder);
-    expect(payments[0]?.['methodKind']).toBe('Cash');
-    expect(payments[0]?.['statusName']).toBe('Pending');
-
-    expect(await review('SP_Payments_ConfirmCash', idPayment)).toBe('Approved');
-    expect(str((await orderOf(customerA.token, idOrder)).body, 'statusName')).toBe('Paid');
-  });
-
-  it('keeps the money and the stock reconciled after all the flows', async () => {
-    const money = await admin.query('SELECT Total = COUNT(*) FROM dbo.VW_Reconciliation_Amounts');
-    expect(money.recordset[0]?.['Total']).toBe(0);
-    const stock = await admin.query(
-      `SELECT Total = COUNT(*) FROM dbo.VW_Inventory_Reconciliation WHERE IDVariant = ${idVariant}`,
-    );
-    expect(stock.recordset[0]?.['Total']).toBe(0);
-  });
-
   // Va la última: para entonces la suite ha recorrido casi todas las operaciones y cada respuesta quedó anotada
   it('answers everything above in the shape that the OpenAPI contract promises', () => {
     const contract = loadContract(
@@ -878,7 +251,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(12);
+    // Express sirve ya muy pocas operaciones: basta con saber que se registraron
+    expect(recorder.responses.length).toBeGreaterThan(5);
     expect(violations).toEqual([]);
   });
 });

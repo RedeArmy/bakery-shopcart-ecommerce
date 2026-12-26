@@ -1,7 +1,8 @@
 /* =====================================================================
    Objeto   : dbo.VW_Reconciliation_Amounts
-   Version  : 1.0.0
-   Cambio   : Primera versión: los controles de dinero de money-handling.md en una sola vista
+   Version  : 1.1.0
+   Cambio   : 1.1.0: el reembolso de un cobro con otro importe devuelve lo recibido, que puede superar el pago
+              Antes: Primera versión: los controles de dinero de money-handling.md en una sola vista
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Nueva. Debe devolver CERO filas; cada fila es una discrepancia con su control en Check, la entidad en EntityKey y los
               dos importes que no coinciden. El inventario tiene su propia vista (VW_Inventory_Reconciliation).
@@ -45,7 +46,8 @@ AS
   -- 5. Lo reembolsado o por reembolsar de un pago nunca supera lo cobrado
   SELECT N'RefundsExceedPayment', CAST(p.IDPayment AS NVARCHAR(40)), p.Amount, r.Total
   FROM dbo.Payments AS p
-  JOIN (SELECT IDPayment, Total = SUM(Amount) FROM dbo.Refunds WHERE Status IN (N'Pending', N'Processed') GROUP BY IDPayment) AS r
+  JOIN (SELECT IDPayment, Total = SUM(Amount) FROM dbo.Refunds WHERE Status IN (N'Pending', N'Processed')
+          AND Reason <> N'Card charge of a different amount than the order' GROUP BY IDPayment) AS r
     ON r.IDPayment = p.IDPayment
   WHERE r.Total > p.Amount
 

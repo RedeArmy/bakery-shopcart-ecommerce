@@ -1,6 +1,6 @@
 // Prueba de concurrencia real contra SQL Server: decenas de conexiones llaman a la vez a los procedimientos que quedan. tSQLt no
-// puede hacerlo porque ejecuta cada prueba dentro de una sola transacción. Las carreras por apartar existencias se prueban con el
-// backend .NET, que es quien las aparta.
+// puede hacerlo porque ejecuta cada prueba dentro de una sola transacción. Las carreras por apartar existencias, cobrar, revisar y vencer se
+// prueban con el backend .NET, que es quien las resuelve.
 // Requiere la base de pruebas ya migrada (npm run db:migrate). No instala nada y deja la base como la encontró.
 // Códigos de salida: 0 todas las garantías se cumplen, 1 alguna falla, 2 error de la herramienta.
 import { existsSync } from 'node:fs';
@@ -20,17 +20,6 @@ const SKU_PATTERN = 'RACE-%';
 const CATEGORY_NAME = 'Concurrency fixture';
 const LOCK_RELEASE_TIMEOUT_MS = 10_000;
 const LOCK_RETRY_MS = 100;
-
-interface Cart {
-  IDUser: number;
-  IDCart: number;
-}
-
-interface CartLine {
-  IDCart: number;
-  IDVariant: number;
-  Quantity: number;
-}
 
 const failures: string[] = [];
 
@@ -167,68 +156,6 @@ async function createAdmin(pool: sql.ConnectionPool): Promise<void> {
   adminId = result.recordset[0]?.IDUser ?? 0;
 }
 
-async function createCarts(pool: sql.ConnectionPool, tag: string, count: number): Promise<Cart[]> {
-  const result = await pool
-    .request()
-    .input('prefix', sql.NVarChar(40), `race-${tag}-`)
-    .input('count', sql.Int, count).query<Cart>(`
-    INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
-    SELECT 1, CONCAT(@prefix, n.value, N'@shopcart.test'), N'not-a-real-hash', CONCAT(N'Concurrency ', n.value)
-    FROM GENERATE_SERIES(1, @count) AS n;
-
-    INSERT INTO dbo.Carts (IDUser, Status)
-    SELECT IDUser, N'Active' FROM dbo.Users WHERE Email LIKE CONCAT(@prefix, N'%');
-
-    SELECT u.IDUser, c.IDCart
-    FROM dbo.Users AS u JOIN dbo.Carts AS c ON c.IDUser = u.IDUser
-    WHERE u.Email LIKE CONCAT(@prefix, N'%')
-    ORDER BY c.IDCart;
-  `);
-  return result.recordset;
-}
-
-async function addLines(pool: sql.ConnectionPool, lines: readonly CartLine[]): Promise<void> {
-  await pool.request().input('lines', sql.NVarChar(sql.MAX), JSON.stringify(lines)).batch(`
-    INSERT INTO dbo.CartItems (IDCart, IDVariant, Quantity)
-    SELECT IDCart, IDVariant, Quantity
-    FROM OPENJSON(@lines) WITH (IDCart INT, IDVariant INT, Quantity INT);
-  `);
-}
-
-// Misma invariante que protege el diseño: el contador de cada variante es exactamente la suma de sus reservas activas
-async function checkInvariant(
-  pool: sql.ConnectionPool,
-  label: string,
-  variants: readonly number[],
-): Promise<void> {
-  const rows = await pool.request().input('ids', sql.NVarChar(sql.MAX), JSON.stringify(variants))
-    .query<{
-    IDVariant: number;
-    OnHandStock: number;
-    ReservedStock: number;
-    Held: number;
-  }>(`
-    SELECT v.IDVariant, v.OnHandStock, v.ReservedStock,
-           Held = ISNULL((SELECT SUM(rl.Quantity) FROM dbo.ReservationLines AS rl
-                          JOIN dbo.Reservations AS r ON r.IDReservation = rl.IDReservation AND r.Status = N'Active'
-                          WHERE rl.IDVariant = v.IDVariant), 0)
-    FROM dbo.Variants AS v WHERE v.IDVariant IN (SELECT value FROM OPENJSON(@ids));
-  `);
-  rows.recordset.forEach((row, index) => {
-    check(
-      `${label} · variant ${index + 1}: counter equals the active reservations`,
-      row.ReservedStock,
-      row.Held,
-    );
-    check(
-      `${label} · variant ${index + 1}: never above the physical stock`,
-      row.ReservedStock <= row.OnHandStock,
-      true,
-    );
-  });
-  await checkReconciliation(pool, label, variants);
-}
-
 // El contrato del diseño: la vista de conciliación devuelve cero filas
 async function checkReconciliation(
   pool: sql.ConnectionPool,
@@ -242,17 +169,6 @@ async function checkReconciliation(
       'SELECT Differences = COUNT(*) FROM dbo.VW_Inventory_Reconciliation WHERE IDVariant IN (SELECT value FROM OPENJSON(@ids));',
     );
   check(`${label}: the reconciliation view returns no rows`, result.recordset[0]?.Differences, 0);
-}
-
-// Cincuenta entradas de una unidad a la vez: ninguna se pierde y el saldo del libro es consecutivo
-async function reservedStock(pool: sql.ConnectionPool, variant: number): Promise<number> {
-  const result = await pool
-    .request()
-    .input('id', sql.Int, variant)
-    .query<{ ReservedStock: number }>(
-      'SELECT ReservedStock FROM dbo.Variants WHERE IDVariant = @id;',
-    );
-  return result.recordset[0]?.ReservedStock ?? -1;
 }
 
 async function ledgerEntries(pool: sql.ConnectionPool): Promise<void> {
@@ -415,547 +331,72 @@ async function idempotencyRace(pool: sql.ConnectionPool): Promise<void> {
   check('only one row exists per key', rows.recordset[0]?.Rows, keys.length);
 }
 
-interface SeededOrder {
-  idOrder: number;
-  idPayment: number;
-}
-
-// La reserva la hace el backend .NET: aquí se siembra lo que deja para competir por lo que viene después
-async function reserveCart(pool: sql.ConnectionPool, cart: Cart): Promise<number> {
-  const result = await pool
-    .request()
-    .input('user', sql.Int, cart.IDUser)
-    .input('cart', sql.Int, cart.IDCart).query<{ IDReservation: number }>(`
-    SET XACT_ABORT ON;
-    BEGIN TRANSACTION;
-    UPDATE v SET ReservedStock = v.ReservedStock + u.Units
-    FROM dbo.Variants AS v
-    JOIN (SELECT sv.IDStockHolder, Units = SUM(ci.Quantity * sv.UnitsPerPack)
-          FROM dbo.CartItems AS ci JOIN dbo.Variants AS sv ON sv.IDVariant = ci.IDVariant
-          WHERE ci.IDCart = @cart GROUP BY sv.IDStockHolder) AS u ON u.IDStockHolder = v.IDVariant;
-    INSERT INTO dbo.Reservations (IDCart, IDUser, Status, ExpiresAt)
-    VALUES (@cart, @user, N'Active', DATEADD(MINUTE, 15, SYSUTCDATETIME()));
-    DECLARE @reservation INT = SCOPE_IDENTITY();
-    INSERT INTO dbo.ReservationLines (IDReservation, IDVariant, Quantity)
-    SELECT @reservation, IDVariant, Quantity FROM dbo.CartItems WHERE IDCart = @cart;
-    COMMIT TRANSACTION;
-    SELECT @reservation AS IDReservation;
-  `);
-  return result.recordset[0]?.IDReservation ?? 0;
-}
-
-async function createAddresses(
-  pool: sql.ConnectionPool,
-  tag: string,
-): Promise<Map<number, number>> {
-  const result = await pool.request().input('prefix', sql.NVarChar(40), `race-${tag}-`).query<{
-    IDUser: number;
-    IDAddress: number;
-  }>(`
-    INSERT INTO dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
-    SELECT IDUser, N'Home', N'Race customer', N'55550000', N'Line 1', N'City', N'State'
-    FROM dbo.Users WHERE Email LIKE CONCAT(@prefix, N'%');
-    SELECT a.IDUser, a.IDAddress FROM dbo.Addresses AS a JOIN dbo.Users AS u ON u.IDUser = a.IDUser
-    WHERE u.Email LIKE CONCAT(@prefix, N'%');
-  `);
-  return new Map(result.recordset.map((row) => [row.IDUser, row.IDAddress]));
-}
-
-// Las reglas de la creación del pedido las prueba la suite del backend .NET: aquí el pedido pendiente de pago se siembra, sin
-// ninguna de ellas, para disputar los pagos que vienen después
-async function seedOrder(
-  pool: sql.ConnectionPool,
-  cart: Cart,
-  reservation: number,
-  address: number,
-  key: string,
-  method = 1,
-  bank: number | null = null,
-): Promise<SeededOrder> {
-  const result = await pool
-    .request()
-    .input('user', sql.Int, cart.IDUser)
-    .input('cart', sql.Int, cart.IDCart)
-    .input('reservation', sql.Int, reservation)
-    .input('address', sql.Int, address)
-    .input('key', sql.NVarChar(64), key)
-    .input('method', sql.TinyInt, method)
-    .input('bank', sql.Int, bank).query<SeededOrder>(`
-    SET XACT_ABORT ON;
-    BEGIN TRANSACTION;
-    DECLARE @order INT, @payment INT, @expires DATETIME2(3) = DATEADD(DAY, 1, SYSUTCDATETIME());
-    DECLARE @total DECIMAL(18,2) = (SELECT SUM(ci.Quantity * v.Price) FROM dbo.CartItems AS ci
-                                    JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant WHERE ci.IDCart = @cart);
-    DECLARE @base DECIMAL(18,2) = ROUND(@total / 1.12, 2);
-    INSERT INTO dbo.Orders
-      (OrderNumber, IDUser, IDOrderStatus, DeliveryRecipient, DeliveryPhone, DeliveryLine1, DeliveryMunicipality, DeliveryDepartment,
-       FulfilmentType, RequestedDeliveryDate, Subtotal, Discount, Shipping, Total, TaxableBase, Vat)
-    SELECT CONCAT(N'TMP-', @reservation), @user, 1, Recipient, Phone, Line1, Municipality, Department, N'Delivery', '2099-01-01',
-           @total, 0, 0, @total, @base, @total - @base
-    FROM dbo.Addresses WHERE IDAddress = @address;
-    SET @order = SCOPE_IDENTITY();
-    UPDATE dbo.Orders SET OrderNumber = CONCAT(N'RACE-', @order) WHERE IDOrder = @order;
-    INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal)
-    SELECT @order, v.IDVariant, p.IDCategory, v.SKU, p.Name, N'', ci.Quantity, v.Price, 0, ci.Quantity * v.Price
-    FROM dbo.CartItems AS ci JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
-    WHERE ci.IDCart = @cart;
-    INSERT INTO dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt)
-    VALUES (@order, @method, 1, @total, @key, @expires);
-    SET @payment = SCOPE_IDENTITY();
-    IF EXISTS (SELECT 1 FROM dbo.PaymentMethods WHERE IDPaymentMethod = @method AND Kind = N'Deposit')
-      INSERT INTO dbo.PaymentDeposits (IDPayment, IDBankAccount) VALUES (@payment, @bank);
-    INSERT INTO dbo.PaymentStatusHistory (IDPayment, IDNewStatus, IDUser, Source) VALUES (@payment, 1, @user, N'Customer');
-    INSERT INTO dbo.OrderStatusHistory (IDOrder, IDNewStatus, IDUser) VALUES (@order, 1, @user);
-    UPDATE dbo.Reservations SET IDOrder = @order, ExpiresAt = @expires WHERE IDReservation = @reservation;
-    UPDATE dbo.Carts SET Status = N'Converted' WHERE IDCart = @cart;
-    COMMIT TRANSACTION;
-    SELECT @order AS idOrder, @payment AS idPayment;
-  `);
-  const [order] = result.recordset;
-  if (order === undefined) throw new Error('The order was not seeded.');
-  return order;
-}
-
 async function scalar(pool: sql.ConnectionPool, query: string): Promise<number> {
   const result = await pool.request().query<{ Value: number }>(query);
   return result.recordset[0]?.Value ?? -1;
 }
 
-async function paymentConfirmRace(pool: sql.ConnectionPool): Promise<void> {
-  const confirmations = 20;
-  console.log(`\n${confirmations} simultaneous confirmations of the same payment`);
-  const [variant = 0] = await createVariants(pool, 'pcf', [30]);
-  const [cart] = await createCarts(pool, 'pcf', 1);
-  if (cart === undefined) throw new Error('The cart was not created.');
-  await addLines(pool, [{ IDCart: cart.IDCart, IDVariant: variant, Quantity: 2 }]);
-  const addresses = await createAddresses(pool, 'pcf');
-  const reservation = await reserveCart(pool, cart);
-  const order = await seedOrder(
-    pool,
-    cart,
-    reservation,
-    addresses.get(cart.IDUser) ?? 0,
-    'race-confirm',
-  );
-  const idPayment = order.idPayment;
-
-  const outcomes = await Promise.all(
-    Array.from({ length: confirmations }, () => confirmPayment(pool, idPayment, '20.00')),
-  );
-  const approved = outcomes.filter((outcome) => outcome === 'Approved').length;
-  const already = outcomes.filter((outcome) => outcome === 'AlreadyApproved').length;
-  console.log(
-    `  approved ${approved}, already approved ${already}, other ${confirmations - approved - already}`,
-  );
-  check('exactly one confirmation approves the payment', approved, 1);
-  check('all the others are told it was already approved', already, confirmations - 1);
-  check(
-    'the physical stock dropped once',
-    await scalar(
-      pool,
-      `SELECT Value = OnHandStock FROM dbo.Variants WHERE IDVariant = ${variant};`,
-    ),
-    28,
-  );
-  check('the reserved stock was consumed once', await reservedStock(pool, variant), 0);
-  check(
-    'one exit movement was written',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.InventoryMovements WHERE IDVariant = ${variant} AND IDInventoryMovementType = 2;`,
-    ),
-    1,
-  );
-  check(
-    'the money ledger charged once',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.FinancialMovements WHERE IDPayment = ${idPayment} AND Type = N'Charge';`,
-    ),
-    1,
-  );
-  check(
-    'the order is paid',
-    await scalar(
-      pool,
-      `SELECT Value = IDOrderStatus FROM dbo.Orders WHERE IDOrder = ${order.idOrder};`,
-    ),
-    2,
-  );
-  await checkInvariant(pool, 'payment confirmation', [variant]);
-}
-
-// Un operador aprueba mientras otro rechaza el mismo depósito: gana uno, el otro recibe un 422, y el estado final es siempre
-// coherente (pagado con la salida de inventario, o pendiente con el stock todavía reservado), nunca una mezcla
-async function approveVersusReject(pool: sql.ConnectionPool): Promise<void> {
-  const payments = 20;
-  console.log(`\n${payments} deposits approved and rejected at the same time`);
-  await pool
-    .request()
-    .batch(
-      "IF NOT EXISTS (SELECT 1 FROM dbo.BankAccounts WHERE BankName = N'RACE Bank') INSERT INTO dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName) VALUES (N'RACE Bank', N'Checking', N'0001', N'Race');",
-    );
-  const bank = await scalar(
-    pool,
-    "SELECT Value = IDBankAccount FROM dbo.BankAccounts WHERE BankName = N'RACE Bank';",
-  );
-  const operator = await createOperator(pool);
-  const [variant = 0] = await createVariants(pool, 'avr', [50]);
-  const carts = await createCarts(pool, 'avr', payments);
-  await addLines(
-    pool,
-    carts.map((cart) => ({ IDCart: cart.IDCart, IDVariant: variant, Quantity: 1 })),
-  );
-  const addresses = await createAddresses(pool, 'avr');
-  const reservations = await Promise.all(carts.map((cart) => reserveCart(pool, cart)));
-  const orders = await Promise.all(
-    carts.map((cart, index) =>
-      seedOrder(
-        pool,
-        cart,
-        reservations[index] ?? 0,
-        addresses.get(cart.IDUser) ?? 0,
-        `race-avr-${index}`,
-        2,
-        bank,
-      ),
-    ),
-  );
-  await Promise.all(
-    carts.map((cart, index) =>
-      registerProof(pool, cart.IDUser, orders[index]?.idPayment ?? 0, index),
-    ),
-  );
-
-  const results = await Promise.all(
-    orders.flatMap((order) => [
-      reviewDeposit(pool, 'dbo.SP_Payments_ApproveDeposit', operator, order.idPayment),
-      reviewDeposit(pool, 'dbo.SP_Payments_RejectDeposit', operator, order.idPayment),
-    ]),
-  );
-  const unexpected = results.filter((result) => result !== 'ok' && result !== 'refused').length;
-  const kinds = [...new Set(results)].map(
-    (kind) => `${kind}: ${results.filter((r) => r === kind).length}`,
-  );
-  console.log(`  results: ${kinds.join(', ')}`);
-  const approved = await scalar(
-    pool,
-    "SELECT Value = COUNT(*) FROM dbo.Payments AS p JOIN dbo.Orders AS o ON o.IDOrder = p.IDOrder JOIN dbo.Users AS u ON u.IDUser = o.IDUser WHERE u.Email LIKE N'race-avr-%' AND p.IDPaymentStatus = 3;",
-  );
-  const rejected = await scalar(
-    pool,
-    "SELECT Value = COUNT(*) FROM dbo.Payments AS p JOIN dbo.Orders AS o ON o.IDOrder = p.IDOrder JOIN dbo.Users AS u ON u.IDUser = o.IDUser WHERE u.Email LIKE N'race-avr-%' AND p.IDPaymentStatus = 4;",
-  );
-  console.log(`  approved ${approved}, rejected ${rejected}, unexpected errors ${unexpected}`);
-  check('every payment ends approved or rejected, never both', approved + rejected, payments);
-  check('no review fails with an unexpected error', unexpected, 0);
-  check(
-    'each paid order has its exit movement',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.InventoryMovements WHERE IDVariant = ${variant} AND IDInventoryMovementType = 2;`,
-    ),
-    approved,
-  );
-  check(
-    'the physical stock dropped once per approval',
-    await scalar(
-      pool,
-      `SELECT Value = OnHandStock FROM dbo.Variants WHERE IDVariant = ${variant};`,
-    ),
-    50 - approved,
-  );
-  check(
-    'only the rejected orders keep their stock reserved',
-    await reservedStock(pool, variant),
-    payments - approved,
-  );
-  check(
-    'the money ledger has one charge per approval',
-    await scalar(
-      pool,
-      "SELECT Value = COUNT(*) FROM dbo.FinancialMovements AS f JOIN dbo.Orders AS o ON o.IDOrder = f.IDOrder JOIN dbo.Users AS u ON u.IDUser = o.IDUser WHERE u.Email LIKE N'race-avr-%' AND f.Type = N'Charge';",
-    ),
-    approved,
-  );
-  check(
-    'the paid orders are exactly the approved payments',
-    await scalar(
-      pool,
-      "SELECT Value = COUNT(*) FROM dbo.Orders AS o JOIN dbo.Users AS u ON u.IDUser = o.IDUser WHERE u.Email LIKE N'race-avr-%' AND o.IDOrderStatus = 2;",
-    ),
-    approved,
-  );
-  await checkInvariant(pool, 'approve versus reject', [variant]);
-}
-
-// Resultado de una ejecución del job de vencimiento: 'error N' si falló, que en esta prueba nunca debe ocurrir
-interface ExpireRun {
-  outcome: string;
-  expired: number;
-  released: number;
-}
-
-async function runExpireJob(pool: sql.ConnectionPool): Promise<ExpireRun> {
+// Resultado de una ejecución del job de purga: 'error N' si falló, que en esta prueba nunca debe ocurrir
+async function runPurgeJob(pool: sql.ConnectionPool): Promise<string> {
   try {
     const result = await pool
-      .request()
-      .output('Outcome', sql.VarChar(10))
-      .output('ExpiredOrders', sql.Int)
-      .output('ReleasedReservations', sql.Int)
-      .execute('dbo.SP_Jobs_ExpirePayments');
-    return {
-      outcome: String(result.output['Outcome']),
-      expired: Number(result.output['ExpiredOrders']),
-      released: Number(result.output['ReleasedReservations']),
-    };
-  } catch (error) {
-    return {
-      outcome: `error ${(error as { number?: number }).number ?? '?'}`,
-      expired: 0,
-      released: 0,
-    };
-  }
-}
-
-// SQL Server libera el bloqueo de una conexión cerrada de forma asíncrona: durante un instante el job aún puede responder
-// Skipped. Solo ese resultado se reintenta, y hasta un plazo: si el bloqueo nunca se libera, la comprobación sigue fallando
-async function runExpireJobOnceFree(
-  pool: sql.ConnectionPool,
-  deadline: number,
-): Promise<ExpireRun> {
-  const run = await runExpireJob(pool);
-  if (run.outcome !== 'Skipped' || Date.now() >= deadline) return run;
-  await sleep(LOCK_RETRY_MS);
-  return runExpireJobOnceFree(pool, deadline);
-}
-
-// El bloqueo de ejecución única: mientras otra conexión sostiene el del job, la llamada responde Skipped sin esperar; los demás
-// jobs no se ven afectados; y si la conexión que lo sostenía muere sin soltarlo, SQL Server lo libera
-async function jobLock(pool: sql.ConnectionPool, settings: sql.config): Promise<void> {
-  console.log('\nthe job lock is held by another connection');
-  const holder = await new sql.ConnectionPool({ ...settings, pool: { min: 1, max: 1 } }).connect();
-  try {
-    await holder
-      .request()
-      .batch(
-        "DECLARE @r INT; EXEC @r = sys.sp_getapplock @Resource = N'Job:ExpirePayments', @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; IF @r < 0 THROW 50000, 'The test could not take the lock', 1;",
-      );
-    const blocked = await runExpireJob(pool);
-    check('a run while the lock is held is skipped without waiting', blocked.outcome, 'Skipped');
-    check('a skipped run did no work', blocked.expired + blocked.released, 0);
-
-    const purge = await pool
       .request()
       .output('Outcome', sql.VarChar(10))
       .execute('dbo.SP_Jobs_PurgeExpired');
-    check('another job is not blocked by it', String(purge.output['Outcome']), 'Ran');
-
-    await holder
-      .request()
-      .batch(
-        "EXEC sys.sp_releaseapplock @Resource = N'Job:ExpirePayments', @LockOwner = N'Session';",
-      );
-    check('once the lock is released the job runs', (await runExpireJob(pool)).outcome, 'Ran');
-
-    await holder
-      .request()
-      .batch(
-        "DECLARE @r INT; EXEC @r = sys.sp_getapplock @Resource = N'Job:ExpirePayments', @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0;",
-      );
-    check('the lock is taken again', (await runExpireJob(pool)).outcome, 'Skipped');
-  } finally {
-    // Cerrar la conexión SIN soltar el bloqueo: es lo que hace un proceso que muere
-    await holder.close();
-  }
-  check(
-    'the lock of a connection that died is released by SQL Server',
-    (await runExpireJobOnceFree(pool, Date.now() + LOCK_RELEASE_TIMEOUT_MS)).outcome,
-    'Ran',
-  );
-}
-
-// Ocho ejecuciones simultáneas del job de vencimiento con pedidos y reservas ya vencidos: ninguna falla, cada pedido se cancela
-// una sola vez, lo reservado vuelve al stock y las cuentas cuadran
-async function expireRace(pool: sql.ConnectionPool): Promise<void> {
-  const orders = 12;
-  const carts = 8;
-  const callers = 8;
-  console.log(`\n${callers} job runs racing to expire ${orders} orders and ${carts} carts`);
-  await pool
-    .request()
-    .batch(
-      "IF NOT EXISTS (SELECT 1 FROM dbo.BankAccounts WHERE BankName = N'RACE Bank') INSERT INTO dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName) VALUES (N'RACE Bank', N'Checking', N'0001', N'Race');",
-    );
-  const bank = await scalar(
-    pool,
-    "SELECT Value = IDBankAccount FROM dbo.BankAccounts WHERE BankName = N'RACE Bank';",
-  );
-  const [variant = 0] = await createVariants(pool, 'exp', [100]);
-  const buyers = await createCarts(pool, 'exp', orders + carts);
-  await addLines(
-    pool,
-    buyers.map((cart) => ({ IDCart: cart.IDCart, IDVariant: variant, Quantity: 1 })),
-  );
-  const addresses = await createAddresses(pool, 'exp');
-  const reservations = await Promise.all(buyers.map((cart) => reserveCart(pool, cart)));
-  const placed = await Promise.all(
-    buyers
-      .slice(0, orders)
-      .map((cart, index) =>
-        seedOrder(
-          pool,
-          cart,
-          reservations[index] ?? 0,
-          addresses.get(cart.IDUser) ?? 0,
-          `race-exp-${index}`,
-          2,
-          bank,
-        ),
-      ),
-  );
-
-  // Se hacen vencer los plazos de los pagos pendientes y de las reservas de los carritos que no confirmaron
-  await pool.request().batch(`
-    UPDATE p SET ExpiresAt = DATEADD(HOUR, -1, SYSUTCDATETIME())
-    FROM dbo.Payments AS p JOIN dbo.Orders AS o ON o.IDOrder = p.IDOrder JOIN dbo.Users AS u ON u.IDUser = o.IDUser
-    WHERE u.Email LIKE N'race-%@shopcart.test' AND p.IDPaymentStatus = 1;
-    UPDATE r SET ExpiresAt = DATEADD(HOUR, -1, SYSUTCDATETIME())
-    FROM dbo.Reservations AS r JOIN dbo.Users AS u ON u.IDUser = r.IDUser
-    WHERE u.Email LIKE N'race-%@shopcart.test' AND r.Status = N'Active' AND r.IDOrder IS NULL;
-  `);
-
-  const runs = await Promise.all(Array.from({ length: callers }, () => runExpireJob(pool)));
-  const errors = runs.filter((run) => run.outcome.startsWith('error')).length;
-  const ranRuns = runs.filter((run) => run.outcome === 'Ran');
-  console.log(
-    `  ran ${ranRuns.length}, skipped ${runs.filter((run) => run.outcome === 'Skipped').length}, errors ${errors}`,
-  );
-  check('no run fails', errors, 0);
-  check('at least one run did the work', ranRuns.length >= 1, true);
-  check(
-    'the orders were cancelled by the runs',
-    ranRuns.reduce((sum, run) => sum + run.expired, 0) >= orders,
-    true,
-  );
-  check(
-    'the abandoned carts were released by the runs',
-    ranRuns.reduce((sum, run) => sum + run.released, 0) >= carts,
-    true,
-  );
-
-  const ids = placed.map((order) => order.idOrder).join(',');
-  check(
-    'every expired order is cancelled',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.Orders WHERE IDOrder IN (${ids}) AND IDOrderStatus = 6;`,
-    ),
-    orders,
-  );
-  check(
-    'every payment of those orders expired',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.Payments WHERE IDOrder IN (${ids}) AND IDPaymentStatus = 6;`,
-    ),
-    orders,
-  );
-  check(
-    'no reservation of the scenario is left active',
-    await scalar(
-      pool,
-      `SELECT Value = COUNT(*) FROM dbo.Reservations AS r JOIN dbo.Users AS u ON u.IDUser = r.IDUser WHERE u.Email LIKE N'race-exp%' AND r.Status = N'Active';`,
-    ),
-    0,
-  );
-  check('nothing stays reserved', await reservedStock(pool, variant), 0);
-  check(
-    'the stock was never touched, because no payment was approved',
-    await scalar(
-      pool,
-      `SELECT Value = OnHandStock FROM dbo.Variants WHERE IDVariant = ${variant};`,
-    ),
-    100,
-  );
-  check('one more run finds nothing to do', (await runExpireJob(pool)).expired, 0);
-  await checkInvariant(pool, 'expire race', [variant]);
-}
-
-async function confirmPayment(
-  pool: sql.ConnectionPool,
-  idPayment: number,
-  amount: string,
-): Promise<string> {
-  try {
-    const result = await pool
-      .request()
-      .input('IDPayment', sql.Int, idPayment)
-      .input('ReceivedAmount', sql.Decimal(18, 2), amount)
-      .input('Source', sql.NVarChar(20), 'Webhook')
-      .output('Outcome', sql.VarChar(20))
-      .execute('dbo.SP_Payments_ConfirmPayment');
     return String(result.output['Outcome']);
   } catch (error) {
     return `error ${(error as { number?: number }).number ?? '?'}`;
   }
 }
 
-// Varios escenarios necesitan al operador: se crea una vez y los demás reutilizan el mismo
-async function createOperator(pool: sql.ConnectionPool): Promise<number> {
-  const result = await pool.request().query<{ IDUser: number }>(`
-    IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Email = N'race-operator@shopcart.test')
-      INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName)
-      VALUES (2, N'race-operator@shopcart.test', N'not-a-real-hash', N'Concurrency operator');
-    SELECT IDUser FROM dbo.Users WHERE Email = N'race-operator@shopcart.test';
-  `);
-  return result.recordset[0]?.IDUser ?? 0;
+// SQL Server libera el bloqueo de una conexión cerrada de forma asíncrona: durante un instante el job aún puede responder
+// Skipped. Solo ese resultado se reintenta, y hasta un plazo: si el bloqueo nunca se libera, la comprobación sigue fallando
+async function runPurgeJobOnceFree(pool: sql.ConnectionPool, deadline: number): Promise<string> {
+  const outcome = await runPurgeJob(pool);
+  if (outcome !== 'Skipped' || Date.now() >= deadline) return outcome;
+  await sleep(LOCK_RETRY_MS);
+  return runPurgeJobOnceFree(pool, deadline);
 }
 
-async function registerProof(
-  pool: sql.ConnectionPool,
-  idUser: number,
-  idPayment: number,
-  index: number,
-): Promise<void> {
-  await pool
-    .request()
-    .input('IDUser', sql.Int, idUser)
-    .input('IDPayment', sql.Int, idPayment)
-    .input('OriginalFileName', sql.NVarChar(255), 'receipt.png')
-    .input('StorageKey', sql.NVarChar(100), `race-proof-${index}-${idPayment}`)
-    .input('MimeType', sql.NVarChar(50), 'image/png')
-    .input('SizeBytes', sql.Int, 2048)
-    .input('Sha256Hash', sql.Char(64), String(index).padStart(64, '0'))
-    .input('ReferenceNumber', sql.NVarChar(40), `RACE-${index}-${idPayment}`)
-    .input('DepositDate', sql.Date, new Date())
-    .input('DepositedAmount', sql.Decimal(18, 2), '10.00')
-    .output('IDPaymentProof', sql.Int)
-    .execute('dbo.SP_Payments_RegisterProof');
-}
-
-// 'ok' si el procedimiento respondió, 'refused' si lo rechazó con un 422 (perdió la carrera), otra cosa es inesperada
-async function reviewDeposit(
-  pool: sql.ConnectionPool,
-  procedure: string,
-  actor: number,
-  idPayment: number,
-): Promise<string> {
+// El bloqueo de ejecución única: mientras otra conexión sostiene el del job, la llamada responde Skipped sin esperar; los demás
+// jobs no se ven afectados; y si la conexión que lo sostenía muere sin soltarlo, SQL Server lo libera
+async function jobLock(pool: sql.ConnectionPool, settings: sql.config): Promise<void> {
+  console.log('\nthe job lock is held by another connection');
+  const take =
+    "DECLARE @r INT; EXEC @r = sys.sp_getapplock @Resource = N'Job:PurgeExpired', @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; IF @r < 0 THROW 50000, 'The test could not take the lock', 1;";
+  const holder = await new sql.ConnectionPool({ ...settings, pool: { min: 1, max: 1 } }).connect();
   try {
-    const request = pool
+    await holder.request().batch(take);
+    check(
+      'a run while the lock is held is skipped without waiting',
+      await runPurgeJob(pool),
+      'Skipped',
+    );
+
+    const reconcile = await pool
       .request()
-      .input('IDActor', sql.Int, actor)
-      .input('IDPayment', sql.Int, idPayment)
-      .output('Outcome', sql.VarChar(30));
-    if (procedure.endsWith('RejectDeposit'))
-      request.input('Reason', sql.NVarChar(250), 'Race rejection');
-    await request.execute(procedure);
-    return 'ok';
-  } catch (error) {
-    return (error as { number?: number }).number === 50422
-      ? 'refused'
-      : `error ${(error as { number?: number }).number ?? '?'}`;
+      .output('Outcome', sql.VarChar(10))
+      .execute('dbo.SP_Jobs_ReconcileAmounts');
+    check('another job is not blocked by it', String(reconcile.output['Outcome']), 'Ran');
+
+    await holder
+      .request()
+      .batch(
+        "EXEC sys.sp_releaseapplock @Resource = N'Job:PurgeExpired', @LockOwner = N'Session';",
+      );
+    check('once the lock is released the job runs', await runPurgeJob(pool), 'Ran');
+
+    await holder.request().batch(take);
+    check('the lock is taken again', await runPurgeJob(pool), 'Skipped');
+  } finally {
+    // Cerrar la conexión SIN soltar el bloqueo: es lo que hace un proceso que muere
+    await holder.close();
   }
+  check(
+    'the lock of a connection that died is released by SQL Server',
+    await runPurgeJobOnceFree(pool, Date.now() + LOCK_RELEASE_TIMEOUT_MS),
+    'Ran',
+  );
 }
 
 // Un escritor con una fila bloqueada no hace esperar a quien lee. Con READ_COMMITTED_SNAPSHOT el lector ve la última versión
@@ -1037,10 +478,7 @@ async function main(): Promise<number> {
       () => ledgerEntries(pool),
       () => idempotencyRace(pool),
 
-      () => paymentConfirmRace(pool),
-      () => approveVersusReject(pool),
       () => jobLock(pool, settings),
-      () => expireRace(pool),
       () => readersDoNotWaitForWriters(pool, settings),
     ];
     await inSequence(scenarios, (scenario) => scenario());

@@ -21,7 +21,6 @@ db/tests/
 │  ├─ 030_Test_States.sql          # order and payment
 │  ├─ 040_Test_Immutability.sql    # ledger, audit log, amounts
 │  ├─ 050_Test_Coupons.sql
-│  ├─ 060_Test_Payments.sql        # ConfirmPayment, deposit approve/reject
 │  ├─ 070_Test_Permissions.sql
 │  └─ 080_Test_Reconciliation.sql
 └─ scripts/
@@ -33,7 +32,7 @@ db/tests/
 
 1. **tSQLt never ships in the delivered database.** The CI job creates `ShopCart_CI`, migrates from scratch, runs `db:verify` and **only then** installs tSQLt. A guard test (`070_Test_Permissions`) and a step of the image job verify the `docker compose up` database has no `tSQLt` schema and `clr enabled = 0`.
 2. **`FakeTable` only isolates logic.** It removes constraints and triggers, so tests of `CHECK`, `UNIQUE`, `FOREIGN KEY` and triggers (`TR_*`) use the **real tables** with `SetUp` data and rely on tSQLt rollback. When a trigger is needed on a faked table, use `tSQLt.ApplyTrigger`.
-3. **One test class per module** (`Test_Money`, `Test_Inventory`, …) with behaviour-describing names: `[test SP_Payments_ConfirmPayment is idempotent]`.
+3. **One test class per module** (`Test_Money`, `Test_Inventory`, …) with behaviour-describing names: `[test SP_Jobs_PurgeExpired is skipped while the lock is held]`.
 4. **Controlled clock.** Time-dependent procedures take `@Now` as a parameter (or use `tSQLt.FakeFunction` over the clock function), so reservation expiry and the deposit window are tested without waiting.
 5. **Each test owns its data:** `SetUp` creates product, variant, user and minimal stock; it does not depend on the `S####` seed.
 6. **Procedure coverage:** `npm run sql:coverage` (`sp-coverage.ts`) compares the procedures in `db/objects/procedures` with the names that appear, outside comments, in the tSQLt scripts. It is a static check because tSQLt is uninstalled when `sql:test` ends. Critical procedures (the ones the [catalogue](../database/stored-procedure-catalogue.md) marks in bold) **break CI** without a test; the rest only warn. Critical procedures that are not built yet are listed and do not fail.
@@ -47,7 +46,6 @@ db/tests/
 | `Test_States` | Every valid order transition (see [state machines](../architecture/04-state-machines.md)) passes and every invalid one fails with the expected error; same for payments; history records each change |
 | `Test_Immutability` | `UPDATE` and `DELETE` on `FinancialMovements`, `AuditLog`, order amounts, `OrderLines` and `Payments` fail |
 | `Test_Coupons` | Expired, exhausted, duplicate per order, usage cap, voiding on cancel or expiry |
-| `Test_Payments` | `ConfirmPayment` twice → one ledger charge (`UX_FinancialMovements_OneChargePerPayment`); repeated bank reference rejected (`UX_PaymentDeposits_Reference`); amount different from the exact one rejected; an orphan payment creates a refund; rejection respects `MaxDepositAttempts` |
 | `Test_Permissions` | With the application login: `EXECUTE` on a procedure works; direct `SELECT`, `INSERT`, `UPDATE`, `DELETE` on a table fail |
 | `Test_Reconciliation` | After a full scenario (purchase, payment, partial return, cancellation) `VW_Reconciliation_Amounts` and `VW_Inventory_Reconciliation` return 0 rows |
 | Migrations (script) | Apply V0001..N from scratch; reapply unchanged; modify an applied `V####` → `db:verify` fails; change an `R####` without raising the header version → lint fails |

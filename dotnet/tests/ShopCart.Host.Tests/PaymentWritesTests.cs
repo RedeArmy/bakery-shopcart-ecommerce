@@ -161,6 +161,24 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
         Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Length.ShouldBe(before);
     }
 
+    // Un pago que no es de depósito no tiene comprobante que subir
+    [Fact]
+    public async Task Refuses_a_proof_for_a_card_payment()
+    {
+        await database.ExecuteAsync($"""
+            IF NOT EXISTS (SELECT 1 FROM dbo.PaymentMethods WHERE IDPaymentMethod = 201)
+                INSERT dbo.PaymentMethods (IDPaymentMethod, Code, Name, Kind) VALUES (201, N'TARJETA_PRUEBA', N'Tarjeta', N'Card');
+            UPDATE dbo.Payments SET IDPaymentMethod = 201 WHERE IDOrder = {_order};
+            DELETE FROM dbo.PaymentDeposits WHERE IDPayment IN (SELECT IDPayment FROM dbo.Payments WHERE IDOrder = {_order});
+            """);
+        var before = Directory.Exists(DatabaseApiFactory.ProofsDirectory) ? Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Length : 0;
+
+        var reply = await UploadAsync(_order, Png(), "DEP-CARD-1");
+
+        Code(reply).ShouldBe("NO_PENDING_DEPOSIT");
+        Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Length.ShouldBe(before);
+    }
+
     [Fact]
     public async Task Registers_one_proof_when_two_arrive_at_once()
     {

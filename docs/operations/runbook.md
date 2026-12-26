@@ -89,14 +89,15 @@ The backend warms the database up with a trivial query when it connects and agai
 
 ## Jobs and locks
 
-Jobs run inside the API process. Each `SP_Jobs_*` procedure takes a session `sp_getapplock`, so running two replicas is safe: the second one answers `Skipped`. A request stuck `InProgress` for more than 60 seconds is considered abandoned.
+The expiry jobs run inside the .NET API; the purge, the reconciliation and the proof sweep run inside the Express API. Each job takes a session `sp_getapplock`, so running two replicas is safe: the second one skips that turn. A request stuck `InProgress` for more than 60 seconds is considered abandoned.
 
 | What you see | What it means |
 |---|---|
-| `Job ran` at `info` with `expiredOrders` or `releasedReservations` above zero | Normal: unpaid orders were cancelled and their stock returned |
-| `Job failed` at `error`, repeated | The procedure raised an error (usually the database was unreachable). The job stays scheduled; read `GET /admin/system/jobs` for `lastError` and `consecutiveFailures` |
+| `unpaid orders expired` or `abandoned reservations released` at `info` (.NET) | Normal: unpaid orders were cancelled and stock returned |
+| `The order ... could not be expired` or `The job ... failed` at `error` (.NET), repeated | That order, or the database, needs attention. The job tries again at its next turn |
+| `Job failed` at `error`, repeated | Express jobs: the procedure raised an error (usually the database was unreachable). The job stays scheduled; read `GET /admin/system/jobs` for `lastError` and `consecutiveFailures` |
 | `Reconciliation found discrepancies` at `error` | Money or stock does not add up. Read `GET /admin/system/reconciliation` and the audit log entry of module `Reconciliation` before anything else |
-| Reservations never expire | `JOBS_ENABLED=false`, or the process cannot reach the database. To free them by hand: `EXEC dbo.SP_Jobs_ExpirePayments` |
+| Reservations never expire | `JOBS_ENABLED=false`, or the process cannot reach the database. Restart the .NET API with the jobs on: it runs them 5 seconds after starting |
 
 To stop the jobs of one instance (for example while restoring a backup) set `JOBS_ENABLED=false` and restart it; the other replicas keep running them.
 

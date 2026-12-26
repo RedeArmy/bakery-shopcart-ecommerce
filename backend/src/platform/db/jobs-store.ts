@@ -20,23 +20,6 @@ export function createSqlProofKeys(
 /** Adaptador SQL de los trabajos: el bloqueo de ejecución única y el trabajo mismo viven en SP_Jobs_*. */
 export function createSqlJobs(execute: ProcedureExecutor): Omit<JobsPort, 'sweepOrphanProofs'> {
   return {
-    async expirePayments(batchSize) {
-      const result = await execute(
-        'dbo.SP_Jobs_ExpirePayments',
-        [{ name: 'BatchSize', type: sql.Int, value: batchSize }],
-        [
-          { name: 'Outcome', type: sql.VarChar(10) },
-          { name: 'ExpiredOrders', type: sql.Int },
-          { name: 'ReleasedReservations', type: sql.Int },
-        ],
-      );
-      return {
-        outcome: result.output['Outcome'] as Outcome,
-        expiredOrders: Number(result.output['ExpiredOrders'] ?? 0),
-        releasedReservations: Number(result.output['ReleasedReservations'] ?? 0),
-      };
-    },
-
     async purgeExpired() {
       const result = await execute(
         'dbo.SP_Jobs_PurgeExpired',

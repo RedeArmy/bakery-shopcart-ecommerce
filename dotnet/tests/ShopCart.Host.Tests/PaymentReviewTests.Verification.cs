@@ -37,7 +37,6 @@ public sealed partial class PaymentReviewTests
     [Theory]
     [InlineData("unpaid", 17000, HttpStatusCode.OK, "NotPaid")]
     [InlineData("payment_in_progress", 17000, HttpStatusCode.OK, "NotPaid")]
-    [InlineData("paid", 100, HttpStatusCode.OK, "AmountMismatch")]
     [InlineData("paid", 0, HttpStatusCode.BadGateway, null)]
     [InlineData(null, 0, HttpStatusCode.BadGateway, null)]
     public async Task Coming_back_changes_nothing_without_a_matching_charge(string? status, long amount, HttpStatusCode expected, string? outcome)
