@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -62,7 +63,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   const key = (): string => `it-${runId}-${(counter += 1)}`;
   // La entrega se interpreta a las 00:00 de Guatemala (UTC-6): "hoy" es el día de Guatemala, no el de UTC, que desde las 18:00
   // locales ya es el siguiente y daría tiempo para un depósito
-  const today = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 10);
   // Delante de la aplicación va un registro de cada respuesta JSON: la última prueba las comprueba contra el contrato OpenAPI
   const recorder = createRecorder();
   const recorded = express();
@@ -404,19 +404,37 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
   }
 
-  const uploadProof = (
-    token: string,
-    idOrder: number,
+  // La subida y los intentos los sirve el backend .NET (su suite los prueba): aquí se ejecutan los procedimientos equivalentes para
+  // dejar un depósito en revisión, con su archivo en el volumen, y comprobar lo que Express hace después
+  const payerOf = (idOrder: number): string =>
+    `(SELECT IDUser FROM dbo.Orders WHERE IDOrder = ${idOrder})`;
+
+  async function registerProof(
+    order: { idOrder: number; idPayment: number },
     reference: string,
     amount: string,
     file = PNG,
-  ): Test =>
-    as(token, api().post(`/api/v1/orders/${idOrder}/payment/proofs`))
-      .set('Idempotency-Key', key())
-      .field('referenceNumber', reference)
-      .field('depositDate', today)
-      .field('depositedAmount', amount)
-      .attach('file', file, { filename: 'receipt.png', contentType: 'image/png' });
+  ): Promise<void> {
+    const storageKey = randomUUID();
+    await writeFile(join(storageDir, storageKey), file);
+    await rowsOf(
+      `DECLARE @user INT = ${payerOf(order.idOrder)}, @today DATE = SYSUTCDATETIME();
+       EXEC dbo.SP_Payments_RegisterProof @IDUser = @user, @IDPayment = ${order.idPayment}, @OriginalFileName = N'receipt.png',
+            @StorageKey = N'${storageKey}', @MimeType = N'image/png', @SizeBytes = ${file.length},
+            @Sha256Hash = '${createHash('sha256').update(file).digest('hex')}', @ReferenceNumber = N'${reference}',
+            @DepositDate = @today, @DepositedAmount = ${amount};
+       SELECT 1 AS Ok;`,
+    );
+  }
+
+  async function openAttempt(idOrder: number): Promise<number> {
+    const [attempt] = await rowsOf(
+      `DECLARE @user INT = ${payerOf(idOrder)}, @payment INT;
+       EXEC dbo.SP_Payments_CreateDepositAttempt @IDUser = @user, @IDOrder = ${idOrder}, @IdempotencyKey = N'${key()}', @IDPayment = @payment OUTPUT;
+       SELECT @payment AS IDPayment;`,
+    );
+    return num(attempt, 'IDPayment');
+  }
 
   beforeAll(async () => {
     storageDir = await mkdtemp(join(tmpdir(), 'shopcart-proofs-'));
@@ -484,11 +502,9 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   // --- Público y seguridad ----------------------------------------------------------------
 
   it('refuses a missing token, a wrong role, a missing idempotency key and an unknown route', async () => {
-    expect((await api().get('/api/v1/admin/payments/1/proofs/1')).status).toBe(401);
-    expect((await get(customerA.token, '/admin/payments/1/proofs/1')).status).toBe(403);
-    const noKey = await as(customerA.token, api().post('/api/v1/orders/1/payment/attempts')).send(
-      {},
-    );
+    expect((await api().post('/api/v1/admin/payments/1/approve')).status).toBe(401);
+    expect((await post(customerA.token, '/admin/payments/1/approve')).status).toBe(403);
+    const noKey = await as(operator, api().post('/api/v1/admin/payments/1/approve')).send({});
     expect(noKey.status).toBe(400);
     expect(str(noKey.body, 'error.code')).toBe('IDEMPOTENCY_KEY_REQUIRED');
     expect((await api().get('/api/v1/nope')).status).toBe(404);
@@ -582,61 +598,16 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     idOrderLine = num(list(detail.body, 'lines')[0], 'idOrderLine');
   });
 
-  it('keeps every order, payment and proof away from another customer', async () => {
+  it('keeps every order away from another customer', async () => {
     expect((await orderOf(customerB.token, first.idOrder)).status).toBe(404);
-    expect(
-      (await uploadProof(customerB.token, first.idOrder, `STOLEN-${runId}`, '200.00')).status,
-    ).toBe(404);
   });
 
-  it('rejects a file that is not an image or a PDF and a file above the limit', async () => {
-    const fake = await uploadProof(
-      customerA.token,
-      first.idOrder,
-      `FAKE-${runId}`,
-      '200.00',
-      Buffer.from('not an image at all'),
-    );
-    expect(fake.status).toBe(415);
-    expect(str(fake.body, 'error.code')).toBe('UNSUPPORTED_FILE_TYPE');
-    const big = await uploadProof(
-      customerA.token,
-      first.idOrder,
-      `BIG-${runId}`,
-      '200.00',
-      Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]),
-    );
-    expect(big.status).toBe(413);
-  });
-
-  it('registers the proof, puts the payment under review and serves the file only to its owner and to staff', async () => {
-    const proof = await uploadProof(customerA.token, first.idOrder, `REF-${runId}`, '200.00');
-    expect(proof.status).toBe(201);
-    const idProof = num(proof.body, 'idPaymentProof');
+  it('puts the payment under review once its proof is registered', async () => {
+    await registerProof(first, `REF-${runId}`, '200.00');
 
     const [payment] = await paymentsOf(customerA.token, first.idOrder);
     expect(num(payment, 'idPaymentStatus')).toBe(2);
     expect(list(payment, 'proofs')).toHaveLength(1);
-
-    const download = await get(
-      customerA.token,
-      `/orders/${first.idOrder}/payment/proofs/${idProof}`,
-    );
-    expect(download.status).toBe(200);
-    expect(download.headers['content-type']).toContain('image/png');
-    expect(download.headers['cache-control']).toContain('no-store');
-    expect(download.headers['content-security-policy']).toBe('sandbox');
-    expect(Buffer.from(download.body as Buffer)).toHaveLength(PNG.length);
-
-    expect(
-      (await get(customerB.token, `/orders/${first.idOrder}/payment/proofs/${idProof}`)).status,
-    ).toBe(404);
-    expect(
-      (await get(operator, `/admin/payments/${first.idPayment}/proofs/${idProof}`)).status,
-    ).toBe(200);
-    expect(
-      (await get(customerA.token, `/admin/payments/${first.idPayment}/proofs/${idProof}`)).status,
-    ).toBe(403);
   });
 
   it('lets an operator approve a deposit once', async () => {
@@ -683,10 +654,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
 
   it('lets an operator reject a deposit with a reason and the customer open another attempt', async () => {
     const order = await placeOrder(customerB, 1);
-    expect(
-      (await uploadProof(customerB.token, order.idOrder, `RJ-${runId}`, '100.00', OTHER_PNG))
-        .status,
-    ).toBe(201);
+    await registerProof(order, `RJ-${runId}`, '100.00', OTHER_PNG);
 
     const noReason = await post(operator, `/admin/payments/${order.idPayment}/reject`, {});
     expect(noReason.status).toBe(400);
@@ -699,12 +667,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(str(rejection, 'rejectionReason')).toBe('Blurry photo');
     expect(num(rejection, 'attemptsRejected')).toBe(1);
 
-    const attempt = await post(customerB.token, `/orders/${order.idOrder}/payment/attempts`, {});
-    expect(attempt.status).toBe(201);
-    expect(
-      (await uploadProof(customerB.token, order.idOrder, `RJ2-${runId}`, '100.00', OTHER_PNG))
-        .status,
-    ).toBe(201);
+    const idPayment = await openAttempt(order.idOrder);
+    await registerProof({ idOrder: order.idOrder, idPayment }, `RJ2-${runId}`, '100.00', OTHER_PNG);
   });
 
   // --- Administración ----------------------------------------------------------------------
@@ -879,12 +843,10 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       idMethod: idCash,
     });
 
-    // El pago queda pendiente, es de efectivo y no admite comprobante
+    // El pago queda pendiente y es de efectivo
     const payments = await paymentsOf(customerA.token, idOrder);
     expect(payments[0]?.['methodKind']).toBe('Cash');
     expect(payments[0]?.['statusName']).toBe('Pending');
-    const proof = await uploadProof(customerA.token, idOrder, `CASH-${runId}`, '1.00');
-    expect(proof.status).toBe(422);
 
     // Lo confirma quien atiende, no el cliente; confirmar dos veces no cambia nada
     expect(
@@ -925,7 +887,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       ),
     ].sort();
 
-    expect(recorder.responses.length).toBeGreaterThan(30);
+    expect(recorder.responses.length).toBeGreaterThan(15);
     expect(violations).toEqual([]);
   });
 });

@@ -23,11 +23,6 @@ export const paymentsEnvSchema = z.object({
   RECURRENTE_BASE_URL: z.url().default('https://app.recurrente.com/api'),
   PAYMENTS_CARD_ENABLED: z.enum(['true', 'false']).default('true'),
   PAYMENT_PROOFS_DIR: z.string().default('/data/payment-proofs'),
-  PAYMENT_PROOF_MAX_BYTES: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(5 * 1024 * 1024),
 });
 
 export type PaymentsEnv = z.infer<typeof paymentsEnvSchema>;

@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import { Readable } from 'node:stream';
 import express from 'express';
 import type { RequestHandler, Router } from 'express';
 import request from 'supertest';
@@ -7,19 +5,12 @@ import type { Response } from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createAuditRouter } from '../../src/modules/audit/index.js';
 import { createDashboardRouter } from '../../src/modules/dashboard/index.js';
-import { storedKeyOf } from '../../src/modules/payments/application/stored-key.js';
-import {
-  PaymentsService,
-  createPaymentsRouter,
-  safeFileName,
-} from '../../src/modules/payments/index.js';
+import { createPaymentsRouter } from '../../src/modules/payments/index.js';
 import { requireRole } from '../../src/platform/http/authentication.js';
 import { createErrorHandler } from '../../src/platform/http/error-handler.js';
 import type { RouteKit } from '../../src/platform/http/route-kit.js';
 import { camelKey, camelRow, toPage } from '../../src/platform/http/serialise.js';
 import { createLogger } from '../../src/platform/logging/logger.js';
-import { detectProofMime } from '../../src/platform/storage/file-signature.js';
-import type { FileStoragePort } from '../../src/platform/storage/local-disk-storage.js';
 import { AppError } from '../../src/shared-kernel/index.js';
 
 const logger = createLogger({ LOG_LEVEL: 'silent', NODE_ENV: 'test' });
@@ -49,7 +40,6 @@ const kit: RouteKit = {
   rateLimit: () => passThrough,
   idempotent: () => passThrough,
   role: requireRole,
-  proofMaxBytes: 1024,
 };
 
 interface Call {
@@ -88,8 +78,6 @@ function appWith(router: Router): express.Express {
 }
 
 const as = (user: string) => ({ 'X-Test-User': user });
-const codeOf = (response: { body: unknown }): string =>
-  (response.body as { error: { code: string } }).error.code;
 
 describe('serialisation helpers', () => {
   it.each([
@@ -168,22 +156,6 @@ describe('serialisation helpers', () => {
       total: 7,
     });
     expect(toPage([], 1, 20).total).toBe(0);
-  });
-
-  it('detects JPEG, PNG and PDF by their first bytes and refuses anything else', () => {
-    expect(detectProofMime(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
-    expect(detectProofMime(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(
-      'image/png',
-    );
-    expect(detectProofMime(Buffer.from('%PDF-1.7'))).toBe('application/pdf');
-    expect(detectProofMime(Buffer.from('MZ executable'))).toBeNull();
-    expect(detectProofMime(Buffer.alloc(0))).toBeNull();
-  });
-
-  it('cleans a file name so it is safe in a header', () => {
-    expect(safeFileName('../../etc/passwd')).toBe('passwd');
-    expect(safeFileName('a"b\r\n.png')).toBe('a_b__.png');
-    expect(safeFileName('...')).toBe('proof');
   });
 });
 
@@ -303,151 +275,11 @@ describe('dashboard routes', () => {
   });
 });
 
-describe('stored idempotency key', () => {
-  it('mixes the customer so two customers never collide', () => {
-    expect(storedKeyOf(7, 'key-0001-abcd')).not.toBe(storedKeyOf(8, 'key-0001-abcd'));
-    // El backend .NET calcula la misma: sha256 de "7:key-0001-abcd"
-    expect(storedKeyOf(7, 'key-0001-abcd')).toBe(
-      createHash('sha256').update('7:key-0001-abcd').digest('hex'),
-    );
-  });
-});
-
 describe('payments', () => {
-  const png = Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    Buffer.alloc(32),
-  ]);
-
-  function memoryStorage(): { storage: FileStoragePort; files: Map<string, Buffer> } {
-    const files = new Map<string, Buffer>();
-    return {
-      files,
-      storage: {
-        save: (key, data) => {
-          files.set(key, data);
-          return Promise.resolve();
-        },
-        open: (key) => Readable.from(files.get(key) ?? Buffer.alloc(0)),
-        remove: (key) => {
-          files.delete(key);
-          return Promise.resolve();
-        },
-      },
-    };
-  }
-
-  const openPayment = {
-    idPayment: 11,
-    idPaymentStatus: 1,
-    idPaymentMethod: 2,
-    proofs: [{ idPaymentProof: 5 }],
-  };
-  const fields = { referenceNumber: 'REF-1', depositDate: '2030-06-01', depositedAmount: '200.00' };
-
   function build(answers: Record<string, unknown>) {
     const { repository, calls } = fake(answers);
-    const { storage, files } = memoryStorage();
-    const service = new PaymentsService(repository, storage);
-    return { app: appWith(createPaymentsRouter(kit, repository, service)), calls, files };
+    return { app: appWith(createPaymentsRouter(kit, repository)), calls };
   }
-
-  const upload = (app: express.Express, user: string, file: Buffer = png) =>
-    request(app)
-      .post('/orders/4/payment/proofs')
-      .set(as(user))
-      .field('referenceNumber', fields.referenceNumber)
-      .field('depositDate', fields.depositDate)
-      .field('depositedAmount', fields.depositedAmount)
-      .attach('file', file, { filename: 'receipt.png', contentType: 'image/png' });
-
-  it('stores the proof under an opaque key and registers it against the open deposit', async () => {
-    const { app, calls, files } = build({ paymentsOfOrder: [openPayment], registerProof: 5 });
-    const response = await upload(app, '7:Customer');
-    expect(response.status).toBe(201);
-    expect(response.body).toEqual({ idPaymentProof: 5, idPayment: 11 });
-    const registered = calls.find((call) => call.method === 'registerProof')?.args[0] as {
-      storageKey: string;
-      mimeType: string;
-      sha256: string;
-      userId: number;
-    };
-    expect(registered.userId).toBe(7);
-    expect(registered.mimeType).toBe('image/png');
-    expect(registered.storageKey).toMatch(/^[0-9a-f-]{36}$/);
-    expect(registered.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(files.has(registered.storageKey)).toBe(true);
-  });
-
-  it('refuses a file that is not an image or a PDF before saving anything', async () => {
-    const { app, files } = build({ paymentsOfOrder: [openPayment] });
-    const response = await upload(app, '7:Customer', Buffer.from('MZ not an image'));
-    expect(response.status).toBe(415);
-    expect(codeOf(response)).toBe('UNSUPPORTED_FILE_TYPE');
-    expect(files.size).toBe(0);
-  });
-
-  it('refuses a proof when no deposit is waiting for it and when the file is missing', async () => {
-    const { app } = build({ paymentsOfOrder: [{ ...openPayment, idPaymentStatus: 3 }] });
-    const noDeposit = await upload(app, '7:Customer');
-    expect(noDeposit.status).toBe(422);
-    expect(codeOf(noDeposit)).toBe('NO_PENDING_DEPOSIT');
-    const noFile = await request(app)
-      .post('/orders/4/payment/proofs')
-      .set(as('7:Customer'))
-      .field('referenceNumber', 'R')
-      .field('depositDate', '2030-06-01')
-      .field('depositedAmount', '1.00');
-    expect(noFile.status).toBe(400);
-  });
-
-  it('answers 413 for a file above the limit', async () => {
-    const { app } = build({ paymentsOfOrder: [openPayment] });
-    const big = await upload(app, '7:Customer', Buffer.concat([png, Buffer.alloc(2048)]));
-    expect(big.status).toBe(413);
-    expect(codeOf(big)).toBe('PAYLOAD_TOO_LARGE');
-  });
-
-  it('deletes the stored file when the database refuses the proof', async () => {
-    const { repository } = fake({ paymentsOfOrder: [openPayment] });
-    const failing = new Proxy(repository, {
-      get: (target, property: string) =>
-        property === 'registerProof'
-          ? () => Promise.reject(new AppError(409, 'REFERENCE_ALREADY_USED', 'used'))
-          : (target as Record<string, unknown>)[property],
-    });
-    const { storage, files } = memoryStorage();
-    const app = appWith(createPaymentsRouter(kit, failing, new PaymentsService(failing, storage)));
-    const response = await upload(app, '7:Customer');
-    expect(response.status).toBe(409);
-    expect(files.size).toBe(0);
-  });
-
-  it('serves a proof inline with private headers, only through the order of the caller', async () => {
-    const { repository } = fake({
-      paymentsOfOrder: [openPayment],
-      getProof: {
-        storageKey: 'a1b2c3d4-0000-4000-8000-000000000001',
-        mimeType: 'image/png',
-        originalFileName: 'receipt.png',
-        sizeBytes: png.length,
-      },
-    });
-    const { storage, files } = memoryStorage();
-    files.set('a1b2c3d4-0000-4000-8000-000000000001', png);
-    const app = appWith(
-      createPaymentsRouter(kit, repository, new PaymentsService(repository, storage)),
-    );
-    const response = await request(app).get('/orders/4/payment/proofs/5').set(as('7:Customer'));
-    expect(response.status).toBe(200);
-    expect(response.headers['content-type']).toContain('image/png');
-    expect(response.headers['cache-control']).toBe('private, no-store');
-    expect(response.headers['content-disposition']).toBe('inline; filename="receipt.png"');
-    expect(response.headers['x-content-type-options']).toBe('nosniff');
-    expect(response.headers['content-security-policy']).toBe('sandbox');
-    const unknown = await request(app).get('/orders/4/payment/proofs/99').set(as('7:Customer'));
-    expect(unknown.status).toBe(404);
-  });
 
   it('keeps the review and the refunds in the hands of the right roles', async () => {
     const { app, calls } = build({
@@ -455,7 +287,6 @@ describe('payments', () => {
       confirmCash: 'Approved',
       reject: 'Rejected',
       markRefund: undefined,
-      createAttempt: { idPayment: 12, expiresAt: 'x' },
     });
     expect(
       (await request(app).post('/admin/payments/11/approve').set(as('2:Operator')).send({})).body,
@@ -501,15 +332,5 @@ describe('payments', () => {
       ).status,
     ).toBe(200);
     expect(calls.at(-1)).toEqual({ method: 'markRefund', args: [1, 8, 'Processed', 'T'] });
-
-    const attempt = await request(app)
-      .post('/orders/4/payment/attempts')
-      .set(as('7:Customer'))
-      .set('Idempotency-Key', 'key-0001-abcd')
-      .send({});
-    expect(attempt.status).toBe(201);
-    expect(calls.find((call) => call.method === 'createAttempt')?.args[2] as string).toMatch(
-      /^[0-9a-f]{64}$/,
-    );
   });
 });

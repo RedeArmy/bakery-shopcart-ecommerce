@@ -238,9 +238,12 @@ public sealed class PaymentReadsTests(ShopCartDatabaseFixture database) : IAsync
     public async Task The_application_account_reads_what_the_payment_screens_show(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
-    [Fact]
-    public async Task The_application_account_cannot_read_where_a_proof_is_stored() =>
-        (await database.AsApplicationAsync("SELECT StorageKey FROM dbo.PaymentProofs")).ShouldNotBeNull().ShouldContain("denied");
+    // Desde que .NET sirve las descargas lee la clave de cada archivo (V0063); un comprobante registrado sigue sin poder cambiarse
+    [Theory]
+    [InlineData("UPDATE dbo.PaymentProofs SET StorageKey = StorageKey WHERE 1 = 0")]
+    [InlineData("DELETE FROM dbo.PaymentProofs WHERE 1 = 0")]
+    public async Task The_application_account_cannot_change_a_registered_proof(string statement) =>
+        (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 
     private static string Token(int user, string role) => TestTokens.Sign(subject: user.ToString(CultureInfo.InvariantCulture), role: role);
 

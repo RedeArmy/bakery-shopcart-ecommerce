@@ -1,27 +1,12 @@
 import { Router } from 'express';
-import type { Response } from 'express';
 import { z } from 'zod';
 import { requireUser } from '../../../platform/http/authentication.js';
 import type { RouteKit } from '../../../platform/http/route-kit.js';
-import { positiveInt, money } from '../../../platform/http/serialise.js';
-import type { Row } from '../../../platform/http/serialise.js';
-import { createSingleFileUpload } from '../../../platform/http/upload.js';
-import { unwrap } from '../../../platform/http/unwrap.js';
+import { positiveInt } from '../../../platform/http/serialise.js';
 import { POLICIES } from '../../../platform/rate-limit/rate-limit.js';
-import { AppError } from '../../../shared-kernel/index.js';
-import type { PaymentsService, ProofDownload } from '../application/payments-service.js';
 import type { PaymentsRepository } from '../application/payments-repository.js';
-import { storedKeyOf } from '../application/stored-key.js';
 
 const idParam = z.object({ id: positiveInt });
-const proofParams = z.object({ id: positiveInt, proofId: positiveInt });
-
-const proofFields = z.object({
-  referenceNumber: z.string().trim().min(1).max(40),
-  depositDate: z.iso.date(),
-  depositedAmount: money,
-});
-const attemptBody = z.object({ idBankAccount: positiveInt.nullish() }).default({});
 const rejectBody = z.object({ reason: z.string().trim().min(1).max(250) });
 
 const refundBody = z.object({
@@ -29,108 +14,14 @@ const refundBody = z.object({
   externalReference: z.string().trim().max(80).nullish(),
 });
 
-/** Cabeceras de una descarga privada: se muestra en el navegador, sin guardarse en cachés compartidas ni adivinar el tipo. */
-function sendProof(res: Response, proof: ProofDownload): void {
-  res.setHeader('Content-Type', proof.mimeType);
-  res.setHeader('Content-Length', String(proof.sizeBytes));
-  res.setHeader('Content-Disposition', `inline; filename="${proof.fileName}"`);
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  // El archivo lo subió un cliente: si un navegador lo abre como página, sin guiones ni acceso al origen (ADR-0018)
-  res.setHeader('Content-Security-Policy', 'sandbox');
-  proof.stream.on('error', () => {
-    // El archivo desapareció del disco después de que la base de datos lo conocía: se corta la respuesta
-    res.destroy();
-  });
-  proof.stream.pipe(res);
-}
-
-export function createPaymentsRouter(
-  kit: RouteKit,
-  repository: PaymentsRepository,
-  service: PaymentsService,
-): Router {
+export function createPaymentsRouter(kit: RouteKit, repository: PaymentsRepository): Router {
   const router = Router();
   const write = kit.rateLimit(POLICIES.authenticatedWrite);
-  const customer = [kit.authenticate, kit.role('Customer')];
   const staff = [kit.authenticate, kit.role('Operator', 'Administrator')];
   const administrator = [kit.authenticate, kit.role('Administrator')];
   const required = kit.idempotent({ required: true });
 
-  // --- Cliente ---------------------------------------------------------------------------
-
-  // Después de un rechazo el depósito es terminal: el cliente abre otro intento para el mismo pedido
-  router.post('/orders/:id/payment/attempts', ...customer, write, required, async (req, res) => {
-    const user = requireUser(req);
-    const { id } = idParam.parse(req.params);
-    const body = attemptBody.parse(req.body);
-    const attempt = await repository.createAttempt(
-      user.idUser,
-      id,
-      storedKeyOf(user.idUser, req.header('Idempotency-Key') ?? ''),
-      body.idBankAccount ?? null,
-    );
-    res.status(201).json(attempt);
-  });
-
-  router.post(
-    '/orders/:id/payment/proofs',
-    ...customer,
-    kit.rateLimit(POLICIES.proofUpload),
-    createSingleFileUpload('file', kit.proofMaxBytes),
-    required,
-    async (req, res) => {
-      const user = requireUser(req);
-      const { id } = idParam.parse(req.params);
-      const fields = proofFields.parse(req.body);
-      if (req.file === undefined) {
-        throw new AppError(400, 'VALIDATION_ERROR', 'The file field is required');
-      }
-      const stored = unwrap(
-        await service.uploadProof({
-          userId: user.idUser,
-          idOrder: id,
-          file: { buffer: req.file.buffer, originalName: req.file.originalname },
-          ...fields,
-        }),
-      );
-      res.status(201).json(stored);
-    },
-  );
-
-  router.get(
-    '/orders/:id/payment/proofs/:proofId',
-    ...customer,
-    kit.rateLimit({ name: 'proof-download', limit: 30, windowMs: 60_000 }),
-    async (req, res) => {
-      const user = requireUser(req);
-      const { id, proofId } = proofParams.parse(req.params);
-      // El comprobante se busca entre los pagos del pedido: si el pedido no es suyo el procedimiento ya respondió 404
-      const payments = await repository.paymentsOfOrder(user.idUser, false, id);
-      const owner = payments.find((payment) =>
-        ((payment['proofs'] as Row[] | undefined) ?? []).some(
-          (proof) => proof['idPaymentProof'] === proofId,
-        ),
-      );
-      if (owner === undefined) throw new AppError(404, 'NOT_FOUND', 'Proof not found');
-      sendProof(
-        res,
-        await service.download(user.idUser, false, owner['idPayment'] as number, proofId),
-      );
-    },
-  );
-
   // --- Personal --------------------------------------------------------------------------
-
-  router.get(
-    '/admin/payments/:id/proofs/:proofId',
-    ...staff,
-    kit.rateLimit({ name: 'proof-download', limit: 30, windowMs: 60_000 }),
-    async (req, res) => {
-      const { id, proofId } = proofParams.parse(req.params);
-      sendProof(res, await service.download(requireUser(req).idUser, true, id, proofId));
-    },
-  );
 
   router.post(
     '/admin/payments/:id/approve',

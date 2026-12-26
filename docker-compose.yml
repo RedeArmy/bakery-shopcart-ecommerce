@@ -59,6 +59,33 @@ services:
     cap_drop:
       - ALL
 
+  # Entrega el volumen de los comprobantes al usuario de la imagen de .NET (1654), que es quien los guarda y los lee. El de Express
+  # entra en su grupo solo para listar y borrar los huérfanos: los archivos siguen siendo 0600. El archivo .owned evita que Docker
+  # vuelva a copiar el dueño de la imagen sobre un volumen vacío
+  proofs-init:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    # cspell:ignore FOWNER
+    user: '0:0'
+    network_mode: none
+    command:
+      - sh
+      - -c
+      - chown -R 1654:1654 /data/payment-proofs && chmod 0770 /data/payment-proofs && touch /data/payment-proofs/.owned
+    restart: 'no'
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    volumes:
+      - payment-proofs:/data/payment-proofs
+
   backend:
     build:
       context: .
@@ -66,6 +93,10 @@ services:
     depends_on:
       db-migrate:
         condition: service_completed_successfully
+      proofs-init:
+        condition: service_completed_successfully
+    group_add:
+      - '1654'
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
@@ -85,7 +116,6 @@ services:
       JOB_PURGE_HOURS: ${JOB_PURGE_HOURS:-}
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
       PAYMENT_PROOFS_DIR: /data/payment-proofs
-      PAYMENT_PROOF_MAX_BYTES: ${PAYMENT_PROOF_MAX_BYTES:-5242880}
       RECURRENTE_PUBLIC_KEY: ${RECURRENTE_PUBLIC_KEY:-}
       RECURRENTE_SECRET_KEY: ${RECURRENTE_SECRET_KEY:-}
       RECURRENTE_WEBHOOK_SECRET: ${RECURRENTE_WEBHOOK_SECRET:-}
@@ -120,8 +150,12 @@ services:
     depends_on:
       db-migrate:
         condition: service_completed_successfully
+      proofs-init:
+        condition: service_completed_successfully
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      PAYMENT_PROOFS_DIR: /data/payment-proofs
+      PAYMENT_PROOF_MAX_BYTES: ${PAYMENT_PROOF_MAX_BYTES:-5242880}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}
@@ -144,8 +178,10 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
       # Vacío: no se exporta telemetría. Con un colector (perfil observability) se apunta aquí
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
-    # La imagen no escribe en disco: el sistema de archivos es de solo lectura
+    # El sistema de archivos es de solo lectura: solo escribe en el volumen de los comprobantes
     read_only: true
+    volumes:
+      - payment-proofs:/data/payment-proofs
     tmpfs:
       - /tmp
     security_opt:

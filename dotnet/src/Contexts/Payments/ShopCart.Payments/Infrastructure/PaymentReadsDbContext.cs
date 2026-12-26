@@ -66,6 +66,8 @@ internal sealed class ProofRow
 
     public string MimeType { get; init; } = string.Empty;
 
+    public string StorageKey { get; init; } = string.Empty;
+
     public int SizeBytes { get; init; }
 
     public DateTime UploadedAt { get; init; }
@@ -124,7 +126,7 @@ internal sealed class SettingRow
 
 /// <summary>
 /// Lectura de los pagos. Solo describe las columnas que el rol de lectura tiene concedidas (V0062 y anteriores); las escrituras de los
-/// depósitos, el efectivo y los reembolsos siguen en Express.
+/// depósitos, el efectivo y los reembolsos no pasan por aquí.
 /// </summary>
 internal sealed class PaymentReadsDbContext(DbContextOptions<PaymentReadsDbContext> options) : DbContext(options)
 {

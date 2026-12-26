@@ -1,21 +1,16 @@
-import { createReadStream } from 'node:fs';
-import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Readable } from 'node:stream';
 
-/** Puerto del almacenamiento de archivos privados (comprobantes): el disco hoy, otro adaptador mañana (ADR-0018). */
-export interface FileStoragePort {
-  save(key: string, data: Buffer): Promise<void>;
-  open(key: string): Readable;
+/**
+ * Lo que la limpieza de huérfanos hace con el volumen de comprobantes (ADR-0018): saber qué archivos llevan tiempo guardados y
+ * borrarlos. Guardar y leer es del backend .NET.
+ */
+export interface SweptStorage {
+  listOlderThan(cutoff: Date): Promise<string[]>;
   remove(key: string): Promise<void>;
 }
 
-/** Lo que además necesita la limpieza de huérfanos: saber qué archivos llevan tiempo guardados. */
-export interface SweptStorage extends FileStoragePort {
-  listOlderThan(cutoff: Date): Promise<string[]>;
-}
-
-// Solo claves con forma de UUID: el nombre que elige el cliente jamás forma parte de una ruta del disco
+// Solo claves con forma de UUID: lo que no la tenga no es un comprobante y no se toca
 const STORAGE_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function createLocalDiskStorage(directory: string): SweptStorage {
@@ -24,17 +19,10 @@ export function createLocalDiskStorage(directory: string): SweptStorage {
     return join(directory, key);
   };
   return {
-    async save(key, data) {
-      const path = pathOf(key);
-      await mkdir(directory, { recursive: true });
-      // wx: nunca sobrescribe un archivo existente
-      await writeFile(path, data, { flag: 'wx', mode: 0o600 });
-    },
-    open: (key) => createReadStream(pathOf(key)),
-    // force: borrar lo que no existe no es un error (compensación tras un fallo de la base de datos)
+    // force: borrar lo que no existe no es un error (otra instancia pudo adelantarse)
     remove: (key) => rm(pathOf(key), { force: true }),
     async listOlderThan(cutoff) {
-      // Sin directorio todavía no hay archivos; y lo que no tenga forma de clave no es nuestro y no se toca
+      // Sin directorio todavía no hay archivos
       const names = await readdir(directory).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw error;

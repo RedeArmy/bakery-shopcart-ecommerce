@@ -96,55 +96,6 @@ const cases: Case[] = [
   // Pedidos
   // Pagos
   [
-    'paymentsOfOrder',
-    (e) => createSqlPaymentsRepository(e).paymentsOfOrder(1, false, 2),
-    'dbo.SP_Payments_GetByOrder',
-    ['IDActor', 'AsStaff', 'IDOrder'],
-  ],
-  [
-    'registerProof',
-    (e) =>
-      createSqlPaymentsRepository(e).registerProof({
-        userId: 1,
-        idPayment: 2,
-        originalFileName: 'a',
-        storageKey: 'k',
-        mimeType: 'image/png',
-        sizeBytes: 1,
-        sha256: 'h',
-        referenceNumber: 'r',
-        depositDate: '2030-06-01',
-        depositedAmount: '1.00',
-      }),
-    'dbo.SP_Payments_RegisterProof',
-    [
-      'IDUser',
-      'IDPayment',
-      'OriginalFileName',
-      'StorageKey',
-      'MimeType',
-      'SizeBytes',
-      'Sha256Hash',
-      'ReferenceNumber',
-      'DepositDate',
-      'DepositedAmount',
-    ],
-    ['IDPaymentProof'],
-  ],
-  [
-    'getProof',
-    (e) => createSqlPaymentsRepository(e).getProof(1, false, 2, 3),
-    'dbo.SP_Payments_GetProof',
-    ['IDActor', 'AsStaff', 'IDPayment', 'IDPaymentProof'],
-  ],
-  [
-    'createAttempt',
-    (e) => createSqlPaymentsRepository(e).createAttempt(1, 2, 'k', null),
-    'dbo.SP_Payments_CreateDepositAttempt',
-    ['IDUser', 'IDOrder', 'IdempotencyKey', 'IDBankAccount'],
-    ['IDPayment', 'ExpiresAt'],
-  ],
-  [
     'approve',
     (e) => createSqlPaymentsRepository(e).approve(1, 2),
     'dbo.SP_Payments_ApproveDeposit',

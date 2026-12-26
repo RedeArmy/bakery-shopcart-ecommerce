@@ -6,6 +6,8 @@ namespace ShopCart.Host.Tests;
 /// <summary>El Host real apuntando a la base de pruebas con el esquema completo.</summary>
 public sealed class DatabaseApiFactory(string connectionString, string? staffSecondFactor = null) : WebApplicationFactory<Program>
 {
+    public static string ProofsDirectory { get; } = Path.Combine(Path.GetTempPath(), "shopcart-proofs-tests");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting("ConnectionStrings:ShopCart", connectionString)
@@ -14,5 +16,7 @@ public sealed class DatabaseApiFactory(string connectionString, string? staffSec
             .UseSetting("MFA_ENCRYPTION_KEY", TestTokens.MfaKey)
             // Las pruebas no salen a internet: la comprobación de contraseñas filtradas se prueba aparte, con un servicio simulado
             .UseSetting("BREACHED_PASSWORD_CHECK", "off")
-            .UseSetting("STAFF_SECOND_FACTOR", staffSecondFactor ?? "required");
+            .UseSetting("STAFF_SECOND_FACTOR", staffSecondFactor ?? "required")
+            // Los comprobantes van a una carpeta temporal y no al volumen de la imagen
+            .UseSetting("PAYMENT_PROOFS_DIR", ProofsDirectory);
 }

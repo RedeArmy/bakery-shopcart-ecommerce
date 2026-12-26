@@ -139,11 +139,31 @@ public static partial class IdempotencyFilter
     // La huella cubre método, ruta y cuerpo: la misma llave con otro contenido es un error y no un reintento
     private static async Task<string> HashAsync(HttpRequest request)
     {
+        if (request.HasFormContentType)
+        {
+            return await HashFormAsync(request);
+        }
+
         request.EnableBuffering();
         using var content = new MemoryStream();
         await content.WriteAsync(Encoding.UTF8.GetBytes($"{request.Method}\n{request.Path.Value}\n"));
         await request.Body.CopyToAsync(content);
         request.Body.Position = 0;
         return Convert.ToHexStringLower(SHA256.HashData(content.ToArray()));
+    }
+
+    // En un formulario el separador cambia en cada envío: la huella cubre sus campos y la de cada archivo (docs/api/conventions.md)
+    private static async Task<string> HashFormAsync(HttpRequest request)
+    {
+        var form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
+        List<string[]> parts = [[request.Method, request.Path.Value ?? string.Empty]];
+        parts.AddRange(form.OrderBy(field => field.Key, StringComparer.Ordinal).Select(field => new[] { field.Key, field.Value.ToString() }));
+        foreach (var file in form.Files.OrderBy(file => file.Name, StringComparer.Ordinal))
+        {
+            await using var stream = file.OpenReadStream();
+            parts.Add([file.Name, Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, request.HttpContext.RequestAborted))]);
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(parts)));
     }
 }

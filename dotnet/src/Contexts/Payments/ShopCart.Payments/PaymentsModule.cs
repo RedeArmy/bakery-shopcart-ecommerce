@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Payments.Features;
 using ShopCart.Payments.Features.CreateBankAccount;
+using ShopCart.Payments.Features.CreateDepositAttempt;
 using ShopCart.Payments.Features.CreatePaymentMethod;
 using ShopCart.Payments.Features.DeactivatePaymentMethod;
+using ShopCart.Payments.Features.DownloadProof;
 using ShopCart.Payments.Features.GetOrderPayments;
 using ShopCart.Payments.Features.ListActiveBankAccounts;
 using ShopCart.Payments.Features.ListBankAccounts;
@@ -17,6 +19,7 @@ using ShopCart.Payments.Features.ListPaymentMethods;
 using ShopCart.Payments.Features.ListRefunds;
 using ShopCart.Payments.Features.UpdateBankAccount;
 using ShopCart.Payments.Features.UpdatePaymentMethod;
+using ShopCart.Payments.Features.UploadProof;
 using ShopCart.Payments.Infrastructure;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
@@ -40,6 +43,11 @@ public static class PaymentsModule
         services.AddScoped<IQueryHandler<ListDepositsQuery, PagedResult<DepositQueueItemResponse>>, ListDepositsHandler>();
         services.AddScoped<IQueryHandler<ListCashPaymentsQuery, PagedResult<CashQueueItemResponse>>, ListCashPaymentsHandler>();
         services.AddScoped<IQueryHandler<ListRefundsQuery, IReadOnlyList<RefundResponse>>, ListRefundsHandler>();
+        services.AddSingleton<ProofFiles>();
+        services.AddScoped<DepositWriter>();
+        services.AddScoped<ICommandHandler<CreateDepositAttemptCommand, DepositAttemptResponse>, CreateDepositAttemptHandler>();
+        services.AddScoped<ICommandHandler<UploadProofCommand, ProofStoredResponse>, UploadProofHandler>();
+        services.AddScoped<IQueryHandler<DownloadProofQuery, ProofFileResponse?>, DownloadProofHandler>();
         services.AddScoped<PaymentMethodWriter>();
         services.AddScoped<IQueryHandler<ListPaymentMethodsQuery, IReadOnlyList<PaymentMethodResponse>>, ListPaymentMethodsHandler>();
         services.AddScoped<ICommandHandler<CreatePaymentMethodCommand, PaymentMethodIdResponse>, CreatePaymentMethodHandler>();
@@ -83,6 +91,9 @@ public static class PaymentsModule
         ListDepositsEndpoint.Map(payments);
         ListCashPaymentsEndpoint.Map(payments);
         ListRefundsEndpoint.Map(payments);
+        CreateDepositAttemptEndpoint.Map(payments, WriteRequests.Policy);
+        UploadProofEndpoint.Map(payments);
+        DownloadProofEndpoint.Map(payments);
         return routes;
     }
 }
