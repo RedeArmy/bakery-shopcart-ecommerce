@@ -173,7 +173,7 @@ describe('administration routes', () => {
   });
 
   it('shows the state of the jobs and the current reconciliation discrepancies to an administrator only', async () => {
-    const status = [{ name: 'expirePayments', runs: 3, lastOutcome: 'Ran' }] as never;
+    const status = [{ name: 'purgeExpired', runs: 3, lastOutcome: 'Ran' }] as never;
     const { repository, calls } = fake({
       reconciliation: [{ source: 'Amounts', check: 'RefundsExceedPayment', entityKey: '9' }],
     });

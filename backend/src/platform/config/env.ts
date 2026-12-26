@@ -33,12 +33,8 @@ const envSchema = z
     // En una rotación, la llave que se retira: sigue verificando los tokens ya emitidos y se quita al pasar su vida (15 minutos)
     JWT_ACCESS_SECRET_PREVIOUS: z.preprocess(blankToUndefined, z.string().min(24).optional()),
 
-    // Trabajos de fondo (vencimiento, purga, conciliación). Un valor vacío del .env significa "el predeterminado"
+    // Trabajos de fondo (purga, conciliación). Un valor vacío del .env significa "el predeterminado"
     JOBS_ENABLED: z.preprocess(blankToUndefined, z.stringbool().default(true)),
-    JOB_EXPIRE_SECONDS: z.preprocess(
-      blankToUndefined,
-      z.coerce.number().int().min(10).max(3600).default(60),
-    ),
     JOB_PURGE_HOURS: z.preprocess(
       blankToUndefined,
       z.coerce.number().int().min(1).max(168).default(24),

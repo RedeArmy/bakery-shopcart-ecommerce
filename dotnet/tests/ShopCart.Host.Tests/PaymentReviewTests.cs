@@ -35,11 +35,16 @@ public sealed partial class PaymentReviewTests(ShopCartDatabaseFixture database)
         DELETE FROM dbo.Refunds WHERE IDPayment IN (SELECT IDPayment FROM @payments);
         DELETE FROM dbo.PaymentDeposits WHERE IDPayment IN (SELECT IDPayment FROM @payments);
         DELETE FROM dbo.Payments WHERE IDPayment IN (SELECT IDPayment FROM @payments);
-        DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT IDReservation FROM dbo.Reservations WHERE IDOrder IN (SELECT IDOrder FROM @orders));
-        DELETE FROM dbo.Reservations WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DECLARE @reservations TABLE (IDReservation INT PRIMARY KEY);
+        INSERT @reservations SELECT IDReservation FROM dbo.Reservations
+          WHERE IDUser IN (SELECT IDUser FROM dbo.Users WHERE Email LIKE N'%@revision.test');
+        DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT IDReservation FROM @reservations);
+        DELETE FROM dbo.Reservations WHERE IDReservation IN (SELECT IDReservation FROM @reservations);
+        DELETE FROM dbo.CouponUsages WHERE IDOrder IN (SELECT IDOrder FROM @orders);
         DELETE FROM dbo.Carts WHERE IDUser IN (SELECT IDUser FROM dbo.Users WHERE Email LIKE N'%@revision.test');
         DELETE FROM dbo.OrderLines WHERE IDOrder IN (SELECT IDOrder FROM @orders);
         DELETE FROM dbo.Orders WHERE IDOrder IN (SELECT IDOrder FROM @orders);
+        DELETE FROM dbo.Coupons WHERE Code LIKE N'REV%';
         """;
 
     private const string Deposit = "Deposit";

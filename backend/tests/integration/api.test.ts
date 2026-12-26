@@ -674,26 +674,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     );
   });
 
-  it('expires an unpaid order with the job runner against the database and reports the state of the jobs', async () => {
-    const order = await placeOrder(customerB, 1);
-    const before = await onHandOf(idVariant);
-    // Se vence el plazo del pago como si hubiera pasado el tiempo
-    await admin.query(
-      `UPDATE dbo.Payments SET ExpiresAt = DATEADD(HOUR, -1, SYSUTCDATETIME()) WHERE IDPayment = ${order.idPayment}`,
-    );
-
-    const expire = await container.jobs.runNow('expirePayments');
-    expect(expire.lastOutcome).toBe('Ran');
-    expect(expire.lastCounts?.['expiredOrders']).toBeGreaterThanOrEqual(1);
-    const cancelled = await orderOf(customerB.token, order.idOrder);
-    expect(str(cancelled.body, 'statusName')).toBe('Cancelled');
-    expect(str((await paymentsOf(customerB.token, order.idOrder))[0], 'statusName')).toBe(
-      'Expired',
-    );
-    // Lo reservado volvió: el stock físico no cambió porque nunca se pagó
-    const after = await onHandOf(idVariant);
-    expect(after).toBe(before);
-
+  it('runs the jobs against the database and reports their state', async () => {
     expect((await container.jobs.runNow('purgeExpired')).lastOutcome).toBe('Ran');
     expect((await container.jobs.runNow('reconcileAmounts')).lastOutcome).toBe('Ran');
 
@@ -718,12 +699,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect((await get(customerB.token, '/admin/system/jobs')).status).toBe(403);
     const jobs = await get(administrator, '/admin/system/jobs');
     const names = (jobs.body as Json[]).map((job) => job['name']);
-    expect(names).toEqual([
-      'expirePayments',
-      'purgeExpired',
-      'reconcileAmounts',
-      'sweepOrphanProofs',
-    ]);
+    expect(names).toEqual(['purgeExpired', 'reconcileAmounts', 'sweepOrphanProofs']);
     expect(num((jobs.body as Json[])[0], 'runs')).toBeGreaterThanOrEqual(1);
     const reconciliation = await get(administrator, '/admin/system/reconciliation');
     expect(reconciliation.status).toBe(200);

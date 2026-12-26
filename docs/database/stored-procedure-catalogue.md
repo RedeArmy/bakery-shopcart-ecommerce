@@ -192,7 +192,7 @@ The variants of a product can draw from one stock measured in units. `Variants.U
 
 ### Holding the units of a cart: anti-oversell (.NET)
 
-`POST /api/v1/checkout/start` is served by the Cart context (`StartCheckout` and `ReservationWriter`), which also releases an earlier reservation of the cart (`ReservationRelease`), with `R0112` (`SP_Inventory_ReleaseExpiredReservations`) still in SQL. It reserves every line of the cart or none of them:
+`POST /api/v1/checkout/start` is served by the Cart context (`StartCheckout` and `ReservationWriter`), which also releases an earlier reservation of the cart (`ReservationRelease`), and the expiry of abandoned reservations (`AbandonedReservationExpiry`). It reserves every line of the cart or none of them:
 
 1. Refuses a cart with no lines (`422 CART_EMPTY`) and one with a line that is withdrawn or asks for more than the free units (`409 CART_HAS_UNAVAILABLE_LINES`). Like the procedure it replaces, this check does not count the customer's own reservation, so whoever holds the last units gets the 409 until the reservation expires.
 2. In one transaction, reads the reservation window from `Configuration` (`422`) and takes `UPDLOCK` on the active cart of the user (`404`), so two requests for the same cart (double click, retry) are serialised. `UX_Reservations_OneActivePerCart` (V0011) is the second line of defence in the data.
@@ -273,7 +273,7 @@ Properties defended: a repeated webhook or approval is a no-op; a concurrent con
 
 ### Expiry (job every 60 s with `sp_getapplock`, built)
 
-`SP_Jobs_ExpirePayments(@Now, @BatchSize, outputs @Outcome, @ExpiredOrders, @ReleasedReservations)` takes the session lock `Job:ExpirePayments` and runs the two procedures below; see [Jobs](#jobs-built).
+The .NET API now does this (`UnpaidOrderExpiry` and `AbandonedReservationExpiry`); no code calls `SP_Jobs_ExpirePayments` any more, and it stays only until the payment procedures are retired. It takes the session lock `Job:ExpirePayments` and runs the two procedures below; see [Jobs](#jobs-built).
 
 1. **`SP_Payments_ExpirePending`:** `Pending` payments past `ExpiresAt` become `Expired`; their `PendingPayment` order becomes `Cancelled`; the reservation is released and the coupon voided. `UnderReview` payments **never** expire.
 2. **Card (Phase 2):** before expiring, the backend queries `GET /api/checkouts/:id`; if Recurrente says `paid`, it confirms instead of expiring. Two minutes of grace after the deadline.

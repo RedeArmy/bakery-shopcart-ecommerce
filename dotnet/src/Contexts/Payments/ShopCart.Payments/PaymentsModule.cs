@@ -75,6 +75,8 @@ public static class PaymentsModule
         services.AddScoped<ICommandHandler<CreateDepositAttemptCommand, DepositAttemptResponse>, CreateDepositAttemptHandler>();
         services.AddScoped<ICommandHandler<UploadProofCommand, ProofStoredResponse>, UploadProofHandler>();
         services.AddScoped<IQueryHandler<DownloadProofQuery, ProofFileResponse?>, DownloadProofHandler>();
+        services.AddSingleton<UnpaidOrderExpiry>();
+        services.AddHostedService(provider => provider.GetRequiredService<UnpaidOrderExpiry>());
         services.AddScoped<ReviewWriter>();
         services.AddScoped<ICommandHandler<ApproveDepositCommand, ReviewOutcomeResponse>, ApproveDepositHandler>();
         services.AddScoped<ICommandHandler<RejectDepositCommand, ReviewOutcomeResponse>, RejectDepositHandler>();

@@ -112,6 +112,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0066 | Grant the card webhook to the .NET role | Security | Low | Draft |
 | V0067 | Grant the card check to the .NET role | Security | Low | Draft |
 | V0068 | Grant the refund closing to the .NET role | Security | Low | Draft |
+| V0069 | Grant the order cancellation to the .NET role | Security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1355,6 +1356,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Revoke the grant |
 | Tests | `PaymentReviewTests` |
 
+### V0069: Grant the order cancellation to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0069__grant_the_order_cancellation_to_the_dotnet_role.sql` |
+| SHA-256 | `b974124373be1092ef20bf089d730ae8d710b544e4161c627098c77790300da3` |
+| Description | Lets the .NET backend cancel an unpaid order without `SP_Orders_CancelPending`, and run the expiry |
+| Objects created, altered or dropped | `shopcart_writer` gets `SELECT` on `IDOrder` and `UPDATE` on `IsVoided` of `CouponUsages` |
+| Key rules | Cancelling gives the coupon use back |
+| Depends on | V0068 |
+| Data migration | None |
+| Online impact | Permissions only |
+| Compatibility | Additive; migrate first and deploy both backends together, so the expiry runs in one place |
+| Rollback | Revoke the grant |
+| Tests | `PaymentReviewTests` |
+
 ### V0065: Add the card provider of a payment and grant its checkout
 
 | Field | Value |
@@ -1497,3 +1514,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0066 added: the card webhook for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0067 added: the card check for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0068 added: the refund closing for the .NET role | Eder Yafeth Garcia Quiroa |
+| 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |

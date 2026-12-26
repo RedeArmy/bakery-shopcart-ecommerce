@@ -64,15 +64,9 @@ internal sealed class OrderWriter(OrderWritesDbContext database, IClock clock)
         database.Record(actor, Orders, orderId, "StatusChange", new { IDOrderStatus = from }, new { IDOrderStatus = to });
     }
 
-    /// <summary>
-    /// Cancela un pedido que no se ha pagado con <c>SP_Orders_CancelPending</c>, que también usan los pagos y sigue en la base: libera
-    /// la reserva, anula el cupón y cierra los pagos abiertos, dentro de esta misma transacción.
-    /// </summary>
+    /// <summary>Cancela un pedido que no se ha pagado: libera la reserva, anula el cupón y cierra los pagos abiertos.</summary>
     public Task CancelPendingAsync(int orderId, string reason, string source, int actor, DateTime now, CancellationToken cancellationToken) =>
-        database.Database.ExecuteSqlAsync($"""
-            EXEC dbo.SP_Orders_CancelPending @IDOrder = {orderId}, @OpenPaymentStatus = 8, @Reason = {reason}, @Source = {source},
-                 @IDUser = {actor}, @Now = {now}
-            """, cancellationToken);
+        database.CancelPendingOrderAsync(new PendingCancellation(orderId, 8, reason, source, actor, now), cancellationToken);
 
     /// <summary>Bloquea el pago aprobado, que es el que se reembolsa.</summary>
     public async Task<int?> LockApprovedPaymentAsync(int orderId, CancellationToken cancellationToken) =>

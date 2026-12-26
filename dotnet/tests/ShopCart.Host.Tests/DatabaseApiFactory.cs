@@ -18,5 +18,7 @@ public sealed class DatabaseApiFactory(string connectionString, string? staffSec
             .UseSetting("BREACHED_PASSWORD_CHECK", "off")
             .UseSetting("STAFF_SECOND_FACTOR", staffSecondFactor ?? "required")
             // Los comprobantes van a una carpeta temporal y no al volumen de la imagen
-            .UseSetting("PAYMENT_PROOFS_DIR", ProofsDirectory);
+            .UseSetting("PAYMENT_PROOFS_DIR", ProofsDirectory)
+            // Los trabajos se ejecutan a mano: un reloj de fondo vencería lo que otra prueba acaba de preparar
+            .UseSetting("JOBS_ENABLED", "false");
 }

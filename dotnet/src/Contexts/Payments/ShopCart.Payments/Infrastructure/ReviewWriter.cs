@@ -339,11 +339,9 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
 
         if (await database.UsedUpAsync(orderId, cancellationToken))
         {
-            // Cancelar libera lo que el pedido retenía; el procedimiento lo comparten el vencimiento y la cancelación
-            await database.Database.ExecuteSqlAsync($"""
-                EXEC dbo.SP_Orders_CancelPending @IDOrder = {orderId}, @OpenPaymentStatus = {Cancelled}, @Reason = N'Maximum deposit attempts reached',
-                     @Source = N'Operator', @IDUser = {actor}, @Now = {now}
-                """, cancellationToken);
+            // Cancelar libera lo que el pedido retenía
+            await database.CancelPendingOrderAsync(
+                new PendingCancellation(orderId, Cancelled, "Maximum deposit attempts reached", "Operator", actor, now), cancellationToken);
             return ReviewRules.RejectedOrderCancelled;
         }
 

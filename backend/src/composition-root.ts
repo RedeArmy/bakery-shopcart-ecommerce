@@ -110,7 +110,6 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
 
   const jobs = createJobRunner({
     jobs: buildJobs(jobsPort, {
-      expireEverySeconds: env.JOB_EXPIRE_SECONDS,
       purgeEveryHours: env.JOB_PURGE_HOURS,
       reconcileEveryHours: env.JOB_RECONCILE_HOURS,
     }),
