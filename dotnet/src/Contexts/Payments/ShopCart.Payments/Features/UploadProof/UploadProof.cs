@@ -9,9 +9,9 @@ using ShopCart.Payments.Infrastructure;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 using ShopCart.WebKernel.Authentication;
+using ShopCart.WebKernel.FileUploads;
 using ShopCart.WebKernel.Idempotency;
 using ShopCart.WebKernel.RateLimiting;
-using ShopCart.WebKernel.Uploads;
 
 namespace ShopCart.Payments.Features.UploadProof;
 
