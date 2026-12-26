@@ -1,6 +1,6 @@
 # Platform: telemetry
 
-**Responsibility:** Basic business metrics and optional OpenTelemetry (Stage 6 onwards).
+**Responsibility:** Basic business metrics and optional OpenTelemetry.
 
 **May contain:** Metric registration.
 

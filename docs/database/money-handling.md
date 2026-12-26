@@ -163,14 +163,14 @@ export class Money {
 }
 ```
 
-The backend **does not calculate** totals or discounts: the database does. `Money` validates inputs, formats outputs, compares against gateway events and serves as the **test oracle**.
+The totals, discounts and VAT of a cart are calculated by the `Pricing` context of the .NET backend, in whole cents, and checked again by the constraints and the reconciliation view. The TypeScript `Money` type remains for what Express serves and for tests. The browser never calculates amounts.
 
 **SQL Server driver:** `mssql` materialises `DECIMAL` as a JavaScript `number` by default. To avoid introducing a `double`:
 
 - **Outputs:** procedures return amounts as decimal text (`CONVERT(VARCHAR(20), Total)` → `'145.00'`) or as `BIGINT` cents. The repository maps directly to `Money`.
 - **Inputs:** `DECIMAL(18,2)` parameters are built from `Money.toDecimalString()`. A **round-trip test** (`0.01`, `0.10`, `0.29`, `99 999 999 999.99`, `9 999 999 999 999 999.99`) confirms there is no loss. If the driver fails with some value, the parameter becomes `BIGINT` cents without touching the domain.
 
-**Gateway:** Recurrente works in integer cents (`amount_in_cents`), which fits: `Money.toCents()` produces what it expects and `Money.fromCents(fee)` converts back without rounding.
+**Gateway:** Recurrente works in integer cents (`amount_in_cents`), which converts to and from `DECIMAL(18,2)` without rounding.
 
 ## Conservation and reconciliation
 

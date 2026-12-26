@@ -1,4 +1,4 @@
-# Bank deposit (Delivery Phase 1)
+# Bank deposit
 
 ## Flow
 
@@ -8,7 +8,7 @@
 4. An Operator reviews the queue, opens the proof and **approves** (the order becomes `Paid`, stock is decremented, a ledger charge is written) or **rejects** with a mandatory reason.
 5. After a rejection the order stays `PendingPayment`. The customer sees the reason and may upload another proof, up to `MaxDepositAttempts` (3) and within the window (resumed with `MAX(current, now + RejectionGraceHours)`). When attempts run out, the order is cancelled and everything is released. A new attempt keeps the deposit method of the order.
 
-The sequence diagram is in the [high-level design](../architecture/02-hld.md#bank-deposit-delivery-phase-1).
+The sequence diagram is in the [high-level design](../architecture/02-hld.md#bank-deposit).
 
 ## Rules
 
@@ -29,4 +29,4 @@ Size limit 5 MB, validation by magic bytes (JPEG, PNG, PDF), opaque UUID storage
 
 ## Review queue
 
-`GET /admin/payments/deposits` is paginated, sorted and filtered on the server and reads `VW_Payments_PendingDeposits` (age in hours). The UI flags a mismatching amount and an age over 24 h.
+`GET /admin/payments/deposits` is paginated, sorted and filtered on the server and gives the age of each deposit in hours. The UI flags a mismatching amount and an age over 24 h.

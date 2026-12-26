@@ -4,37 +4,36 @@ GitHub Actions on Linux, plus one Windows job for native dependencies and checks
 
 ## Jobs
 
-| Job | Runs | Enabled |
-|---|---|---|
-| `lint` | `npm run lint`: ESLint, Prettier check, cspell (en-GB), British spelling check, README sync, SQL file names | Stage 0 |
-| `typecheck` | `npm run typecheck` (`tsc --strict`) | Stage 0 |
-| `unit` | `npm run test:unit` | Stage 0 |
-| `architecture` | `npm run arch:check`, including the deliberate-violation self-test | Stage 0 |
-| `secrets` | `gitleaks` over the full history | Stage 0 |
-| `sql-lint` | `npm run sql:lint` | Stage 0 |
-| `compose-validate` | `docker compose config` for the default and all profiles | Stage 0 |
-| `e2e` | Starts the whole stack (`npm run up`) and runs the Playwright suite in a real browser: catalogue, session, the guest purchase with its deposit, the staff work on the order, the dashboards. **Not a required check** (it takes minutes and depends on a browser); a failure keeps the traces and the report as an artefact and prints the logs of the stack. A failed scenario is retried once and shows as flaky | Phase 2 |
-| `windows-smoke` | Install, unit tests and `sql:lint` on Windows; the runner tests and the migration register check cover the CRLF checksum | Stage 0 |
-| `sql-tests` | Migrate `ShopCart_CI` from scratch, `db:verify`, tSQLt, procedure coverage | Stage 2 (enabled and required) |
-| `images` | Build the backend, frontend and runner Dockerfiles | Stage 2 audit (not yet required) |
-| `integration` | Testcontainers integration and concurrency tests | Stage 2 (`if: false` until then) |
+All of them run on every pull request, on `main` and weekly, and all are required checks of the ruleset of `main`.
 
-## Planned order once everything is enabled
-
-lint → `tsc --strict` → unit tests → `dependency-cruiser` → SQL lint → migrate database in a container → `db:verify` → **tSQLt and procedure coverage** → integration and concurrency (Testcontainers) → differential TS↔SQL tests → `gitleaks` → `npm audit` → Sonar → image build → Schemathesis against the contract.
+| Job | Runs |
+|---|---|
+| `lint` | `npm run lint`: ESLint, Prettier, cspell, British spelling, README sync and figures, SQL file names |
+| `typecheck` | `tsc` and `npm run api:check` (the generated client matches the contract) |
+| `unit` | Vitest suites |
+| `dotnet` | Build, format and every .NET test, with SQL Server |
+| `architecture` | `npm run arch:check`, including the deliberate-violation self-test |
+| `sql-lint`, `sql-tests` | SQL names and versions; migrate from scratch, `db:verify`, tSQLt, concurrency, coverage |
+| `integration` | Express HTTP flows against SQL Server |
+| `e2e` | The whole stack and the Playwright suite |
+| `compose-validate`, `images` | Compose configuration; build and Trivy scan of the five images |
+| `secrets`, `audit` | `gitleaks` over the history; dependency audit |
+| `sonarcloud` | Analysis and quality gate |
+| `windows-smoke` | Install, unit tests and `sql:lint` on Windows |
 
 ## Gates
 
 - Any failing job blocks the merge.
 - `db:verify` runs before tSQLt is installed, so the verified database never contains test code.
 - A procedure that changed without raising its header `Version` fails the SQL lint.
-- SonarQube (profile `quality`) targets coverage of at least 80 % on new code, no bugs, no vulnerabilities, duplication under 3 % and no unreviewed security hotspots; if the profile fails it does **not** block delivery.
+- The SonarCloud quality gate blocks the merge. The local SonarQube profile (`quality`) is optional.
 
 ## Local equivalents
 
 ```bash
 npm run lint
 npm run typecheck
+npm run api:check
 npm test
 npm run arch:check
 ```

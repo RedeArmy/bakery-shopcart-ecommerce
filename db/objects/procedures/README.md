@@ -1,6 +1,6 @@
 # Database: stored procedures
 
-**Responsibility:** Procedures named SP_<Module>_<Process>; the only way the application touches data.
+**Responsibility:** Procedures named SP_<Module>_<Process>; the only way the Express backend touches data; the .NET backend reads and writes tables with its own grants.
 
 **May contain:** One procedure per file with typed parameters.
 

@@ -1,6 +1,6 @@
 # 04 · State machines
 
-Both machines are stored as data (`OrderStatusTransitions`, `PaymentStatusTransitions`), enforced by a procedure and by a trigger, and recorded in history tables. An invalid transition is rejected twice: by the procedure and by `TR_Orders_ValidateTransition` or `TR_Payments_ValidateTransition`.
+Both machines are stored as data (`OrderStatusTransitions`, `PaymentStatusTransitions`), enforced by the backend and by a trigger, and recorded in history tables. An invalid transition is rejected twice: by the .NET backend and by `TR_Orders_ValidateTransition` or `TR_Payments_ValidateTransition`.
 
 ## Order lifecycle
 

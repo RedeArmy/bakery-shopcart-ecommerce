@@ -2,40 +2,18 @@
 
 ```mermaid
 flowchart TB
-  subgraph platform["platform"]
-    http["http<br/>app, request id, errors, health"]
-    idem["idempotency<br/>middleware + port"]
-    rate["rate-limit<br/>policies + port"]
-    dbp["db<br/>pool, execute-procedure, error mapping"]
-    jobs["jobs<br/>expiry, purges, reconciliation"]
-    storage["storage<br/>FileStoragePort + local disk"]
+  subgraph dotnet["dotnet-api (ASP.NET Core)"]
+    host["ShopCart.Host<br/>composition root"]
+    contexts["Contexts<br/>Audit, Branches, Cart, Catalogue, Coupons, Dashboard,<br/>Identity, Inventory, Orders, Payments, Platform, Pricing"]
+    kernels["SharedKernel, PersistenceKernel, WebKernel"]
   end
-  subgraph modules["modules (each: presentation, application, domain, infrastructure)"]
-    auth
-    catalogue
-    cart
-    checkout
-    inventory
-    coupons
-    orders
-    payments
-    dashboard
-    audit
-    users
+  subgraph express["backend (Express)"]
+    modules["modules<br/>audit (system), dashboard (export)"]
+    platform["platform<br/>http, db, jobs, storage"]
   end
-  kernel["shared-kernel<br/>Money, rounding, Result, AppError, Clock"]
-  root["composition-root.ts<br/>wires concrete classes"]
-
-  http --> idem
-  http --> rate
-  modules -->|infrastructure only| dbp
-  payments --> storage
-  payments -->|storedKeyOf| checkout
-  jobs -->|SP_Jobs_* procedures| dbp
-  modules --> kernel
-  platform --> kernel
-  root --> modules
-  root --> platform
+  host --> contexts
+  contexts --> kernels
+  modules --> platform
 ```
 
-Modules do not call each other. None imports another. What couples them to the rest of the system is the database: `payments` works on the orders, the payments and the reservations that the .NET backend writes.
+Contexts do not call each other: they meet through the database and through what the shared kernels offer. `Pricing` is pure code with no web or data layer. The structure of each backend is in the [low-level design](../03-backend-lld.md).

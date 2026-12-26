@@ -5,11 +5,11 @@ A change is done when every applicable item below is true.
 ## For every change
 
 - [ ] `npm run lint` passes (ESLint, Prettier, cspell en-GB, British spelling, README sync, SQL file names).
-- [ ] `npm run typecheck`, `npm test` and `npm run arch:check` pass.
+- [ ] `npm run typecheck`, `npm run api:check`, `npm test` and `npm run arch:check` pass; for .NET, `dotnet format --verify-no-changes` and `dotnet test`.
 - [ ] British English everywhere except code comments, which are Spanish and explain the why.
 - [ ] No secrets, no `.env`, no uploaded files in the commit; `gitleaks` is clean.
 - [ ] Conventional Commit message in English; small, readable commits.
-- [ ] `docs/progress/STATUS.md` updated at the end of the session; decisions logged, ADR written when architectural.
+- [ ] Documents that the change makes false are updated; decisions logged, ADR written when architectural.
 
 ## Database
 
@@ -17,16 +17,22 @@ A change is done when every applicable item below is true.
 - [ ] Names follow `SP_`, `VW_`, `FU_`, `TR_` and `ID<Entity>`; constraints use the standard prefixes.
 - [ ] Applied migrations untouched; changed objects raised their header version.
 - [ ] Invariants have `CHECK`, `UNIQUE`/filtered indexes or triggers; multi-table work uses one transaction.
-- [ ] A tSQLt test exists for each critical procedure; `npm run sql:coverage` passes.
-- [ ] The delivered database has no `tSQLt` schema; the application login has `EXECUTE` only.
+- [ ] Every remaining procedure has a tSQLt test; `npm run sql:coverage` passes.
+- [ ] The database has no `tSQLt` schema; the application login reads and writes only what a migration grants to `shopcart_reader` and `shopcart_writer`.
 
-## Backend
+## Backend (.NET)
 
-- [ ] No ORM, no SQL in TypeScript; only `executeProcedure` with typed parameters, called only from `infrastructure/`.
-- [ ] Layers and module boundaries respected; controllers have no business logic.
+- [ ] A slice never depends on another slice; domain projects reference no framework.
+- [ ] A write runs in one transaction with its audit entry and takes its locks in the documented order.
+- [ ] A new permission has its migration and a test that runs as the application account.
 - [ ] The OpenAPI contract is updated first and the endpoint matches it.
 - [ ] Mutating endpoints require `Idempotency-Key`; rate-limit policy applied.
 - [ ] 401 for expired tokens, 403 for forbidden roles, 404 for foreign resources; an IDOR test exists.
+
+## Backend (Express, while it lasts)
+
+- [ ] No ORM, no SQL in TypeScript; only `executeProcedure` with typed parameters, called only from `infrastructure/`.
+- [ ] Layers and module boundaries respected; controllers have no business logic.
 - [ ] Errors use the standard shape with a British English `code`.
 
 ## Frontend
@@ -39,12 +45,11 @@ A change is done when every applicable item below is true.
 
 - [ ] Amounts travel as decimal strings; half-even is used once per operation; allocations sum exactly.
 - [ ] `VW_Reconciliation_Amounts` and `VW_Inventory_Reconciliation` return zero rows after the tests.
-- [ ] Without Recurrente credentials only bank deposit is offered, in the UI and in the backend.
+- [ ] With the card switch off, no card payment is offered, in the UI and in the backend.
 
-## Delivery checklist (Phase 1 and Phase 2)
+## Before a release
 
-- [ ] `docker compose up` from scratch works on Windows and Linux without manual steps.
-- [ ] README (Spanish and British English) has installation, decisions, ER diagram, state diagrams, test credentials and the note that card payments need credentials or the simulator.
-- [ ] Concurrency (stock and coupon), idempotency, IDOR and deposit tests are green.
+- [ ] `npm run up` from scratch works on Windows and Linux without manual steps.
+- [ ] Concurrency (stock, coupon, payment and expiry), idempotency and IDOR tests are green.
 - [ ] Lists and reports answer in under one second with the seed.
-- [ ] Commit history is progressive; the last commit before the deadline is the one evaluated.
+- [ ] A migration that drops what the previous release calls says so in the [migration register](../database/migration-register.md).

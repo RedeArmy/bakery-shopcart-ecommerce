@@ -4,26 +4,18 @@
 
 ```mermaid
 flowchart LR
-  subgraph Client
-    B[Browser<br/>React 18 + TS]
-  end
-  subgraph Docker Compose
-    N[nginx<br/>static files, /api proxy, limit_req]
-    A[API Express TS]
-    J[Jobs: payment and reservation expiry,<br/>reconciliation, purges]
-    DB[(SQL Server 2019+)]
-    V[(Private volume<br/>payment proofs)]
-    M[db-migrate<br/>runner V/R/S]
-  end
-  B -->|HTTPS| N
-  N --> A
-  A -->|mssql + typed procedures| DB
-  A --> V
-  J -->|maintenance procedures| DB
-  M -->|migrates, applies objects, seeds| DB
+  B[Browser<br/>React 18 + TS] -->|HTTPS| N[nginx<br/>routing, limit_req]
+  N --> F[static files]
+  N -->|migrated routes and webhooks| D[dotnet-api<br/>ASP.NET Core]
+  N -->|the rest of /api| E[backend<br/>Express]
+  D -->|EF Core and SQL| DB[(SQL Server 2022)]
+  E -->|typed procedures| DB
+  D --> V[(Private volume<br/>payment proofs)]
+  E -->|sweeps orphans| V
+  M[db-migrate<br/>runner V/R/S] --> DB
 ```
 
-There is no payment gateway: only bank deposit is offered. Jobs run inside the API process; `sp_getapplock` makes them single-instance when several replicas run.
+Jobs run inside the two API processes; `sp_getapplock` makes each one single-instance when there are several replicas. The card is offered only when the deployment turns it on ([ADR-0042](../adr/0042-card-payments-behind-a-switch-and-a-provider-port.md)).
 
 ## Checkout: confirmation and method choice
 
@@ -34,17 +26,17 @@ sequenceDiagram
   participant API as API
   participant DB as SQL Server
   U->>API: GET /checkout/payment-methods?deliveryDate=
-  API-->>U: [BANK_DEPOSIT if the window allows]
+  API-->>U: methods that can be used for that date
   U->>API: POST /checkout/start (15-minute reservation)
   U->>API: POST /checkout/confirm {idReservation, idAddress, deliveryDate, method, idBankAccount} + Idempotency-Key
   API->>API: is the method available? (otherwise 422)
-  API->>DB: SP_Orders_CreateOrder
+  API->>DB: creates the order (one transaction)
   Note over DB: Atomic transaction: Order (PendingPayment) + lines + coupon<br/>+ Payment (Pending) + reservation linked to the order + audit
   DB-->>API: IDOrder, IDPayment, deadline
   API-->>U: 201 + bank details, reference = OrderNumber, deadline
 ```
 
-## Bank deposit (Delivery Phase 1)
+## Bank deposit
 
 ```mermaid
 sequenceDiagram
@@ -72,19 +64,19 @@ sequenceDiagram
   end
 ```
 
-## Card with Recurrente (not part of this delivery)
+## Card
 
-A design kept for reference: no payment gateway is required, so none of this is built.
+Built in .NET and off by default. The Recurrente adapter has not been run against the provider; details in [card payments](../payments/recurrente.md).
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant U as Customer
-  participant R as Recurrente
+  participant R as Card provider
   participant API as API
   participant DB as SQL Server
   U->>R: redirected to checkout_url, pays by card
-  R->>API: POST /webhooks/recurrente (payment_intent.succeeded, Svix-signed)
+  R->>API: POST /webhooks/recurrente (Svix-signed)
   API->>API: verifies signature and age (5 minutes)
   API->>DB: records the message (UNIQUE svix-id)
   alt message already processed

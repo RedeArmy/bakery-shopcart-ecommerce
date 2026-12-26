@@ -1,6 +1,6 @@
 # Backend integration tests
 
-**Responsibility:** The HTTP flows of the whole API against a real SQL Server (the `integration` job of CI, or the one of the local stack; see [the tSQLt guide](../../../docs/quality/sql-testing-tsqlt.md)).
+**Responsibility:** The HTTP flows of what Express serves, against a real SQL Server (the `integration` job of CI, or the one of the local stack; see [the tSQLt guide](../../../docs/quality/sql-testing-tsqlt.md)).
 
 **May contain:** Stored-procedure and repository tests.
 

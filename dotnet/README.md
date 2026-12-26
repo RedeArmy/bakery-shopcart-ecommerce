@@ -11,18 +11,19 @@ dotnet/
     ShopCart.SharedKernel/               Money, Result, DomainError, IClock, handler interfaces (no dependencies)
     ShopCart.PersistenceKernel/          what the contexts that write share: transaction, acting administrator and audit entry
     ShopCart.WebKernel/                  HTTP pieces the contexts share: the error body of the contract (no context, no EF)
-    Contexts/Catalogue/
-      ShopCart.Catalogue/                catalogue: public reads, and everything the administrator writes in it
-    Contexts/Payments/
-      ShopCart.Orders/                 orders: own and staff lists, detail, public tracking, status changes, cancellation and returns
-      ShopCart.Payments/                 payment methods, bank accounts, the payment reads, the deposit attempts, the proofs, the deposit review, the cash confirmation and the card checkout behind its switch and the signed webhook of the provider, the check on return and the reconciliation
-    Contexts/Branches/
-      ShopCart.Branches/                 pickup branches: the public list and what the administrator writes
-    Contexts/Identity/
-      ShopCart.Identity/                 the account list of the administrator, the customer registration and the address book of the customer
-    Contexts/Platform/
-      ShopCart.Platform.Domain/          pure domain: no ASP.NET Core, no EF Core
-      ShopCart.Platform/                 application slices (Features/*), endpoints and the module entry point
+    Contexts/
+      Audit/        the audit log of the administrator
+      Branches/     pickup branches: the public list and what the administrator writes
+      Cart/         the cart, its coupon and lines, the checkout and order creation, expiry of abandoned holds
+      Catalogue/    public reads and everything the administrator writes in the catalogue
+      Coupons/      coupon administration
+      Dashboard/    the sales reports
+      Identity/     sign-in, second factor, accounts, registration, guests and addresses
+      Inventory/    ledger, entries and adjustments
+      Orders/       own and staff lists, detail, public tracking, status changes, cancellation and returns
+      Payments/     methods, bank accounts, deposits, proofs, review, cash, card, refunds and expiry of unpaid orders
+      Platform/     platform endpoints (Platform.Domain holds the pure domain)
+      Pricing/      the amounts of a cart, pure code
   tests/
     ShopCart.SharedKernel.Tests/         unit tests; the half-even vectors are shared with the SQL and TypeScript tests
     ShopCart.Architecture.Tests/         dependency rules that fail the build when broken
@@ -55,7 +56,7 @@ The tests that start SQL Server need Docker running. Start the API with `dotnet 
 
 `dotnet/Dockerfile` builds from the repository root. The runtime image is a chiseled Ubuntu image (no shell, non-root user, with ICU), and the Compose service `dotnet-api` runs it with a read-only file system. The container has no curl, so its health check is the executable itself: `dotnet ShopCart.Host.dll --healthcheck` asks `/health/live` and exits 0 or 1.
 
-nginx sends the migrated routes to `dotnet-api` (today `/api/v1/platform/` and the exact routes `/api/v1/branches`, `/api/v1/categories`, `/api/v1/products` and `/api/v1/products/{id}`) and everything else to the Express backend. A route that is only partly migrated gets an exact `location`, not a prefix: `/api/v1/admin/audit-log` and the five dashboard reports (`/admin/dashboard/summary`, `sales`, `sales-by-category`, `top-products` and `abandoned-carts`) are .NET, while the export of the dashboard (`/admin/dashboard/export`) stays in Express with its own cache of the reports. The payment methods, the bank accounts, the branches, the categories, the products and the variants of the administrator (`/admin/payment-methods`, `/admin/bank-accounts`, `/admin/branches`, `/admin/categories`, `/admin/products`, `/admin/variants` and the routes under them) and the addresses of the customer (`/addresses`) are .NET for every method, and so is the registration (`/auth/register`), while the rest of `/auth/` stays in Express; the accounts a payer sees (`/bank-accounts`), the payment attempts of an order (`/orders/{id}/payment`, also under `/admin`), the deposit and cash queues (`/admin/payments/deposits` and `cash`) and the list of refunds (`/admin/refunds`) are .NET too, while the proofs, the review, the cash confirmation and the closing of a refund stay in Express. Each migration adds its own `location` before the general `/api/` rule in `docker/nginx/nginx.conf`. The edge creates the `X-Request-Id` and the service returns it and tags its trace with it.
+nginx sends each migrated route, and `/webhooks/`, to `dotnet-api`, and the rest of `/api/` to the Express backend; [STATUS](../docs/progress/STATUS.md) lists what each one serves. A route that is only partly migrated gets an exact `location`, not a prefix.
 
 ## Database access
 

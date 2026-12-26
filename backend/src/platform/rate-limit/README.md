@@ -1,6 +1,6 @@
 # Platform: rate limiting
 
-**Responsibility:** Rate-limit policies and the RateLimitStore port (Stage 5).
+**Responsibility:** Rate-limit policies and the RateLimitStore port.
 
 **May contain:** Policy definitions and middleware.
 

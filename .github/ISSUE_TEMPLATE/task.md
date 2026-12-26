@@ -1,12 +1,12 @@
 ---
 name: Task
-about: A unit of planned work linked to a stage of the roadmap
+about: A unit of planned work linked to a phase of the roadmap
 labels: task
 ---
 
 ## Goal
 
-## Stage
+## Phase
 
 <!-- See docs/progress/ROADMAP.md -->
 
