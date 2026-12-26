@@ -5,6 +5,7 @@
 // Códigos de salida: 0 todas las garantías se cumplen, 1 alguna falla, 2 error de la herramienta.
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import sql from 'mssql';
 
@@ -17,6 +18,8 @@ const MAX_CONNECTIONS = 110;
 const EMAIL_PATTERN = 'race-%@shopcart.test';
 const SKU_PATTERN = 'RACE-%';
 const CATEGORY_NAME = 'Concurrency fixture';
+const LOCK_RELEASE_TIMEOUT_MS = 10_000;
+const LOCK_RETRY_MS = 100;
 
 interface Cart {
   IDUser: number;
@@ -715,6 +718,18 @@ async function runExpireJob(pool: sql.ConnectionPool): Promise<ExpireRun> {
   }
 }
 
+// SQL Server libera el bloqueo de una conexión cerrada de forma asíncrona: durante un instante el job aún puede responder
+// Skipped. Solo ese resultado se reintenta, y hasta un plazo: si el bloqueo nunca se libera, la comprobación sigue fallando
+async function runExpireJobOnceFree(
+  pool: sql.ConnectionPool,
+  deadline: number,
+): Promise<ExpireRun> {
+  const run = await runExpireJob(pool);
+  if (run.outcome !== 'Skipped' || Date.now() >= deadline) return run;
+  await sleep(LOCK_RETRY_MS);
+  return runExpireJobOnceFree(pool, deadline);
+}
+
 // El bloqueo de ejecución única: mientras otra conexión sostiene el del job, la llamada responde Skipped sin esperar; los demás
 // jobs no se ven afectados; y si la conexión que lo sostenía muere sin soltarlo, SQL Server lo libera
 async function jobLock(pool: sql.ConnectionPool, settings: sql.config): Promise<void> {
@@ -755,7 +770,7 @@ async function jobLock(pool: sql.ConnectionPool, settings: sql.config): Promise<
   }
   check(
     'the lock of a connection that died is released by SQL Server',
-    (await runExpireJob(pool)).outcome,
+    (await runExpireJobOnceFree(pool, Date.now() + LOCK_RELEASE_TIMEOUT_MS)).outcome,
     'Ran',
   );
 }
