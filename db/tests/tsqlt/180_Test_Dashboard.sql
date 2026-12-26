@@ -250,7 +250,8 @@ BEGIN
     -- Un pedido esperando el pago y otro con el comprobante en revisión (los dos siguen pendientes de pago)
     EXEC Test_Lifecycle.Place @Email = N'luis@shopcart.test', @SKU = N'B-COOKIE', @Quantity = 1, @Key = N'key-3', @Method = 2, @IDOrder = @Pending OUTPUT, @IDPayment = @PendingPayment OUTPUT;
     EXEC Test_Lifecycle.Place @Email = N'ana@shopcart.test', @SKU = N'B-COOKIE', @Quantity = 1, @Key = N'key-4', @Method = 2, @IDOrder = @Review OUTPUT, @IDPayment = @ReviewPayment OUTPUT;
-    EXEC Test_Payments.Proof @Email = N'ana@shopcart.test', @IDPayment = @ReviewPayment, @Hash = '0000000000000000000000000000000000000000000000000000000000000001', @Reference = N'REF-1', @Amount = 45.00;
+    -- El backend .NET registra el comprobante: el pago queda en revisión
+    UPDATE dbo.Payments SET IDPaymentStatus = 2 WHERE IDPayment = @ReviewPayment;
     -- Un carrito con productos y sin actividad desde hace días
     EXEC Test_Orders.AddLine @Email = N'ana@shopcart.test', @SKU = N'W-WEDDING', @Quantity = 1;
     EXEC Test_Dashboard.SetCartActivity @Email = N'ana@shopcart.test', @At = '2030-06-01T10:00:00';

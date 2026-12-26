@@ -1,7 +1,7 @@
 /* =====================================================================
    Objeto   : Test_Jobs (clase de pruebas tSQLt)
    Version  : 1.0.0
-   Cambio   : Procedimientos de los jobs: vencimiento, purga y conciliación, y el bloqueo de ejecución única
+   Cambio   : Procedimientos de los jobs: purga y conciliación, y el bloqueo de ejecución única
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). Que otra instancia ya esté ejecutando el job (Skipped)
               no se puede probar aquí, porque tSQLt usa una sola sesión y el bloqueo es reentrante para ella: lo cubre
@@ -17,73 +17,14 @@ BEGIN
 END;
 GO
 
--- Vencimiento --------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Jobs.[test the expiry job cancels the order whose payment elapsed and releases the cart reservation without an order]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Outcome VARCHAR(10), @Expired INT, @Released INT;
-    EXEC Test_Lifecycle.Place @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @Method = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    -- Un carrito que reservó y nunca confirmó (vence a los 15 minutos)
-    EXEC Test_Orders.AddLine @Email = N'luis@shopcart.test', @SKU = N'B-COOKIE', @Quantity = 2;
-    DECLARE @IDReservation INT;
-    EXEC Test_Orders.Reserve @Email = N'luis@shopcart.test', @IDReservation = @IDReservation OUTPUT;
-
-    EXEC dbo.SP_Jobs_ExpirePayments @Now = '2030-06-03T00:00:00', @Outcome = @Outcome OUTPUT, @ExpiredOrders = @Expired OUTPUT, @ReleasedReservations = @Released OUTPUT;
-
-    DECLARE @OrderStatus INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @IDOrder);
-    DECLARE @PaymentStatus INT = (SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = @IDPayment);
-    DECLARE @CartReservation NVARCHAR(12) = (SELECT Status FROM dbo.Reservations WHERE IDReservation = @IDReservation);
-    DECLARE @Reserved INT = (SELECT SUM(ReservedStock) FROM dbo.Variants WHERE SKU IN (N'A-CAKE', N'B-COOKIE'));
-    EXEC tSQLt.AssertEqualsString @Expected = N'Ran', @Actual = @Outcome;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Expired;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Released;
-    EXEC tSQLt.AssertEquals @Expected = 6, @Actual = @OrderStatus;
-    EXEC tSQLt.AssertEquals @Expected = 6, @Actual = @PaymentStatus;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Expired', @Actual = @CartReservation;
-    -- Todo lo reservado volvió al stock disponible
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Reserved;
-END;
-GO
-
-CREATE PROCEDURE Test_Jobs.[test the expiry job leaves alone what has not elapsed and a deposit under review]
-AS
-BEGIN
-    DECLARE @Waiting INT, @WaitingPayment INT, @Review INT, @ReviewPayment INT, @Outcome VARCHAR(10), @Expired INT, @Released INT;
-    EXEC Test_Lifecycle.Place @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @Method = 2, @IDOrder = @Waiting OUTPUT, @IDPayment = @WaitingPayment OUTPUT;
-    EXEC Test_Lifecycle.Place @Email = N'luis@shopcart.test', @SKU = N'B-COOKIE', @Quantity = 1, @Key = N'key-2', @Method = 2, @IDOrder = @Review OUTPUT, @IDPayment = @ReviewPayment OUTPUT;
-    EXEC Test_Payments.Proof @Email = N'luis@shopcart.test', @IDPayment = @ReviewPayment, @Hash = '0000000000000000000000000000000000000000000000000000000000000009', @Reference = N'REF-9', @Amount = 45.00;
-
-    -- Antes del plazo del primero (06-02 12:05); el segundo ya subió su comprobante y lo resuelve un operador, no el reloj
-    EXEC dbo.SP_Jobs_ExpirePayments @Now = '2030-06-02T12:00:00', @Outcome = @Outcome OUTPUT, @ExpiredOrders = @Expired OUTPUT, @ReleasedReservations = @Released OUTPUT;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Expired;
-
-    EXEC dbo.SP_Jobs_ExpirePayments @Now = '2030-06-10T00:00:00', @Outcome = @Outcome OUTPUT, @ExpiredOrders = @Expired OUTPUT, @ReleasedReservations = @Released OUTPUT;
-    DECLARE @WaitingStatus INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @Waiting);
-    DECLARE @ReviewStatus INT = (SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = @Review);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Expired;
-    EXEC tSQLt.AssertEquals @Expected = 6, @Actual = @WaitingStatus;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @ReviewStatus;
-END;
-GO
-
-CREATE PROCEDURE Test_Jobs.[test a run with nothing to do reports Ran with zero counts]
-AS
-BEGIN
-    DECLARE @Outcome VARCHAR(10), @Expired INT, @Released INT;
-    EXEC dbo.SP_Jobs_ExpirePayments @Now = '2030-06-03T00:00:00', @Outcome = @Outcome OUTPUT, @ExpiredOrders = @Expired OUTPUT, @ReleasedReservations = @Released OUTPUT;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Ran', @Actual = @Outcome;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Expired;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Released;
-END;
-GO
+-- Bloqueo ------------------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Jobs.[test the lock is released after a successful run]
 AS
 BEGIN
     DECLARE @Outcome VARCHAR(10);
-    EXEC dbo.SP_Jobs_ExpirePayments @Outcome = @Outcome OUTPUT;
-    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:ExpirePayments', N'Session');
+    EXEC dbo.SP_Jobs_PurgeExpired @Outcome = @Outcome OUTPUT;
+    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:PurgeExpired', N'Session');
     EXEC tSQLt.AssertEqualsString @Expected = N'NoLock', @Actual = @Mode;
 END;
 GO
@@ -92,22 +33,20 @@ CREATE PROCEDURE Test_Jobs.[test the lock is released when the job fails]
 AS
 BEGIN
     DECLARE @Message NVARCHAR(400) = N'', @Outcome VARCHAR(10);
+    -- Lo que el job llama falla después de que tomó el bloqueo
+    EXEC tSQLt.SpyProcedure @ProcedureName = N'dbo.SP_Idempotency_PurgeExpired', @CommandToExecute = N'THROW 50000, ''purge failed'', 1;';
     BEGIN TRY
-        -- Un lote inválido hace fallar ExpirePending después de tomar el bloqueo
-        EXEC dbo.SP_Jobs_ExpirePayments @BatchSize = 0, @Outcome = @Outcome OUTPUT;
+        EXEC dbo.SP_Jobs_PurgeExpired @Outcome = @Outcome OUTPUT;
     END TRY
     BEGIN CATCH
         SET @Message = ERROR_MESSAGE();
     END CATCH;
 
-    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:ExpirePayments', N'Session');
-    DECLARE @Failed INT = CASE WHEN @Message LIKE N'%BatchSize%' THEN 1 ELSE 0 END;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Failed;
+    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:PurgeExpired', N'Session');
+    EXEC tSQLt.AssertEqualsString @Expected = N'purge failed', @Actual = @Message;
     EXEC tSQLt.AssertEqualsString @Expected = N'NoLock', @Actual = @Mode;
 END;
 GO
-
--- Purga --------------------------------------------------------------------------------------
 
 CREATE PROCEDURE Test_Jobs.[test the purge job deletes the idempotency keys that expired and keeps the others]
 AS

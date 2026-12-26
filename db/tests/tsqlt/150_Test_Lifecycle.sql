@@ -1,7 +1,7 @@
 /* =====================================================================
    Objeto   : Test_Lifecycle (clase de pruebas tSQLt)
    Version  : 1.0.0
-   Cambio   : Ciclo de vida del pedido: reembolsos y conciliación de importes
+   Cambio   : Ciclo de vida del pedido: conciliación de importes
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). Los pasos del pedido, la cancelación y las devoluciones los
               sirve el backend .NET y se prueban allí.
@@ -13,7 +13,27 @@ GO
 CREATE PROCEDURE Test_Lifecycle.SetUp
 AS
 BEGIN
-    EXEC Test_Payments.SetUp;
+    EXEC Test_Orders.SetUp;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE IDRole = 2) INSERT INTO dbo.Roles (IDRole, Name) VALUES (2, N'Operator');
+    INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (2, N'operator@shopcart.test', N'not-a-real-hash', N'Test Operator');
+
+    DECLARE @Index TINYINT = 1;
+    WHILE @Index <= 8
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM dbo.OrderStatuses WHERE IDOrderStatus = @Index) INSERT INTO dbo.OrderStatuses VALUES (@Index, CONCAT(N'OrderStatus', @Index));
+        IF NOT EXISTS (SELECT 1 FROM dbo.PaymentStatuses WHERE IDPaymentStatus = @Index) INSERT INTO dbo.PaymentStatuses VALUES (@Index, CONCAT(N'PaymentStatus', @Index));
+        SET @Index += 1;
+    END;
+    IF NOT EXISTS (SELECT 1 FROM dbo.InventoryMovementTypes WHERE IDInventoryMovementType = 2) INSERT INTO dbo.InventoryMovementTypes VALUES (2, N'Exit');
+
+    -- Las transiciones válidas son datos que cargan las semillas; aquí se aseguran las que usa el flujo
+    INSERT INTO dbo.OrderStatusTransitions (IDFromStatus, IDToStatus)
+    SELECT t.F, t.T FROM (VALUES (1, 2), (1, 6)) AS t (F, T)
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.OrderStatusTransitions x WHERE x.IDFromStatus = t.F AND x.IDToStatus = t.T);
+    INSERT INTO dbo.PaymentStatusTransitions (IDFromStatus, IDToStatus)
+    SELECT t.F, t.T FROM (VALUES (1, 2), (1, 3), (1, 5), (1, 6), (1, 8), (2, 3), (2, 4), (2, 8)) AS t (F, T)
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.PaymentStatusTransitions x WHERE x.IDFromStatus = t.F AND x.IDToStatus = t.T);
 
     IF NOT EXISTS (SELECT 1 FROM dbo.InventoryMovementTypes WHERE IDInventoryMovementType = 4) INSERT INTO dbo.InventoryMovementTypes VALUES (4, N'Return');
 
@@ -43,14 +63,14 @@ BEGIN
 END;
 GO
 
--- Aprueba el pago por su monto exacto
+-- Pedido que el backend .NET cobró: el pago aprobado, el pedido pagado y el cobro en el libro
 CREATE PROCEDURE Test_Lifecycle.Pay @IDPayment INT
 AS
 BEGIN
-    DECLARE @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Amount DECIMAL(18,2), @Outcome VARCHAR(20);
-    SET @Amount = (SELECT Amount FROM dbo.Payments WHERE IDPayment = @IDPayment);
-    EXEC dbo.SP_Payments_ConfirmPayment @IDPayment = @IDPayment, @ReceivedAmount = @Amount, @Source = N'Operator', @IDUser = @Operator,
-         @Now = '2030-06-01T13:00:00', @Outcome = @Outcome OUTPUT;
+    UPDATE dbo.Payments SET IDPaymentStatus = 3 WHERE IDPayment = @IDPayment;
+    UPDATE o SET IDOrderStatus = 2, PaidAt = '2030-06-01T13:00:00' FROM dbo.Orders AS o JOIN dbo.Payments AS p ON p.IDOrder = o.IDOrder WHERE p.IDPayment = @IDPayment;
+    INSERT INTO dbo.FinancialMovements (IDOrder, IDPayment, Type, Amount)
+    SELECT IDOrder, IDPayment, N'Charge', Amount FROM dbo.Payments WHERE IDPayment = @IDPayment;
 END;
 GO
 
@@ -119,203 +139,7 @@ GO
 
 -- Reembolsos ---------------------------------------------------------------------------------
 
-CREATE PROCEDURE Test_Lifecycle.[test marking a partial refund as processed writes the ledger and keeps the payment approved]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    DECLARE @IDRefund INT;
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC Test_Lifecycle.ReturnUnits @IDOrder = @IDOrder, @SKU = N'C-CUPCAKE', @Quantity = 1, @IDRefund = @IDRefund OUTPUT;
-
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-100';
-
-    DECLARE @Status NVARCHAR(12) = (SELECT Status FROM dbo.Refunds WHERE IDRefund = @IDRefund);
-    DECLARE @Reference NVARCHAR(80) = (SELECT ExternalReference FROM dbo.Refunds WHERE IDRefund = @IDRefund);
-    DECLARE @Ledger DECIMAL(18,2) = (SELECT Amount FROM dbo.FinancialMovements WHERE IDRefund = @IDRefund AND Type = N'Refund');
-    DECLARE @PaymentStatus INT = (SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = @IDPayment);
-
-    EXEC tSQLt.AssertEqualsString @Expected = N'Processed', @Actual = @Status;
-    EXEC tSQLt.AssertEqualsString @Expected = N'TRF-100', @Actual = @Reference;
-    DECLARE @Shown8 VARCHAR(25) = CAST(@Ledger AS VARCHAR(25));
-    EXEC tSQLt.AssertEqualsString @Expected = N'-55.45', @Actual = @Shown8;
-    EXEC tSQLt.AssertEquals @Expected = 3, @Actual = @PaymentStatus;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test refunding everything that was charged marks the payment as refunded]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
-    DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-200';
-
-    DECLARE @PaymentStatus INT = (SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = @IDPayment);
-    DECLARE @History INT = (SELECT COUNT(*) FROM dbo.PaymentStatusHistory WHERE IDPayment = @IDPayment AND IDPreviousStatus = 3 AND IDNewStatus = 7);
-    DECLARE @Net DECIMAL(18,2) = (SELECT SUM(Amount) FROM dbo.FinancialMovements WHERE IDOrder = @IDOrder);
-    EXEC tSQLt.AssertEquals @Expected = 7, @Actual = @PaymentStatus;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @History;
-    -- El libro de dinero del pedido cuadra a cero: se cobró y se devolvió lo mismo
-    DECLARE @Shown9 VARCHAR(25) = CAST(@Net AS VARCHAR(25));
-    EXEC tSQLt.AssertEqualsString @Expected = N'0.00', @Actual = @Shown9;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test marking the same refund twice writes the ledger once]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
-    DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-200';
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-200';
-
-    DECLARE @Entries INT = (SELECT COUNT(*) FROM dbo.FinancialMovements WHERE IDRefund = @IDRefund);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Entries;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a processed refund cannot be marked as failed]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
-    DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-200';
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%cannot change%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Failed';
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a failed refund can be processed later]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
-    DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Failed';
-    DECLARE @LedgerAfterFailure INT = (SELECT COUNT(*) FROM dbo.FinancialMovements WHERE IDRefund = @IDRefund);
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-300';
-
-    DECLARE @Status NVARCHAR(12) = (SELECT Status FROM dbo.Refunds WHERE IDRefund = @IDRefund);
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @LedgerAfterFailure;
-    EXEC tSQLt.AssertEqualsString @Expected = N'Processed', @Actual = @Status;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test processing a refund needs the reference of the transfer]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%ExternalReference%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = 1, @Status = N'Processed', @ExternalReference = N' ';
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test an operator cannot mark a refund]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Operator INT = Test_Shop.UserId(N'operator@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
-    DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%administrator can mark%', @ExpectedErrorNumber = 50422;
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Operator, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-1';
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test marking an unknown refund answers not found]
-AS
-BEGIN
-    DECLARE @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Refund not found%', @ExpectedErrorNumber = 50404;
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = -1, @Status = N'Failed';
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test a late payment that is refunded gets its charge and its refund in the ledger]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    DECLARE @Outcome VARCHAR(20);
-    EXEC Test_Lifecycle.Place @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @Method = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC dbo.SP_Orders_CancelPending @IDOrder = @IDOrder, @OpenPaymentStatus = 8, @Reason = N'Changed my mind', @Source = N'Customer', @IDUser = @Ana;
-    -- El cliente ya había transferido: el pago llega con el pedido cancelado
-    EXEC dbo.SP_Payments_ConfirmPayment @IDPayment = @IDPayment, @ReceivedAmount = 145.00, @Source = N'Webhook', @Outcome = @Outcome OUTPUT;
-    DECLARE @IDRefund INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @IDPayment);
-
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-400';
-
-    DECLARE @Charge DECIMAL(18,2) = (SELECT SUM(Amount) FROM dbo.FinancialMovements WHERE IDPayment = @IDPayment AND Type = N'Charge');
-    DECLARE @Refund DECIMAL(18,2) = (SELECT SUM(Amount) FROM dbo.FinancialMovements WHERE IDPayment = @IDPayment AND Type = N'Refund');
-    EXEC tSQLt.AssertEqualsString @Expected = N'Orphan', @Actual = @Outcome;
-    DECLARE @Shown10 VARCHAR(25) = CAST(@Charge AS VARCHAR(25));
-    EXEC tSQLt.AssertEqualsString @Expected = N'145.00', @Actual = @Shown10;
-    DECLARE @Shown11 VARCHAR(25) = CAST(@Refund AS VARCHAR(25));
-    EXEC tSQLt.AssertEqualsString @Expected = N'-145.00', @Actual = @Shown11;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test the refund list filters by status and shows the amount as text]
-AS
-BEGIN
-    DECLARE @IDOrder INT, @IDPayment INT, @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-1', @To = 2, @IDOrder = @IDOrder OUTPUT, @IDPayment = @IDPayment OUTPUT;
-    EXEC Test_Lifecycle.CancelPaid @IDOrder = @IDOrder;
-
-    CREATE TABLE #Pending (IDRefund INT, IDPayment INT, IDOrder INT, OrderNumber NVARCHAR(20), IDReturn INT, Amount DECIMAL(18,2), AmountText VARCHAR(25),
-                           Reason NVARCHAR(250), Status NVARCHAR(12), ExternalReference NVARCHAR(80), CreatedAt DATETIME2(3), ProcessedAt DATETIME2(3));
-    INSERT INTO #Pending EXEC dbo.SP_Refunds_List @Status = N'Pending';
-    CREATE TABLE #Processed (IDRefund INT, IDPayment INT, IDOrder INT, OrderNumber NVARCHAR(20), IDReturn INT, Amount DECIMAL(18,2), AmountText VARCHAR(25),
-                             Reason NVARCHAR(250), Status NVARCHAR(12), ExternalReference NVARCHAR(80), CreatedAt DATETIME2(3), ProcessedAt DATETIME2(3));
-    INSERT INTO #Processed EXEC dbo.SP_Refunds_List @Status = N'Processed';
-
-    DECLARE @PendingRows INT = (SELECT COUNT(*) FROM #Pending), @ProcessedRows INT = (SELECT COUNT(*) FROM #Processed);
-    DECLARE @Text VARCHAR(25) = (SELECT AmountText FROM #Pending);
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @PendingRows;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @ProcessedRows;
-    EXEC tSQLt.AssertEqualsString @Expected = N'145.00', @Actual = @Text;
-END;
-GO
-
-CREATE PROCEDURE Test_Lifecycle.[test the refund list refuses an unknown status]
-AS
-BEGIN
-    EXEC tSQLt.ExpectException @ExpectedMessagePattern = N'%Status must be%', @ExpectedErrorNumber = 50400;
-    EXEC dbo.SP_Refunds_List @Status = N'Waiting';
-END;
-GO
-
 -- Conciliación -------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Lifecycle.[test the reconciliation is empty after paying, returning, cancelling and refunding]
-AS
-BEGIN
-    DECLARE @First INT, @FirstPayment INT, @Second INT, @SecondPayment INT;
-    DECLARE @IDRefund INT;
-    DECLARE @Ana INT = Test_Shop.UserId(N'ana@shopcart.test'), @Operator INT = Test_Shop.UserId(N'operator@shopcart.test'), @Admin INT = Test_Shop.UserId(N'admin@shopcart.test');
-    EXEC Test_Lifecycle.Make @Email = N'ana@shopcart.test', @SKU = N'C-CUPCAKE', @Quantity = 3, @Key = N'key-1', @To = 5, @IDOrder = @First OUTPUT, @IDPayment = @FirstPayment OUTPUT;
-    EXEC Test_Lifecycle.Make @Email = N'luis@shopcart.test', @SKU = N'A-CAKE', @Quantity = 1, @Key = N'key-2', @To = 2, @IDOrder = @Second OUTPUT, @IDPayment = @SecondPayment OUTPUT;
-
-    EXEC Test_Lifecycle.ReturnUnits @IDOrder = @First, @SKU = N'C-CUPCAKE', @Quantity = 2, @IDRefund = @IDRefund OUTPUT;
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @IDRefund, @Status = N'Processed', @ExternalReference = N'TRF-1';
-    EXEC Test_Lifecycle.CancelPaid @IDOrder = @Second;
-    DECLARE @Cancelled INT = (SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = @SecondPayment);
-    EXEC dbo.SP_Refunds_Mark @IDActor = @Admin, @IDRefund = @Cancelled, @Status = N'Processed', @ExternalReference = N'TRF-2';
-
-    DECLARE @Rows INT = (SELECT COUNT(*) FROM dbo.VW_Reconciliation_Amounts);
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Rows;
-END;
-GO
 
 CREATE PROCEDURE Test_Lifecycle.[test the reconciliation detects a refund above what was charged]
 AS

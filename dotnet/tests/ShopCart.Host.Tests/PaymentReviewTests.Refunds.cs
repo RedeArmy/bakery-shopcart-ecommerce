@@ -28,6 +28,7 @@ public sealed partial class PaymentReviewTests
 
         reply.ShouldBe((HttpStatusCode.OK, status));
         (await RefundSnapshotAsync(subject)).ShouldBe(await RefundSnapshotAsync(twin));
+        (await NumberAsync($"SELECT COUNT(*) FROM dbo.VW_Reconciliation_Amounts WHERE EntityKey = N'{subject.Payment}'")).ShouldBe(0);
         (await NumberAsync($"SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = {subject.Payment}")).ShouldBe(paymentStatus);
     }
 

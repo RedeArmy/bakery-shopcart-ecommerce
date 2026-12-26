@@ -39,6 +39,7 @@ public sealed partial class PaymentReviewTests
     {
         var expired = await CartReservationAsync(minutes: -1);
         var alive = await CartReservationAsync(minutes: 10);
+        var ordered = await DueOrderAsync(Cash, rejected: false, notDueYet: false);
         var before = (await StockAsync()).Reserved;
         using var host = new DatabaseApiFactory(database.ConnectionString);
         var job = host.Services.GetRequiredService<AbandonedReservationExpiry>();
@@ -48,7 +49,8 @@ public sealed partial class PaymentReviewTests
 
         (await NumberAsync($"SELECT COUNT(*) FROM dbo.Reservations WHERE IDReservation = {expired} AND Status = N'Expired'")).ShouldBe(1);
         (await NumberAsync($"SELECT COUNT(*) FROM dbo.Reservations WHERE IDReservation = {alive} AND Status = N'Active'")).ShouldBe(1);
-        (await StockAsync()).Reserved.ShouldBe(before - 4);
+        (await StockAsync()).Reserved.ShouldBe(before - 10);
+        (await NumberAsync($"SELECT COUNT(*) FROM dbo.Reservations WHERE IDOrder = {ordered.Id} AND Status = N'Active'")).ShouldBe(1);
     }
 
     [Fact]
@@ -71,6 +73,33 @@ public sealed partial class PaymentReviewTests
 
         await job.RunAsync(TestContext.Current.CancellationToken);
         (await NumberAsync($"SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = {order.Id}")).ShouldBe(6);
+    }
+
+    // Varias ejecuciones a la vez y un cobro en efectivo del mismo pedido: se paga o se cancela, nunca las dos cosas
+    [Fact]
+    public async Task Runs_at_once_and_a_confirmation_leave_each_order_resolved_once()
+    {
+        var orders = new List<(int Id, int Payment)>();
+        for (var index = 0; index < 4; index++)
+        {
+            orders.Add(await DueOrderAsync(Cash, rejected: false, notDueYet: false));
+        }
+
+        using var host = new DatabaseApiFactory(database.ConnectionString);
+        var job = host.Services.GetRequiredService<UnpaidOrderExpiry>();
+
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => job.RunAsync(TestContext.Current.CancellationToken))
+            .Append(ReviewAsync(orders[^1].Payment, "confirm-cash")));
+        await job.RunAsync(TestContext.Current.CancellationToken);
+
+        foreach (var order in orders)
+        {
+            var status = await NumberAsync($"SELECT IDOrderStatus FROM dbo.Orders WHERE IDOrder = {order.Id}");
+            var charges = await NumberAsync($"SELECT COUNT(*) FROM dbo.FinancialMovements WHERE IDOrder = {order.Id} AND Type = N'Charge'");
+            (status, charges).ShouldBeOneOf((6, 0), (2, 1));
+            (await NumberAsync($"SELECT COUNT(*) FROM dbo.OrderStatusHistory WHERE IDOrder = {order.Id} AND IDNewStatus IN (2, 6)")).ShouldBe(1);
+            (await NumberAsync($"SELECT COUNT(*) FROM dbo.Reservations WHERE IDOrder = {order.Id} AND Status = N'Active'")).ShouldBe(0);
+        }
     }
 
     // Las demás pruebas entran como sa: aquí los trabajos y la cancelación corren con una cuenta que solo tiene los dos roles
@@ -110,14 +139,15 @@ public sealed partial class PaymentReviewTests
         return order;
     }
 
-    // Cuatro unidades sueltas apartadas por un carrito sin pedido
+    // Cuatro unidades sueltas y un paquete de seis apartados por un carrito sin pedido
     private async Task<int> CartReservationAsync(int minutes)
     {
         await database.ExecuteAsync($"""
             INSERT dbo.Carts (IDUser, Status) VALUES ({_customer}, N'Converted');
             INSERT dbo.Reservations (IDCart, IDUser, Status, ExpiresAt) VALUES (SCOPE_IDENTITY(), {_customer}, N'Active', DATEADD(MINUTE, {minutes}, SYSUTCDATETIME()));
-            INSERT dbo.ReservationLines (IDReservation, IDVariant, Quantity) VALUES (SCOPE_IDENTITY(), {_unit}, 4);
-            UPDATE dbo.Variants SET ReservedStock = ReservedStock + 4 WHERE IDVariant = {_unit};
+            DECLARE @reservation INT = SCOPE_IDENTITY();
+            INSERT dbo.ReservationLines (IDReservation, IDVariant, Quantity) VALUES (@reservation, {_unit}, 4), (@reservation, {_pack}, 1);
+            UPDATE dbo.Variants SET ReservedStock = ReservedStock + 10 WHERE IDVariant = {_unit};
             """);
         return await NumberAsync($"SELECT MAX(IDReservation) FROM dbo.Reservations WHERE IDUser = {_customer} AND IDOrder IS NULL");
     }

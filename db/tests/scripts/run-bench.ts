@@ -33,26 +33,6 @@ const REPORT_MILLISECONDS = 3000;
 // Los límites son unas 3 a 4 veces lo medido el 30 de octubre de 2026 con 50 000 pedidos (docs/operations/performance.md): dejan
 // margen para cambios menores del optimizador y siguen siendo de 50 a 1 000 veces menores que lo que se medía antes de optimizar.
 const CASES: readonly BenchCase[] = [
-  {
-    name: 'Payments_ListPendingDeposits, history',
-    sql: 'EXEC dbo.SP_Payments_ListPendingDeposits @IDPaymentStatus = 3;',
-    maxReads: 2500,
-  },
-  {
-    name: 'Payments_ListPendingDeposits, searching by number',
-    sql: "EXEC dbo.SP_Payments_ListPendingDeposits @IDPaymentStatus = 3, @Search = N'BN-4999';",
-    maxReads: 10000,
-  },
-  {
-    name: 'Payments_ListCash, pending',
-    sql: 'EXEC dbo.SP_Payments_ListCash;',
-    maxReads: 100,
-  },
-  {
-    name: 'Payments_ListCash, history searching by number',
-    sql: "EXEC dbo.SP_Payments_ListCash @IDPaymentStatus = 3, @Search = N'BN-4999';",
-    maxReads: 10000,
-  },
   { name: 'Dashboard_Summary', sql: 'EXEC dbo.SP_Dashboard_Summary;', maxReads: 1000 },
   {
     name: 'Dashboard_SalesByPeriod, a year by day',

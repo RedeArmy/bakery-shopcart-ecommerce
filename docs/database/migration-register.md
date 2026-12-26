@@ -113,6 +113,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0067 | Grant the card check to the .NET role | Security | Low | Draft |
 | V0068 | Grant the refund closing to the .NET role | Security | Low | Draft |
 | V0069 | Grant the order cancellation to the .NET role | Security | Low | Draft |
+| V0070 | Retire the payment, cancellation and expiry procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1407,6 +1408,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0070: Retire the payment, cancellation and expiry procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0070__retire_the_payment_cancellation_and_expiry_procedures.sql` |
+| SHA-256 | `335668cb4a0e90731bd42cb8bdec6b8cb4fe7062ea9ea27e35e57f92bc38cdc2` |
+| Description | Drops the 18 procedures that the .NET backend replaced |
+| Objects created, altered or dropped | Drops the payment, refund, bank account list, order cancellation, expiry job and expired reservation procedures; marks their versions as not current |
+| Key rules | None: the rules moved to the .NET backend. `SP_Payments_ListUnreferencedProofKeys` stays |
+| Depends on | V0069 |
+| Data migration | None |
+| Online impact | A backend that still calls one of these procedures fails: stop the old containers before migrating, or deploy both backends together |
+| Compatibility | Not backwards compatible with releases before the .NET payment writes and expiry |
+| Rollback | Create the objects again from the git history |
+| Tests | `PaymentReviewTests`, `PaymentWritesTests`, `Test_Jobs`, `Test_Lifecycle` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1515,3 +1532,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0067 added: the card check for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0068 added: the refund closing for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
+| 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
