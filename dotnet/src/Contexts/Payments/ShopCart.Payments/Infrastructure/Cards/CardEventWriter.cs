@@ -15,7 +15,6 @@ internal sealed class CardEventWriter(PaymentsDbContext database, ReviewWriter p
     public const string Ignored = "Ignored";
     public const string Failed = "Failed";
     public const string UnknownCheckout = "UnknownCheckout";
-    public const string AmountMismatch = "AmountMismatch";
 
     private const int DuplicateKey = 2627;
     private const int DuplicateIndex = 2601;
@@ -79,7 +78,6 @@ internal sealed class CardEventWriter(PaymentsDbContext database, ReviewWriter p
 
         var amount = received.AmountCents!.Value / 100m;
         var fee = received.FeeCents is > 0 ? received.FeeCents.Value / 100m : (decimal?)null;
-        return await payments.ConfirmCardAsync(paymentId.Value, received.Currency == "GTQ" ? amount : null, new Confirmation(null, "Webhook", fee), now, cancellationToken)
-            ?? AmountMismatch;
+        return await payments.ConfirmCardAsync(paymentId.Value, received.Currency == "GTQ" ? amount : null, new Confirmation(null, "Webhook", fee), now, cancellationToken);
     }
 }

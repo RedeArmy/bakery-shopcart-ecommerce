@@ -48,12 +48,12 @@ internal sealed partial class CardPaymentCheck(
             await transaction.CommitAsync(cancel);
             return outcome;
         }, cancellationToken);
-        if (result is null or ReviewRules.Orphan)
+        if (result is ReviewRules.AmountMismatch or ReviewRules.Orphan)
         {
-            NeedsAttention(log, charge.PaymentId, result ?? CardEventWriter.AmountMismatch);
+            NeedsAttention(log, charge.PaymentId, result);
         }
 
-        return result ?? CardEventWriter.AmountMismatch;
+        return result;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The card checkout of payment {PaymentId} could not be read: {Reason}")]

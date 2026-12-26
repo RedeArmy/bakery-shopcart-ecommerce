@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ShopCart.Payments.Domain;
 using ShopCart.SharedKernel;
 
 namespace ShopCart.Payments.Infrastructure.Cards;
@@ -53,7 +54,8 @@ internal sealed partial class CardReconciliation(
             SELECT TOP (50) p.IDPayment AS PaymentId, p.IDPaymentStatus AS StatusId, p.Provider, p.ExternalReference AS Reference
             FROM dbo.Payments AS p
             WHERE p.IDPaymentStatus IN (1, 6, 8) AND p.CreatedAt >= {since} AND p.Provider IS NOT NULL AND p.ExternalReference IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM dbo.Refunds AS r WHERE r.IDPayment = p.IDPayment AND r.IDReturn IS NULL AND r.Status <> N'Failed')
+              AND NOT EXISTS (SELECT 1 FROM dbo.Refunds AS r WHERE r.IDPayment = p.IDPayment AND r.IDReturn IS NULL
+                              AND (r.Status <> N'Failed' OR r.Reason = {ReviewRules.MismatchRefundReason}))
             ORDER BY NEWID()
             """).ToListAsync(cancellationToken);
         foreach (var charge in charges.Where(charge => settings.CanRead(charge.Provider)))

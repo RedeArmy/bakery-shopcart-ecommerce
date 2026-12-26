@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using ShopCart.Payments.Infrastructure.Cards;
 using Shouldly;
 
 namespace ShopCart.Host.Tests;
@@ -96,8 +98,60 @@ public sealed partial class PaymentReviewTests
         (await StockAsync()).ShouldBe(stock);
     }
 
+    // El mismo cobro visto por las dos vías: la que informa el importe esperado ya no lo puede aprobar
     [Theory]
-    [InlineData("intent.succeeded", 16999L, "GTQ", "AmountMismatch")]
+    [InlineData(16999L)]
+    [InlineData(20000L)]
+    public async Task A_charge_of_another_amount_opens_one_refund_and_never_pays_the_order(long amount)
+    {
+        var order = await CardOrderAsync();
+        using var host = CheckingHost(new Checkouts { [$"ch_{order.Payment}"] = ("paid", 17000) });
+
+        var first = await DeliverAsync(host, Event("intent.succeeded", order.Payment, amount, null));
+        var expected = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, null));
+        var returned = await VerifyAsync(host, order.Id);
+        await database.ExecuteAsync($"UPDATE dbo.Refunds SET Status = N'Failed' WHERE IDPayment = {order.Payment}");
+        await host.Services.GetRequiredService<CardReconciliation>().RunAsync(TestContext.Current.CancellationToken);
+        var retried = await VerifyAsync(host, order.Id);
+
+        new[] { first.Result, expected.Result, returned.Outcome, retried.Outcome }.ShouldAllBe(result => result == "AmountMismatch");
+        (await NumberAsync($"SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = {order.Payment}")).ShouldBe(1);
+        (await NumberAsync($"SELECT COUNT(*) FROM dbo.Refunds WHERE IDPayment = {order.Payment}")).ShouldBe(1);
+        (await NumberAsync($"SELECT Amount * 100 FROM dbo.Refunds WHERE IDPayment = {order.Payment}")).ShouldBe((int)amount);
+        (await NumberAsync($"SELECT COUNT(*) FROM dbo.VW_Reconciliation_Amounts WHERE [Check] = N'RefundsExceedPayment' AND EntityKey = N'{order.Payment}'")).ShouldBe(0);
+    }
+
+    // El libro anota como cobro lo recibido, no el total del pedido, y la devolución lo deja en cero
+    [Fact]
+    public async Task Returning_a_charge_of_another_amount_balances_the_ledger()
+    {
+        using var host = WebhookHost();
+        var order = await CardOrderAsync();
+        await DeliverAsync(host, Event("intent.succeeded", order.Payment, 16999, null));
+
+        var reply = await MarkAsync(
+            await NumberAsync($"SELECT IDRefund FROM dbo.Refunds WHERE IDPayment = {order.Payment}"), "Processed", "TRF-5");
+
+        reply.Status.ShouldBe(HttpStatusCode.OK);
+        (await NumberAsync($"SELECT SUM(Amount) * 100 FROM dbo.FinancialMovements WHERE IDPayment = {order.Payment} AND Type = N'Charge'")).ShouldBe(16999);
+        (await NumberAsync($"SELECT SUM(Amount) * 100 FROM dbo.FinancialMovements WHERE IDPayment = {order.Payment}")).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Another_amount_on_a_paid_order_is_only_reported()
+    {
+        using var host = WebhookHost();
+        var order = await CardOrderAsync();
+        await DeliverAsync(host, Event("intent.succeeded", order.Payment, 17000, null));
+        var before = await SnapshotAsync(order);
+
+        var reply = await DeliverAsync(host, Event("intent.succeeded", order.Payment, 16999, null));
+
+        reply.ShouldBe((HttpStatusCode.OK, "AmountMismatch"));
+        (await SnapshotAsync(order)).ShouldBe(before);
+    }
+
+    [Theory]
     [InlineData("intent.succeeded", 17000L, "USD", "AmountMismatch")]
     [InlineData("intent.failed", 17000L, "GTQ", "Failed")]
     [InlineData("intent.pending", 17000L, "GTQ", "Ignored")]

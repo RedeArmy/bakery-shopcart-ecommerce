@@ -128,19 +128,24 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
     /// El cobro que avisa el proveedor, con las reglas de <c>SP_Payments_ConfirmPayment</c>, dentro de la transacción del aviso. El
     /// dinero que llega cuando el pedido ya no lo puede recibir no lo resucita: queda un reembolso pendiente.
     /// </summary>
-    /// <returns>El resultado, o nulo si el importe no es el del pago y no se cambió nada.</returns>
-    public async Task<string?> ConfirmCardAsync(int paymentId, decimal? received, Confirmation by, DateTime now, CancellationToken cancellationToken)
+    /// <remarks>
+    /// Un importe distinto del pago nunca lo aprueba: queda un reembolso pendiente por lo recibido y el pedido vence solo. Ese
+    /// reembolso, en cualquier estado, sigue impidiendo aprobarlo, porque otra vía puede informar el importe esperado.
+    /// </remarks>
+    public async Task<string> ConfirmCardAsync(int paymentId, decimal? received, Confirmation by, DateTime now, CancellationToken cancellationToken)
     {
         var payment = (await LockAsync(paymentId, cancellationToken))!;
         if (payment.StatusId == Approved)
         {
             await CompleteFeeAsync(paymentId, payment.OrderId, by, now, cancellationToken);
-            return ReviewRules.AlreadyApproved;
+            // Ya aprobado: el dinero no se toca, pero la diferencia se avisa
+            return received == payment.Amount ? ReviewRules.AlreadyApproved : ReviewRules.AmountMismatch;
         }
 
-        if (received is null)
+        // Otra moneda no se puede anotar como un reembolso en quetzales: solo se avisa
+        if (received is null || await HasMismatchRefundAsync(paymentId, cancellationToken))
         {
-            return null;
+            return ReviewRules.AmountMismatch;
         }
 
         var orderPending = (await database.Database.SqlQuery<int>($"""
@@ -150,22 +155,32 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
             """).ToListAsync(cancellationToken)).Count > 0;
         if (payment.StatusId != Pending || !orderPending)
         {
-            await database.Database.ExecuteSqlAsync($"""
-                IF NOT EXISTS (SELECT 1 FROM dbo.Refunds WHERE IDPayment = {paymentId} AND IDReturn IS NULL AND Status <> N'Failed')
-                  INSERT INTO dbo.Refunds (IDPayment, IDReturn, Amount, Reason, Status, CreatedAt)
-                  VALUES ({paymentId}, NULL, {received}, N'Payment received after the order was cancelled or expired', N'Pending', {now})
-                """, cancellationToken);
+            await OpenRefundAsync(paymentId, received.Value, "Payment received after the order was cancelled or expired", now, cancellationToken);
             return ReviewRules.Orphan;
         }
 
         if (received != payment.Amount)
         {
-            return null;
+            await OpenRefundAsync(paymentId, received.Value, ReviewRules.MismatchRefundReason, now, cancellationToken);
+            return ReviewRules.AmountMismatch;
         }
 
         var confirmed = await ConfirmAsync(by, paymentId, payment, now, cancellationToken);
         return confirmed.IsSuccess ? confirmed.Value : throw new InvalidOperationException(confirmed.Error.Message);
     }
+
+    private async Task<bool> HasMismatchRefundAsync(int paymentId, CancellationToken cancellationToken) =>
+        (await database.Database.SqlQuery<int>(
+                $"SELECT 1 AS Value FROM dbo.Refunds WHERE IDPayment = {paymentId} AND Reason = {ReviewRules.MismatchRefundReason}")
+            .ToListAsync(cancellationToken)).Count > 0;
+
+    // Uno por pago mientras no haya fallado
+    private Task<int> OpenRefundAsync(int paymentId, decimal amount, string reason, DateTime now, CancellationToken cancellationToken) =>
+        database.Database.ExecuteSqlAsync($"""
+            IF NOT EXISTS (SELECT 1 FROM dbo.Refunds WHERE IDPayment = {paymentId} AND IDReturn IS NULL AND Status <> N'Failed')
+              INSERT INTO dbo.Refunds (IDPayment, IDReturn, Amount, Reason, Status, CreatedAt)
+              VALUES ({paymentId}, NULL, {amount}, {reason}, N'Pending', {now})
+            """, cancellationToken);
 
     // La verificación y la conciliación no saben la comisión; el webhook que llega después la completa, una sola vez
     private async Task CompleteFeeAsync(int paymentId, int orderId, Confirmation by, DateTime now, CancellationToken cancellationToken)

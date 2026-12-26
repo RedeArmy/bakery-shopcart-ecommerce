@@ -57,7 +57,7 @@ internal static partial class ReceiveCardWebhookEndpoint
         moment = moment.AddTicks(-(moment.Ticks % TimeSpan.TicksPerMillisecond));
         var result = await context.RequestServices.GetRequiredService<CardEventWriter>()
             .ApplyAsync(name!, received.Value, moment, cancellationToken);
-        if (result is CardEventWriter.AmountMismatch or CardEventWriter.UnknownCheckout or ReviewRules.Orphan)
+        if (result is ReviewRules.AmountMismatch or CardEventWriter.UnknownCheckout or ReviewRules.Orphan)
         {
             // El dinero puede haber entrado sin que ningún pedido lo recoja: alguien tiene que mirarlo
             NeedsAttention(log, name!, received.Value.MessageId, result);
