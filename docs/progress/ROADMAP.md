@@ -9,7 +9,7 @@ The work after the challenge: move the backend to .NET, then grow the product. A
 | Challenge | Database, backend and frontend of the original brief, delivered in November 2026 ([acceptance criteria map](../quality/acceptance-criteria-map.md)) |
 | 0 to 4 | .NET 10 solution, edge routing, then identity, catalogue, branches, inventory, coupons, cart, orders, returns and the dashboard reads |
 | 5 | Checkout: holding the stock, payment methods and order creation |
-| 6 | Payments: reads, proofs, review, cash, card behind a switch, refunds and expiry ([PR 165](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/165) closed it) |
+| 6 | Payments: reads, proofs, review, cash, card behind a switch, refunds and expiry ([PR 165](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/165) closed it). One strategy per payment kind ([PR 167](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/167), [ADR-0044](../adr/0044-payment-kinds-as-strategies.md)) |
 
 ## Pending
 
@@ -21,3 +21,8 @@ The work after the challenge: move the backend to .NET, then grow the product. A
 | 4 | **13 · Bakery ERP** | Purchasing, recipes and production that write stock through the same rules as sales | Each one gets its own analysis before it starts |
 
 Card payments are wanted ([ADR-0042](../adr/0042-card-payments-behind-a-switch-and-a-provider-port.md)). Before real keys are accepted the Recurrente adapter has to be run with test keys.
+
+Outside the phases, and without a date:
+
+- A screen to administer the bank accounts.
+- A second card provider, only once one is chosen: first the changes listed in [ADR-0044](../adr/0044-payment-kinds-as-strategies.md).
