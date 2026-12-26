@@ -117,19 +117,19 @@ describe('the administrator dashboard', () => {
     ).toBe('/admin/orders?status=1');
 
     const sales = await screen.findByRole('region', { name: 'Ventas por período' });
-    expect(within(sales).getByText('Q1,450.00')).toBeDefined();
+    expect(await within(sales).findByText('Q1,450.00')).toBeDefined();
     expect(within(sales).getByRole('table')).toBeDefined();
 
     const categories = await screen.findByRole('region', { name: 'Ventas por categoría' });
-    expect(within(categories).getByText('Pasteles')).toBeDefined();
+    expect(await within(categories).findByText('Pasteles')).toBeDefined();
     expect(within(categories).getByText(/^14 unidades/)).toBeDefined();
     expect(within(categories).getByText(/^1 unidad ·/)).toBeDefined();
 
     const top = await screen.findByRole('region', { name: 'Los 10 productos más vendidos' });
-    expect(within(top).getByText('Pastel Tres Leches')).toBeDefined();
+    expect(await within(top).findByText('Pastel Tres Leches')).toBeDefined();
 
     const recent = await screen.findByRole('region', { name: 'Pedidos del período' });
-    expect(within(recent).getByRole('link', { name: /PED-2030-000007/ })).toBeDefined();
+    expect(await within(recent).findByRole('link', { name: /PED-2030-000007/ })).toBeDefined();
     expect(
       within(recent)
         .getByRole('link', { name: 'Ver todos los pedidos del período' })
@@ -183,10 +183,12 @@ describe('the administrator dashboard', () => {
     renderApp('/admin?from=2030-05-01&to=2030-05-31&granularity=week');
 
     await screen.findByRole('region', { name: 'Ventas por período' });
-    const query = new URLSearchParams(lastCall(calls, '/api/v1/admin/dashboard/sales')?.search);
-    expect(query.get('from')).toBe('2030-05-01');
-    expect(query.get('to')).toBe('2030-05-31');
-    expect(query.get('granularity')).toBe('week');
+    await waitFor(() => {
+      const query = new URLSearchParams(lastCall(calls, '/api/v1/admin/dashboard/sales')?.search);
+      expect(query.get('from')).toBe('2030-05-01');
+      expect(query.get('to')).toBe('2030-05-31');
+      expect(query.get('granularity')).toBe('week');
+    });
   });
 
   it('explains a period that is reversed and does not ask the server', async () => {
@@ -321,8 +323,8 @@ describe('the administrator dashboard', () => {
     renderApp('/admin');
 
     expect(await screen.findByText('No hubo ventas en este período.')).toBeDefined();
-    expect(screen.getByText('No hubo ventas por categoría en este período.')).toBeDefined();
-    expect(screen.getByText('No hubo productos vendidos en este período.')).toBeDefined();
+    expect(await screen.findByText('No hubo ventas por categoría en este período.')).toBeDefined();
+    expect(await screen.findByText('No hubo productos vendidos en este período.')).toBeDefined();
     expect(await screen.findByText('No hubo pedidos en este período.')).toBeDefined();
   });
 
@@ -390,21 +392,22 @@ describe('the operator dashboard', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Hola Ana' })).toBeDefined();
 
     const toPrepare = await screen.findByRole('link', { name: /Por preparar/ });
+    const dispatched = screen.getByRole('link', { name: /Despachados por entregar/ });
+    const deposits = screen.getByRole('link', { name: /Depósitos en revisión/ });
+    const cash = screen.getByRole('link', { name: /Cobros en efectivo pendientes/ });
+    // Cada cifra sale de su propia consulta y pueden llegar en cualquier orden
     await waitFor(() => {
       expect(within(toPrepare).getByText('7')).toBeDefined();
+      expect(
+        within(screen.getByRole('link', { name: /En preparación/ })).getByText('2'),
+      ).toBeDefined();
+      expect(within(dispatched).getByText('4')).toBeDefined();
+      expect(within(deposits).getByText('5')).toBeDefined();
+      expect(within(cash).getByText('1')).toBeDefined();
     });
     expect(toPrepare.getAttribute('href')).toBe('/admin/orders?status=2');
-    expect(
-      within(screen.getByRole('link', { name: /En preparación/ })).getByText('2'),
-    ).toBeDefined();
-    const dispatched = screen.getByRole('link', { name: /Despachados por entregar/ });
-    expect(within(dispatched).getByText('4')).toBeDefined();
     expect(dispatched.getAttribute('href')).toBe('/admin/orders?status=4');
-    const deposits = screen.getByRole('link', { name: /Depósitos en revisión/ });
-    expect(within(deposits).getByText('5')).toBeDefined();
     expect(deposits.getAttribute('href')).toBe('/admin/payments/deposits');
-    const cash = screen.getByRole('link', { name: /Cobros en efectivo pendientes/ });
-    expect(within(cash).getByText('1')).toBeDefined();
     expect(cash.getAttribute('href')).toBe('/admin/payments/cash');
   });
 
