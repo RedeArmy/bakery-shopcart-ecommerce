@@ -2344,7 +2344,7 @@ export interface components {
             createdAt?: string;
         };
         JobStatus: {
-            /** @example expirePayments */
+            /** @example purgeExpired */
             name: string;
             intervalMs: number;
             running: boolean;
