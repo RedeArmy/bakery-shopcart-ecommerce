@@ -1296,6 +1296,7 @@ export const esGT = {
     deliveryOn: 'fecha estimada: {{date}}',
     pickup: 'Recoger en sucursal',
     deliveryNotes: 'Notas para la entrega',
+    awaitingPayment: 'Complete el pago antes de que venza el plazo para confirmar su pedido.',
     awaitingCard: 'Pague con tarjeta antes de que venza el plazo para confirmar su pedido.',
     awaitingCash:
       'Su pedido está reservado hasta que llegue a la sucursal y pague en efectivo. Quien lo atienda confirmará el pago.',

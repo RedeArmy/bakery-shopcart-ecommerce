@@ -6,47 +6,12 @@ import { ButtonLink } from '../../../shared/ui/button';
 import { Price } from '../../../shared/ui/price';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../../shared/ui/states';
 import { CheckoutStepper } from '../../checkout/components/checkout-stepper';
-import { CardPayment } from '../components/card-payment';
-import { CashInstructions } from '../components/cash-instructions';
-import { DepositInstructions } from '../components/deposit-instructions';
 import { PaymentStatus } from '../components/payment-status';
-import { ProofForm } from '../components/proof-form';
-import { useOrder, useOrderPayments, type Payment } from '../hooks/use-payment';
-
-/** Lo que el cliente debe hacer mientras el pago espera: pagar en la sucursal si es efectivo, o depositar y subir el comprobante. */
-function PaymentInstructions({
-  idOrder,
-  payment,
-  orderNumber,
-  branchName,
-  branchAddress,
-}: Readonly<{
-  idOrder: number;
-  payment: Payment;
-  orderNumber: string;
-  branchName: string | null | undefined;
-  branchAddress: string | null | undefined;
-}>) {
-  if (payment.methodKind === 'Cash') {
-    return (
-      <CashInstructions
-        payment={payment}
-        orderNumber={orderNumber}
-        branchName={branchName}
-        branchAddress={branchAddress}
-      />
-    );
-  }
-  return (
-    <>
-      <DepositInstructions payment={payment} orderNumber={orderNumber} running />
-      <ProofForm idOrder={idOrder} amount={payment.amount} />
-    </>
-  );
-}
+import { useOrder, useOrderPayments } from '../hooks/use-payment';
+import { paymentKind } from '../model/payment-kinds';
 
 /**
- * Pantalla del pedido recién creado y de su pago por depósito: las instrucciones, el comprobante y el estado. Se vuelve a
+ * Pantalla del pedido recién creado y de su pago: el estado y lo que pide cada tipo de pago. Se vuelve a
  * consultar mientras el pago espera, así el cliente ve cuándo una persona lo revisa. Un pedido ajeno responde como uno que no
  * existe.
  */
@@ -76,7 +41,7 @@ export function PaymentPage() {
 
   const data = order.data;
   const current = payments.data.find((payment) => payment.isCurrent === true) ?? payments.data[0];
-  const waiting = current?.statusName === 'Pending';
+  const Panel = current === undefined ? undefined : paymentKind(current.methodKind)?.Panel;
 
   return (
     <div className="space-y-8">
@@ -103,18 +68,16 @@ export function PaymentPage() {
         <div className="grid gap-6 lg:grid-cols-[1fr_22rem] lg:items-start">
           <div className="space-y-6">
             <PaymentStatus idOrder={idOrder} payment={current} />
-            {current.methodKind === 'Card' ? (
-              <CardPayment key={current.idPayment} idOrder={idOrder} payment={current} />
-            ) : null}
-            {waiting && current.methodKind !== 'Card' ? (
-              <PaymentInstructions
+            {Panel === undefined ? null : (
+              <Panel
+                key={current.idPayment}
                 idOrder={idOrder}
                 payment={current}
                 orderNumber={data.orderNumber}
                 branchName={data.pickupBranchName}
                 branchAddress={data.pickupBranchAddress}
               />
-            ) : null}
+            )}
           </div>
           <aside className="space-y-4">
             <Link
