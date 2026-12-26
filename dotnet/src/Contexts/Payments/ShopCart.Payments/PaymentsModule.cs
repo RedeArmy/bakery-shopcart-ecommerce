@@ -3,11 +3,13 @@ using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Payments.Features;
 using ShopCart.Payments.Features.ApproveDeposit;
 using ShopCart.Payments.Features.ConfirmCashPayment;
 using ShopCart.Payments.Features.CreateBankAccount;
+using ShopCart.Payments.Features.CreateCardCheckout;
 using ShopCart.Payments.Features.CreateDepositAttempt;
 using ShopCart.Payments.Features.CreatePaymentMethod;
 using ShopCart.Payments.Features.DeactivatePaymentMethod;
@@ -24,6 +26,7 @@ using ShopCart.Payments.Features.UpdateBankAccount;
 using ShopCart.Payments.Features.UpdatePaymentMethod;
 using ShopCart.Payments.Features.UploadProof;
 using ShopCart.Payments.Infrastructure;
+using ShopCart.Payments.Infrastructure.Cards;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 
@@ -46,6 +49,16 @@ public static class PaymentsModule
         services.AddScoped<IQueryHandler<ListDepositsQuery, PagedResult<DepositQueueItemResponse>>, ListDepositsHandler>();
         services.AddScoped<IQueryHandler<ListCashPaymentsQuery, PagedResult<CashQueueItemResponse>>, ListCashPaymentsHandler>();
         services.AddScoped<IQueryHandler<ListRefundsQuery, IReadOnlyList<RefundResponse>>, ListRefundsHandler>();
+        services.AddSingleton(provider => CardSettings.From(provider.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<ICardAvailability>(provider => provider.GetRequiredService<CardSettings>());
+        // Sin seguir redirecciones: la cabecera con la llave no debe acabar en otra dirección
+        services.AddHttpClient(CardSettings.Recurrente, client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddKeyedTransient<ICardGateway>(CardSettings.Recurrente, (provider, _) => new RecurrenteGateway(
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient(CardSettings.Recurrente), provider.GetRequiredService<CardSettings>()));
+        services.AddKeyedSingleton<ICardGateway, SimulatorGateway>(CardSettings.Simulator);
+        services.AddScoped<CardCheckoutWriter>();
+        services.AddScoped<ICommandHandler<CreateCardCheckoutCommand, CardCheckoutResponse>, CreateCardCheckoutHandler>();
         services.AddSingleton<ProofFiles>();
         services.AddScoped<DepositWriter>();
         services.AddScoped<ICommandHandler<CreateDepositAttemptCommand, DepositAttemptResponse>, CreateDepositAttemptHandler>();
@@ -69,6 +82,9 @@ public static class PaymentsModule
 
     public static IEndpointRouteBuilder MapPayments(this IEndpointRouteBuilder routes)
     {
+        // Se lee al arrancar: una tarjeta encendida a medias detiene el host en lugar de fallar en el primer pedido
+        _ = routes.ServiceProvider.GetRequiredService<CardSettings>();
+
         var administration = routes
             .NewVersionedApi("PaymentMethods")
             .MapGroup("/api/v{version:apiVersion}/admin/payment-methods")
@@ -104,6 +120,7 @@ public static class PaymentsModule
         ApproveDepositEndpoint.Map(payments);
         RejectDepositEndpoint.Map(payments);
         ConfirmCashPaymentEndpoint.Map(payments);
+        CreateCardCheckoutEndpoint.Map(payments);
         return routes;
     }
 }

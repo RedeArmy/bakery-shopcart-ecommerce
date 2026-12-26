@@ -18,8 +18,6 @@ public static class CheckoutRules
     public static readonly DomainError SoldOut = new("CONFLICT", "One or more units are no longer available.");
 
     // Fase 1: no hay pasarela, así que la tarjeta nunca se ofrece; la fase de pagos lo cambia
-    public const bool CardAvailable = false;
-
     public static readonly DomainError MethodNotOffered = new("PAYMENT_METHOD_UNAVAILABLE", "The payment method is not offered for this order");
 
     public static readonly DomainError DeliveryNeedsAddress = new("VALIDATION_ERROR", "A delivery needs an address and no branch");
