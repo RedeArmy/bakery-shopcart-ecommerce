@@ -14,7 +14,7 @@ Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (pay
 | Database | SQL Server, 70 migrations, 19 procedures, 9 functions |
 | Jobs | Expiry of unpaid orders and reservations and card reconciliation in .NET; purge, amount reconciliation and proof sweep in Node |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
-| Dependencies | `npm audit --omit=dev` reports no finding. NuGet audit fails the build on any warning |
+| Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
 
 The money moved to .NET with its locks intact and with a unique index behind each rule that matters. What is left is small and specific: a few races around sessions and jobs, round trips inside transactions, and the last Node process.
 
@@ -163,7 +163,7 @@ Steps 1 and 2 are small and independent of each other. The order of the phases i
 | TD-22 | A deposit is dated between the day of the order and today, in Guatemala; the server decides and the form says it first. | `DepositWriter`, `ProofForm` |
 | TD-23 | The server accepts only the banks of the list, the same one the screen offers (a test compares them); an older name can be kept. A repeat of a removed account asks to reactivate it. | `BankAccountRules` |
 | TD-24 | A new attempt repeats the previous account only while it is active; otherwise it is chosen with the proof. | `DepositWriter` |
-| TD-28 | `semver` updated to a release without the advisory. | `package-lock.json` |
+| TD-28 | `semver` updated to a release without the advisory, and the development tools after it (`vite`, `cross-spawn`, `ws`, `dependency-cruiser` 18, `jsdom` 30). `jsdom` 31 waits: Vitest 5.1.2 cannot read its files. | `package-lock.json` |
 
 Worked without an id, after the phases:
 
