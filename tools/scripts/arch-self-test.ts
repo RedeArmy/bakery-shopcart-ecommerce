@@ -13,7 +13,7 @@ const EXPECTED_RULES = [
 ];
 
 // Se invoca el binario con el mismo Node que corre este script: sin shell y válido en Windows y Linux
-const DEPCRUISE_BIN = resolve('node_modules/dependency-cruiser/bin/dependency-cruise.mjs');
+const DEPCRUISE_BIN = resolve('node_modules/dependency-cruiser/bin/dependency-cruiser.mjs');
 
 const result = spawnSync(
   process.execPath,

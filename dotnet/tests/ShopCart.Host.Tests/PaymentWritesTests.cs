@@ -177,6 +177,26 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
         reply.Status.ShouldBe(HttpStatusCode.Created);
     }
 
+    // El pedido es del 1 de marzo y «hoy» es el 2, en hora de Guatemala
+    [Theory]
+    [InlineData("2026-02-28")]
+    [InlineData("2026-03-03")]
+    public async Task Refuses_a_deposit_dated_outside_the_life_of_the_order(string date)
+    {
+        var reply = await UploadAsync(_order, Png(), "DEP-REF-1", date: date);
+
+        reply.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        Code(reply).ShouldBe("DEPOSIT_DATE_INVALID");
+    }
+
+    [Fact]
+    public async Task Accepts_a_deposit_dated_today()
+    {
+        var reply = await UploadAsync(_order, Png(), "DEP-REF-1", date: "2026-03-02");
+
+        reply.Status.ShouldBe(HttpStatusCode.Created);
+    }
+
     [Theory]
     [InlineData("MZ not an image", HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_FILE_TYPE")]
     [InlineData("", HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_FILE_TYPE")]

@@ -15,6 +15,7 @@ internal static partial class ProofRules
     public static readonly DomainError PaymentNotFound = new("NOT_FOUND", "Payment not found.");
     public static readonly DomainError BankAccountNotFound = new("NOT_FOUND", "Bank account not found.");
     public static readonly DomainError BankAccountRequired = new("BANK_ACCOUNT_REQUIRED", "Say which bank account received the deposit.");
+    public static readonly DomainError DateOutOfRange = new("DEPOSIT_DATE_INVALID", "The deposit date must be between the day of the order and today.");
     public static readonly DomainError InvalidAmount = new("INVALID_PARAMETER", "The deposited amount must be above zero.");
     public static readonly DomainError NotPending = new("BUSINESS_RULE_VIOLATION", "A proof can only be registered for a pending deposit.");
     public static readonly DomainError AttemptsExceeded = new("DEPOSIT_ATTEMPTS_EXCEEDED", "The maximum number of deposit attempts was reached.");
@@ -24,6 +25,9 @@ internal static partial class ProofRules
     public static readonly DomainError AttemptOpen = new("BUSINESS_RULE_VIOLATION", "The order already has an open payment attempt.");
     public static readonly DomainError ReservationExpired = new("RESERVATION_EXPIRED", "The reservation of the order is no longer valid.");
     public static readonly DomainError KeyInUse = new("IDEMPOTENCY_KEY_IN_USE", "The key was already used for another payment.");
+
+    // Los días son de Guatemala: UTC-6, sin horario de verano
+    public static DateOnly LocalDay(DateTime utc) => DateOnly.FromDateTime(utc.AddHours(-6));
 
     // Ni la extensión ni el Content-Type que declara el cliente cuentan: son lo primero que se falsea
     public static string? MimeTypeOf(ReadOnlySpan<byte> content)

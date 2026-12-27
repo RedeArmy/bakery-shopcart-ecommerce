@@ -34,7 +34,7 @@ internal static class BankAccountHttp
         var status = error.Code switch
         {
             "NOT_FOUND" => StatusCodes.Status404NotFound,
-            "CONFLICT" => StatusCodes.Status409Conflict,
+            "CONFLICT" or "BANK_ACCOUNT_REMOVED" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
         return ApiResults.Failure(context, status, error.Code, error.Message);

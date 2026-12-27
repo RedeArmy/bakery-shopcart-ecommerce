@@ -27,6 +27,12 @@ internal sealed class UpdateBankAccountHandler(BankAccountWriter writer)
             }
 
             var details = command.Details;
+            // Una cuenta anterior a la lista conserva su nombre: si no, no se podría ni desactivar
+            if (details.BankName != row.BankName && !BankAccountRules.Banks.Contains(details.BankName))
+            {
+                return Result.Failure<BankAccountIdResponse>(BankAccountRules.UnknownBank);
+            }
+
             row.BankName = details.BankName;
             row.AccountType = details.AccountType;
             row.AccountNumber = details.AccountNumber;
@@ -35,7 +41,7 @@ internal sealed class UpdateBankAccountHandler(BankAccountWriter writer)
             row.IsActive = details.IsActive;
             if (!await writer.TrySaveAsync(token))
             {
-                return Result.Failure<BankAccountIdResponse>(BankAccountRules.AlreadyRegistered);
+                return Result.Failure<BankAccountIdResponse>(await writer.RepeatedAsync(details, row.Id, token));
             }
 
             writer.Record(command.Actor, "Update", row);

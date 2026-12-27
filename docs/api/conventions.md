@@ -53,6 +53,9 @@ HTTP codes: 400 validation or missing key, 401 missing or expired token, 403 ins
 | `COUPON_EXHAUSTED` | 409 | Usage limit reached |
 | `RESERVATION_EXPIRED` | 409 | The 15-minute reservation elapsed |
 | `REQUEST_IN_PROGRESS` | 409 | Same idempotency key still being processed (`Retry-After`) |
+| `DEPOSIT_DATE_INVALID` | 422 | The deposit date is before the day of the order or after today, both in Guatemala |
+| `UNKNOWN_BANK` | 422 | A new bank account, or a new name, is not in the list of banks |
+| `BANK_ACCOUNT_REMOVED` | 409 | The repeated account is deactivated: reactivate it |
 | `BANK_ACCOUNT_REQUIRED` | 422 | A proof does not say which account received the deposit and there are active accounts |
 | `REFERENCE_ALREADY_USED` | 409 | The bank reference backs another live payment |
 | `PAYMENT_METHOD_UNAVAILABLE` | 422 | The method is not offered (for example `CARD` without credentials) |

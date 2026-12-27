@@ -1,5 +1,5 @@
 // cspell:disable
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/shared/i18n';
@@ -359,6 +359,29 @@ describe('the proof of the deposit', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar comprobante' }));
 
     expect(await screen.findByText('Elija la cuenta donde depositó.')).toBeDefined();
+    expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('/proofs'))).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    ['2999-01-01', 'La fecha del depósito no puede ser posterior a hoy.'],
+    ['2000-01-01', 'La fecha del depósito no puede ser anterior a la del pedido.'],
+  ])('does not send a deposit dated %s', async (date, message) => {
+    await signInAs('Customer');
+    const user = userEvent.setup();
+    const { calls } = installFakeApi({
+      'GET /api/v1/orders/7': json({ ...order, createdAt: '2020-01-01T12:00:00Z' }),
+      'GET /api/v1/orders/7/payment': json([payment()]),
+    });
+    renderApp('/orders/7/payment');
+
+    await fill(user);
+    await user.upload(screen.getByLabelText('Foto o PDF del comprobante'), png());
+    fireEvent.change(screen.getByLabelText('Fecha del depósito'), { target: { value: date } });
+    await user.click(screen.getByRole('button', { name: 'Enviar comprobante' }));
+
+    expect(await screen.findByText(message)).toBeDefined();
     expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('/proofs'))).toBe(
       false,
     );
