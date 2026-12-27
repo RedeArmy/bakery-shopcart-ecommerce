@@ -29,19 +29,19 @@ const detailsOf = (values: PaymentMethodValues) => ({
 /** Agrega un método. Con la misma llave, repetir el envío no lo crea dos veces. */
 export function useCreatePaymentMethod() {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (values: PaymentMethodValues) => {
-      const created = unwrap(
-        await api.POST('/api/v1/admin/payment-methods', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          // El formulario de alta no ofrece la tarjeta: ya existe
-          body: { kind: values.kind === 'Cash' ? 'Cash' : 'Deposit', ...detailsOf(values) },
-        }),
-      );
-      key.renew();
-      return created.idPaymentMethod;
-    },
+    mutationFn: (values: PaymentMethodValues) =>
+      withKey(async (key) => {
+        const created = unwrap(
+          await api.POST('/api/v1/admin/payment-methods', {
+            params: { header: { 'Idempotency-Key': key } },
+            // El formulario de alta no ofrece la tarjeta: ya existe
+            body: { kind: values.kind === 'Cash' ? 'Cash' : 'Deposit', ...detailsOf(values) },
+          }),
+        );
+        return created.idPaymentMethod;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['payment-methods'] });
     },

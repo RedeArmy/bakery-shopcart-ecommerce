@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { api, unwrap } from '../../../shared/api';
+import { ApiError, api, unwrap } from '../../../shared/api';
 import type { components } from '../../../shared/api/generated/schema';
 import { useSession } from '../../../shared/auth';
 import type { AddressValues } from '../model/schemas';
@@ -9,17 +9,40 @@ export type Address = components['schemas']['Address'];
 export type PaymentMethodsView = components['schemas']['PaymentMethodsView'];
 export type MethodOffer = components['schemas']['MethodOffer'];
 
+// Estos 4xx no dicen cómo terminó el intento: el primero puede seguir en proceso o haber creado algo, así que la llave se
+// conserva. 401 y 429 se contestan antes de mirar la llave
+const UNSETTLED_STATUS = new Set([401, 408, 429]);
+const UNSETTLED_CODES = new Set(['REQUEST_IN_PROGRESS', 'IDEMPOTENCY_KEY_REUSED']);
+
+// El servidor guarda cada rechazo junto a la llave: repetirla devolvería lo mismo, o 422 si los datos cambiaron
+const isRejection = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  !UNSETTLED_STATUS.has(error.status) &&
+  !UNSETTLED_CODES.has(error.code);
+
 /**
- * Una llave de idempotencia por intento: nace al abrir el paso y se reutiliza si el cliente reintenta, así repetir el envío
- * no crea dos reservas ni dos pedidos. Al lograrse la operación se renueva, porque la siguiente es otra.
+ * Una llave de idempotencia por intento: la función devuelta envía la solicitud con ella. Si no se sabe cómo terminó (sin red,
+ * un 5xx o la misma solicitud todavía en proceso) se conserva, así reintentar no crea dos reservas ni dos pedidos. Cuando se
+ * logra, o el servidor la rechaza, se renueva, porque lo siguiente es otro intento.
  */
 export function useIdempotencyKey() {
   const key = useRef(crypto.randomUUID());
-  return {
-    current: () => key.current,
-    renew: () => {
-      key.current = crypto.randomUUID();
-    },
+  return async <T>(send: (key: string) => Promise<T>): Promise<T> => {
+    const sent = key.current;
+    // Un envío que contesta tarde no cambia la llave de un intento posterior
+    const renew = () => {
+      if (key.current === sent) key.current = crypto.randomUUID();
+    };
+    try {
+      const result = await send(sent);
+      renew();
+      return result;
+    } catch (error) {
+      if (isRejection(error)) renew();
+      throw error;
+    }
   };
 }
 
@@ -36,27 +59,27 @@ export function useAddresses() {
 /** Agrega una dirección y devuelve su identificador; la lista se pide de nuevo. */
 export function useCreateAddress() {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (values: AddressValues) => {
-      const created = unwrap(
-        await api.POST('/api/v1/addresses', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: {
-            label: values.label,
-            recipient: values.recipient,
-            phone: values.phone,
-            line1: values.line1,
-            line2: values.line2 === '' ? null : values.line2,
-            municipality: values.municipality,
-            department: values.department,
-            reference: values.reference === '' ? null : values.reference,
-          },
-        }),
-      );
-      key.renew();
-      return created.idAddress;
-    },
+    mutationFn: (values: AddressValues) =>
+      withKey(async (key) => {
+        const created = unwrap(
+          await api.POST('/api/v1/addresses', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: {
+              label: values.label,
+              recipient: values.recipient,
+              phone: values.phone,
+              line1: values.line1,
+              line2: values.line2 === '' ? null : values.line2,
+              municipality: values.municipality,
+              department: values.department,
+              reference: values.reference === '' ? null : values.reference,
+            },
+          }),
+        );
+        return created.idAddress;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['addresses'] });
     },
@@ -86,17 +109,17 @@ export function usePaymentMethods(cartSignature: string, fulfilment: 'Delivery' 
 
 /** Reserva las existencias del carrito por 15 minutos. */
 export function useReserveCart() {
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async () => {
-      const reservation = unwrap(
-        await api.POST('/api/v1/checkout/start', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-        }),
-      );
-      key.renew();
-      return reservation;
-    },
+    mutationFn: () =>
+      withKey(async (key) => {
+        const reservation = unwrap(
+          await api.POST('/api/v1/checkout/start', {
+            params: { header: { 'Idempotency-Key': key } },
+          }),
+        );
+        return reservation;
+      }),
   });
 }
 
@@ -119,27 +142,27 @@ export interface ConfirmInput {
 /** Crea el pedido a pagar por depósito. Un reintento con la misma llave devuelve el mismo pedido. */
 export function useConfirmOrder() {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (input: ConfirmInput) => {
-      const order = unwrap(
-        await api.POST('/api/v1/checkout/confirm', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          // La fecha no se envía: la define el sistema
-          body: {
-            idReservation: input.idReservation,
-            idPaymentMethod: input.idPaymentMethod,
-            fulfilmentType: input.fulfilment.type,
-            idAddress: input.fulfilment.type === 'Delivery' ? input.fulfilment.idAddress : null,
-            idBranch: input.fulfilment.type === 'Pickup' ? input.fulfilment.idBranch : null,
-            // Las notas son instrucciones para quien entrega: solo viajan con una entrega y solo si hay algo escrito
-            deliveryNotes: deliveryNotesOf(input.fulfilment),
-          },
-        }),
-      );
-      key.renew();
-      return order;
-    },
+    mutationFn: (input: ConfirmInput) =>
+      withKey(async (key) => {
+        const order = unwrap(
+          await api.POST('/api/v1/checkout/confirm', {
+            params: { header: { 'Idempotency-Key': key } },
+            // La fecha no se envía: la define el sistema
+            body: {
+              idReservation: input.idReservation,
+              idPaymentMethod: input.idPaymentMethod,
+              fulfilmentType: input.fulfilment.type,
+              idAddress: input.fulfilment.type === 'Delivery' ? input.fulfilment.idAddress : null,
+              idBranch: input.fulfilment.type === 'Pickup' ? input.fulfilment.idBranch : null,
+              // Las notas son instrucciones para quien entrega: solo viajan con una entrega y solo si hay algo escrito
+              deliveryNotes: deliveryNotesOf(input.fulfilment),
+            },
+          }),
+        );
+        return order;
+      }),
     // El carrito se convirtió en pedido: lo que había en memoria ya no es de nadie
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['cart'] });

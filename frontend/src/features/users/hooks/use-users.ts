@@ -31,23 +31,23 @@ export function useUsers(query: UsersQuery) {
 }
 
 /**
- * Activa o desactiva una cuenta (nunca se borra). Lleva su llave de idempotencia, que solo se renueva cuando el cambio se logró:
+ * Activa o desactiva una cuenta (nunca se borra). Lleva su llave de idempotencia:
  * repetir el envío no lo aplica dos veces. Al lograrse se vuelven a pedir las listas de cuentas.
  */
 function useUserStatus(idUser: number, isActive: boolean) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async () => {
-      const result = unwrap(
-        await api.PATCH('/api/v1/admin/users/{id}', {
-          params: { path: { id: idUser }, header: { 'Idempotency-Key': key.current() } },
-          body: { isActive },
-        }),
-      );
-      key.renew();
-      return result;
-    },
+    mutationFn: () =>
+      withKey(async (key) => {
+        const result = unwrap(
+          await api.PATCH('/api/v1/admin/users/{id}', {
+            params: { path: { id: idUser }, header: { 'Idempotency-Key': key } },
+            body: { isActive },
+          }),
+        );
+        return result;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['users'] });
     },

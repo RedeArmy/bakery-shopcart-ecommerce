@@ -39,40 +39,40 @@ function useRefreshStock() {
   };
 }
 
-/** Registra unidades que llegaron. Lleva su llave de idempotencia, que solo se renueva cuando el movimiento se logró. */
+/** Registra unidades que llegaron. Lleva su llave de idempotencia. */
 export function useRegisterEntry(idVariant: number) {
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   const refresh = useRefreshStock();
   return useMutation({
-    mutationFn: async (values: { quantity: number; reason: string }) => {
-      const result = unwrap(
-        await api.POST('/api/v1/admin/inventory/entries', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: { idVariant, ...values },
-        }),
-      );
-      key.renew();
-      return result;
-    },
+    mutationFn: (values: { quantity: number; reason: string }) =>
+      withKey(async (key) => {
+        const result = unwrap(
+          await api.POST('/api/v1/admin/inventory/entries', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: { idVariant, ...values },
+          }),
+        );
+        return result;
+      }),
     onSuccess: refresh,
   });
 }
 
 /** Deja el stock físico en el valor contado. Si ya valía eso, el servidor no anota nada. */
 export function useAdjustStock(idVariant: number) {
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   const refresh = useRefreshStock();
   return useMutation({
-    mutationFn: async (values: { newOnHand: number; reason: string }) => {
-      const result = unwrap(
-        await api.POST('/api/v1/admin/inventory/adjustments', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: { idVariant, ...values },
-        }),
-      );
-      key.renew();
-      return result;
-    },
+    mutationFn: (values: { newOnHand: number; reason: string }) =>
+      withKey(async (key) => {
+        const result = unwrap(
+          await api.POST('/api/v1/admin/inventory/adjustments', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: { idVariant, ...values },
+          }),
+        );
+        return result;
+      }),
     onSuccess: refresh,
   });
 }
@@ -217,30 +217,29 @@ function useRefreshCatalogue() {
 
 /**
  * Agrega un empaque a una existencia compartida: una variante nueva del mismo producto con su código, su precio y las unidades
- * que trae, que toma las unidades de la variante que guarda la existencia. Lleva su llave de idempotencia, que solo se renueva
- * cuando se logró.
+ * que trae, que toma las unidades de la variante que guarda la existencia. Lleva su llave de idempotencia.
  */
 export function useAddPackaging(idProduct: number) {
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   const refresh = useRefreshCatalogue();
   return useMutation({
-    mutationFn: async (values: PackagingValues) => {
-      const created = unwrap(
-        await api.POST('/api/v1/admin/variants', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: {
-            productId: idProduct,
-            sku: values.sku,
-            price: toMoneyText(values.price) ?? values.price,
-            unitsPerPack: Number(values.unitsPerPack),
-            stockVariantId: Number(values.stock),
-            attributes: [{ name: PACKAGING_ATTRIBUTE, value: values.name }],
-          },
-        }),
-      );
-      key.renew();
-      return created.idVariant;
-    },
+    mutationFn: (values: PackagingValues) =>
+      withKey(async (key) => {
+        const created = unwrap(
+          await api.POST('/api/v1/admin/variants', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: {
+              productId: idProduct,
+              sku: values.sku,
+              price: toMoneyText(values.price) ?? values.price,
+              unitsPerPack: Number(values.unitsPerPack),
+              stockVariantId: Number(values.stock),
+              attributes: [{ name: PACKAGING_ATTRIBUTE, value: values.name }],
+            },
+          }),
+        );
+        return created.idVariant;
+      }),
     onSuccess: refresh,
   });
 }

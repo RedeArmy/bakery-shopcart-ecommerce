@@ -39,18 +39,18 @@ const toBody = (values: BranchValues) => ({
 /** Agrega una sucursal. Con la misma llave, repetir el envío no la crea dos veces. */
 export function useCreateBranch() {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (values: BranchValues) => {
-      const created = unwrap(
-        await api.POST('/api/v1/admin/branches', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: toBody(values),
-        }),
-      );
-      key.renew();
-      return created.idBranch;
-    },
+    mutationFn: (values: BranchValues) =>
+      withKey(async (key) => {
+        const created = unwrap(
+          await api.POST('/api/v1/admin/branches', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: toBody(values),
+          }),
+        );
+        return created.idBranch;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['branches'] });
     },
