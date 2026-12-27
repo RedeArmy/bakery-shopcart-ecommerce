@@ -24,7 +24,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-19 | **Two tabs can sign a person out.** The browser renews one at a time inside a tab only. Two tabs that renew with the same refresh cookie make the second look like a reuse: the whole family is revoked and the token version goes up. **[not reproduced]** | M | `frontend/src/shared/auth/session.ts` (`inFlight`), `SessionStore.RotateAsync` | Serialise the renewal across tabs with the Web Locks API (`navigator.locks`), and add a test with two clients on one cookie. A grace window on the server is the second option and weakens reuse detection. |
 | TD-20 | **Card reconciliation is not ready for two replicas or for a bad charge.** It takes no job lock, so each replica asks the provider about the same charges. One exception ends the whole pass. Up to 50 calls run one after another, each with a 10 s timeout. No money is moved twice, because confirming locks the payment. | M | `CardReconciliation`, `CardPaymentCheck` | `RunExclusivelyAsync` as the other jobs do, a `try` per charge, and bounded parallelism (section 6.2). |
 | TD-21 | **A deposit does not say which account received it.** The screens send no account, so `IDBankAccount` is null. The slip number is then unique across every bank: two customers of different banks with the same number collide, and the second is refused. The reviewer has to search every account. | M | `useConfirmOrder`, `UX_PaymentDeposits_Reference`, `DepositWriter.RegisterLockedAsync` | Ask for the account in the proof form (a list of the active ones) and store it with the slip. |
 | TD-22 | **The deposit date is not checked.** Any date that parses is accepted, in the future or years back. A person still reviews it. | L | `UploadProofEndpoint`, `payments/model/schemas.ts` | Refuse a date after today (Guatemala time) or before the order, in both places. |
@@ -91,7 +90,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Slip with the same number at two banks | The second is refused | TD-21 |
 | Deposit dated next month | Accepted | TD-22 |
 | Retry after the stored account was removed | 404 | TD-24 |
-| Two tabs renew the session at once | Both signed out **[not reproduced]** | TD-19 |
 | A charge makes the confirmation throw | The rest of that pass is skipped; the random order lets others through later | TD-20 |
 | More than 100 unpaid orders due at once | The second query gets `TOP (0)`: orders left without a new attempt wait until the backlog clears, 100 a minute | Accept, or give each query its own batch |
 | Very large backlog of expired reservations | Released in one transaction with no batch limit | Batch it before drops (FD-08) |
@@ -135,15 +133,14 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | Session renewal across tabs | TD-19 |
-| 2 | Account chosen with the proof, date checked, bank list on the server | TD-21, TD-22, TD-23, TD-24 |
-| 3 | Reconciliation with lock, per-charge error and bounded parallelism | TD-20 |
-| 4 | Small wins: lines in one insert, HSTS, `semver` | TD-25, SEC-02, TD-28 |
-| 5 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
-| 6 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
-| 7 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
+| 1 | Account chosen with the proof, date checked, bank list on the server | TD-21, TD-22, TD-23, TD-24 |
+| 2 | Reconciliation with lock, per-charge error and bounded parallelism | TD-20 |
+| 3 | Small wins: lines in one insert, HSTS, `semver` | TD-25, SEC-02, TD-28 |
+| 4 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
+| 5 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
+| 6 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
-Steps 1 to 4 are small and independent of each other. The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
+Steps 1 to 3 are small and independent of each other. The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 
 ## 8. How to keep this document honest
 
@@ -170,6 +167,7 @@ Steps 1 to 4 are small and independent of each other. The order of the phases is
 | SEC-05 | The nginx log format does not print the cart token. | `nginx.conf` |
 | SEC-06 | Two accounts with the same idempotency key get their own answers. | `CartLinesTests` |
 | SEC-07 | NuGet audit on every restore; any warning fails the build. | `Directory.Build.props` |
+| TD-19 | Tabs renew the session in turns, so two of them no longer look like a reused token; a 429 or a 5xx during the renewal no longer forgets the session. Where the browser has no Web Locks (a page without HTTPS) tabs still renew on their own. | `shared/auth/session.ts` |
 
 Worked without an id, after the phases:
 
