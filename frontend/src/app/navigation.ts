@@ -40,6 +40,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { labelKey: 'nav.inventory', to: '/admin/inventory', roles: ['Operator', 'Administrator'] },
   { labelKey: 'nav.branches', to: '/admin/branches', roles: ['Administrator'] },
   { labelKey: 'nav.paymentMethods', to: '/admin/payment-methods', roles: ['Administrator'] },
+  { labelKey: 'nav.bankAccounts', to: '/admin/bank-accounts', roles: ['Administrator'] },
   { labelKey: 'nav.coupons', to: '/admin/coupons', roles: ['Administrator'] },
   { labelKey: 'nav.refunds', to: '/admin/refunds', roles: ['Administrator'] },
   { labelKey: 'nav.catalogueAdmin', to: '/admin/catalogue', roles: ['Administrator'] },

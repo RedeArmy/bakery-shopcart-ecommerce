@@ -1,0 +1,94 @@
+// cspell:disable
+import { cleanup, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../src/shared/i18n';
+import { apiError, installFakeApi, json } from './support/fake-api';
+import { renderApp, resetSession, signInAs } from './support/render';
+
+beforeEach(async () => {
+  await resetSession();
+});
+
+afterEach(async () => {
+  cleanup();
+  await resetSession();
+  vi.unstubAllGlobals();
+});
+
+const account = (extra = {}) => ({
+  idBankAccount: 7,
+  bankName: 'Banco Uno',
+  accountType: 'Checking',
+  accountNumber: '001-234',
+  holderName: 'Pastelería',
+  currency: 'GTQ',
+  instructions: null,
+  isActive: true,
+  ...extra,
+});
+
+const LIST = 'GET /api/v1/admin/bank-accounts';
+
+const open = async (accounts: object[], routes = {}) => {
+  await signInAs('Administrator');
+  const fake = installFakeApi({ [LIST]: json(accounts), ...routes });
+  renderApp('/admin/bank-accounts');
+  return { ...fake, user: userEvent.setup() };
+};
+
+describe('the bank accounts administration', () => {
+  it('lists the accounts and warns when none of them is active', async () => {
+    await open([account({ isActive: false })]);
+
+    expect(await screen.findByRole('heading', { name: 'Banco Uno' })).toBeDefined();
+    expect(screen.getByText('Monetaria · 001-234')).toBeDefined();
+    expect(screen.getByText(/No hay ninguna cuenta activa/)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Reactivar' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Quitar' })).toBeNull();
+  });
+
+  it('asks for the data of the account and creates it', async () => {
+    const { user, calls } = await open([], {
+      'POST /api/v1/admin/bank-accounts': json({ idBankAccount: 8 }, { status: 201 }),
+    });
+
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Agregar cuenta' }))[0] as HTMLElement,
+    );
+    await user.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+    expect(await screen.findAllByText('Este dato es obligatorio.')).toHaveLength(3);
+
+    await user.type(screen.getByLabelText('Banco'), 'Banco Dos');
+    await user.selectOptions(screen.getByLabelText('Tipo de cuenta'), 'Savings');
+    await user.type(screen.getByLabelText('Número de cuenta'), '555');
+    await user.type(screen.getByLabelText('Titular'), 'Pastelería');
+    await user.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+
+    await waitFor(() => {
+      expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
+        bankName: 'Banco Dos',
+        accountType: 'Savings',
+        accountNumber: '555',
+        holderName: 'Pastelería',
+        instructions: null,
+        isActive: true,
+      });
+    });
+  });
+
+  it('removes an account by deactivating it, and shows why the server refuses', async () => {
+    const { user, calls } = await open([account()], {
+      'PUT /api/v1/admin/bank-accounts/7': apiError(409, 'CONFLICT'),
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Quitar' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, quitarla' }));
+
+    expect(await screen.findByRole('alert')).toBeDefined();
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+      accountNumber: '001-234',
+      isActive: false,
+    });
+  });
+});
