@@ -14,7 +14,7 @@ internal sealed record NewProof(
 
 internal sealed record NewAttempt(int PaymentId, DateTime ExpiresAt);
 
-internal sealed record LockedPayment(int OrderId, byte StatusId, byte MethodId, byte OrderStatusId);
+internal sealed record LockedPayment(int OrderId, byte StatusId, byte MethodId, byte OrderStatusId, DateTime OrderedAt);
 
 internal sealed record LockedOrder(byte StatusId, decimal Total);
 
@@ -83,7 +83,7 @@ internal sealed class DepositWriter(PaymentsDbContext database)
 
         // La pertenencia va en la misma consulta que bloquea el pago: el pago de otra persona responde igual que uno inexistente
         var payment = (await database.Database.SqlQuery<LockedPayment>($"""
-            SELECT p.IDOrder AS OrderId, p.IDPaymentStatus AS StatusId, p.IDPaymentMethod AS MethodId, o.IDOrderStatus AS OrderStatusId
+            SELECT p.IDOrder AS OrderId, p.IDPaymentStatus AS StatusId, p.IDPaymentMethod AS MethodId, o.IDOrderStatus AS OrderStatusId, o.CreatedAt AS OrderedAt
             FROM dbo.Payments AS p WITH (UPDLOCK, ROWLOCK)
             JOIN dbo.Orders AS o ON o.IDOrder = p.IDOrder
             WHERE p.IDPayment = {proof.PaymentId} AND o.IDUser = {proof.UserId}
@@ -102,6 +102,12 @@ internal sealed class DepositWriter(PaymentsDbContext database)
         if (await database.UsedUpAsync(payment.OrderId, cancellationToken))
         {
             return Result.Failure<int>(ProofRules.AttemptsExceeded);
+        }
+
+        // La referencia del depósito es el número del pedido: no puede ser anterior a él, ni de un día que no ha llegado
+        if (proof.DepositDate < ProofRules.LocalDay(payment.OrderedAt) || proof.DepositDate > ProofRules.LocalDay(now))
+        {
+            return Result.Failure<int>(ProofRules.DateOutOfRange);
         }
 
         // La cuenta que dice el cliente; sin ella, la que ya tenía el intento. Con cuentas activas tiene que haber una

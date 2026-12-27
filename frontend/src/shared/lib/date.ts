@@ -11,6 +11,10 @@ export function todayText(now: Date = new Date()): string {
   return `${String(now.getFullYear())}-${month}-${day}`;
 }
 
+/** El día de Guatemala (UTC-6) de un instante, como `aaaa-mm-dd`: es el que usa el servidor, esté donde esté el navegador. */
+export const guatemalaDay = (instant: Date = new Date()): string =>
+  new Date(instant.getTime() - 6 * 3_600_000).toISOString().slice(0, 10);
+
 const longDate = new Intl.DateTimeFormat('es-GT', { dateStyle: 'full' });
 const shortDateTime = new Intl.DateTimeFormat('es-GT', { dateStyle: 'medium', timeStyle: 'short' });
 

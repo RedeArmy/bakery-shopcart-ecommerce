@@ -1437,6 +1437,8 @@ export const esGT = {
         referenceRequired: 'Escriba el número de boleta.',
         referenceTooLong: 'El número de boleta es demasiado largo.',
         dateRequired: 'Indique la fecha del depósito.',
+        dateFuture: 'La fecha del depósito no puede ser posterior a hoy.',
+        dateBeforeOrder: 'La fecha del depósito no puede ser anterior a la del pedido.',
         amountInvalid: 'Escriba el monto con dos decimales, por ejemplo 145.00.',
         fileRequired: 'Elija el archivo del comprobante.',
         fileType: 'El comprobante debe ser JPG, PNG o PDF.',
@@ -1561,6 +1563,10 @@ export const esGT = {
         'Falta muy poco para la entrega y ya no se puede pagar con depósito.',
       DEPOSIT_UNAVAILABLE_NO_ACCOUNT: 'El pago por depósito no está disponible por ahora.',
       DEPOSIT_ATTEMPTS_EXCEEDED: 'Este pedido ya usó todos sus intentos de depósito.',
+      DEPOSIT_DATE_INVALID: 'La fecha del depósito debe estar entre el día del pedido y hoy.',
+      UNKNOWN_BANK: 'Elija un banco de la lista.',
+      BANK_ACCOUNT_REMOVED:
+        'Esa cuenta ya está registrada pero desactivada: reactívela en la lista.',
       BANK_ACCOUNT_REQUIRED: 'Elija la cuenta donde depositó.',
       REFERENCE_ALREADY_USED: 'Esa referencia bancaria ya se usó en otro pago.',
       BRANCH_HAS_OPEN_ORDERS:

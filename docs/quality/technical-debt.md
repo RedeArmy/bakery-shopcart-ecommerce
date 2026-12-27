@@ -14,7 +14,7 @@ Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (pay
 | Database | SQL Server, 70 migrations, 19 procedures, 9 functions |
 | Jobs | Expiry of unpaid orders and reservations and card reconciliation in .NET; purge, amount reconciliation and proof sweep in Node |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
-| Dependencies | `npm audit --omit=dev` reports one moderate finding (`semver`, TD-28). NuGet audit fails the build on any warning |
+| Dependencies | `npm audit --omit=dev` reports no finding. NuGet audit fails the build on any warning |
 
 The money moved to .NET with its locks intact and with a unique index behind each rule that matters. What is left is small and specific: a few races around sessions and jobs, round trips inside transactions, and the last Node process.
 
@@ -25,12 +25,9 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
 | TD-20 | **Card reconciliation is not ready for two replicas or for a bad charge.** It takes no job lock, so each replica asks the provider about the same charges. One exception ends the whole pass. Up to 50 calls run one after another, each with a 10 s timeout. No money is moved twice, because confirming locks the payment. | M | `CardReconciliation`, `CardPaymentCheck` | `RunExclusivelyAsync` as the other jobs do, a `try` per charge, and bounded parallelism (section 6.2). |
-| TD-22 | **The deposit date is not checked.** Any date that parses is accepted, in the future or years back. A person still reviews it. | L | `UploadProofEndpoint`, `payments/model/schemas.ts` | Refuse a date after today (Guatemala time) or before the order, in both places. |
-| TD-23 | **The list of banks lives only in the screen.** The API accepts any bank name. An account removed earlier still counts as a repeat, and the message does not say to reactivate it. | L | `features/bank-accounts/model/banks.ts`, `UQ_BankAccounts_Number` | Validate the name on the server (or a `Banks` table if the list must be edited); say "reactivate it" when the repeat is inactive. |
 | TD-25 | **Round trips grow with the cart while locks are held.** Order lines are inserted one by one; reserving locks and updates each stock holder in turn. | L | `OrderPlacer.InsertLinesAsync`, `ReservationWriter` | One `INSERT ... SELECT` for the lines. For the holders keep the ascending lock order and measure before batching. |
 | TD-26 | **Lists and search cost the whole set.** Order and catalogue lists count and page in two queries; the staff search reads every order twice with `CHARINDEX`; the catalogue search uses `Contains` and loads the category tree on each filtered request. | L | `ListOrders`, `SearchProductsHandler` | `COUNT(*) OVER()` for one pass, a cached category tree, and full-text or a prefix search when the tables grow. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
-| TD-28 | **A moderate advisory in the Node tree.** `semver` has a denial of service in range parsing. | L | `npm audit --omit=dev` | `npm audit fix` and run the suites. |
 | TD-04 | **Rate limiting is per process.** A dictionary behind one `lock`, swept in O(n) inside it. Two replicas double every limit and a restart resets them. | M | `MemoryRateLimitStore` | Phase 7 (section 6.3). |
 | TD-06 | **Anonymous writes create rows.** Each new visitor token that sets a line creates a cart. The purge exists but has no metric, and it still runs in Node. | M | `CartLinesWriter.CreateCart`, `SP_Retention_Purge` | Cap creations per address per hour; publish the purge counters. |
 | TD-10 | **The .NET tests share one database** and clean up by hand, so they cannot run in parallel and a missed table breaks a later class. | M | `[Collection(SharedDatabase.Name)]` | A database per collection or `Respawn`, then parallel collections. |
@@ -85,7 +82,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Two operators approve the same deposit | The second is a no-op | Handled |
 | Money arrives after the order expired, or with another amount | A refund is opened; the payment is not approved | Handled |
 | A coupon covers the whole cart | No order is created | Handled, tested |
-| Deposit dated next month | Accepted | TD-22 |
 | A charge makes the confirmation throw | The rest of that pass is skipped; the random order lets others through later | TD-20 |
 | More than 100 unpaid orders due at once | The second query gets `TOP (0)`: orders left without a new attempt wait until the backlog clears, 100 a minute | Accept, or give each query its own batch |
 | Very large backlog of expired reservations | Released in one transaction with no batch limit | Batch it before drops (FD-08) |
@@ -129,14 +125,13 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | Deposit date checked, bank list on the server | TD-22, TD-23 |
-| 2 | Reconciliation with lock, per-charge error and bounded parallelism | TD-20 |
-| 3 | Small wins: lines in one insert, HSTS, `semver` | TD-25, SEC-02, TD-28 |
-| 4 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
-| 5 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
-| 6 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
+| 1 | Reconciliation with lock, per-charge error and bounded parallelism | TD-20 |
+| 2 | Small wins: lines in one insert, HSTS | TD-25, SEC-02 |
+| 3 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
+| 4 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
+| 5 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
-Steps 1 to 3 are small and independent of each other. The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
+Steps 1 and 2 are small and independent of each other. The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 
 ## 8. How to keep this document honest
 
@@ -165,7 +160,10 @@ Steps 1 to 3 are small and independent of each other. The order of the phases is
 | SEC-07 | NuGet audit on every restore; any warning fails the build. | `Directory.Build.props` |
 | TD-19 | Tabs renew the session in turns, so two of them no longer look like a reused token; a 429 or a 5xx during the renewal no longer forgets the session. Where the browser has no Web Locks (a page without HTTPS) tabs still renew on their own. | `shared/auth/session.ts` |
 | TD-21 | The proof form asks which account received the deposit and the review shows its bank and number, so a slip number is unique per account. A deposit stored without account still blocks its number everywhere. | `DepositWriter`, `ProofForm` |
+| TD-22 | A deposit is dated between the day of the order and today, in Guatemala; the server decides and the form says it first. | `DepositWriter`, `ProofForm` |
+| TD-23 | The server accepts only the banks of the list, the same one the screen offers (a test compares them); an older name can be kept. A repeat of a removed account asks to reactivate it. | `BankAccountRules` |
 | TD-24 | A new attempt repeats the previous account only while it is active; otherwise it is chosen with the proof. | `DepositWriter` |
+| TD-28 | `semver` updated to a release without the advisory. | `package-lock.json` |
 
 Worked without an id, after the phases:
 

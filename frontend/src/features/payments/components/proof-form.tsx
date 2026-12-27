@@ -4,11 +4,11 @@ import type { ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../../shared/api';
-import { todayText } from '../../../shared/lib/date';
+import { guatemalaDay } from '../../../shared/lib/date';
 import { Button } from '../../../shared/ui/button';
 import { SelectField, TextField } from '../../../shared/ui/fields';
 import { fieldError } from '../../auth/components/auth-layout';
-import { useBankAccounts, useUploadProof } from '../hooks/use-payment';
+import { useBankAccounts, useOrder, useUploadProof } from '../hooks/use-payment';
 import { proofFileProblem, proofSchema } from '../model/schemas';
 import type { ProofValues } from '../model/schemas';
 
@@ -34,7 +34,7 @@ export function ProofForm({ idOrder, amount }: Readonly<{ idOrder: number; amoun
     defaultValues: {
       idBankAccount: '',
       referenceNumber: '',
-      depositDate: todayText(),
+      depositDate: guatemalaDay(),
       depositedAmount: amount,
     },
   });
@@ -46,6 +46,12 @@ export function ProofForm({ idOrder, amount }: Readonly<{ idOrder: number; amoun
   useEffect(() => {
     if (onlyAccount !== undefined) setValue('idBankAccount', String(onlyAccount));
   }, [onlyAccount, setValue]);
+
+  // El depósito va entre el día del pedido y hoy. Un pedido "del futuro" (reloj desajustado) no pone mínimo
+  const today = guatemalaDay();
+  const orderedAt = useOrder(idOrder).data?.createdAt;
+  const orderDay = orderedAt === undefined ? undefined : guatemalaDay(new Date(orderedAt));
+  const firstDay = orderDay !== undefined && orderDay <= today ? orderDay : undefined;
 
   // La vista previa solo existe para imágenes y se libera al cambiar de archivo o salir
   useEffect(() => {
@@ -71,6 +77,14 @@ export function ProofForm({ idOrder, amount }: Readonly<{ idOrder: number; amoun
     setFileError(problem);
     if (accounts.length > 0 && values.idBankAccount === '') {
       setError('idBankAccount', { message: 'payment.proof.validation.accountRequired' });
+      return;
+    }
+    if (values.depositDate > today) {
+      setError('depositDate', { message: 'payment.proof.validation.dateFuture' });
+      return;
+    }
+    if (firstDay !== undefined && values.depositDate < firstDay) {
+      setError('depositDate', { message: 'payment.proof.validation.dateBeforeOrder' });
       return;
     }
     if (problem !== null || file === null) return;
@@ -112,6 +126,8 @@ export function ProofForm({ idOrder, amount }: Readonly<{ idOrder: number; amoun
           <TextField
             label={t('payment.proof.date')}
             type="date"
+            min={firstDay}
+            max={today}
             error={fieldError(t, errors.depositDate?.message)}
             {...register('depositDate')}
           />
