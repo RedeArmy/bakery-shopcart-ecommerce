@@ -77,6 +77,27 @@ describe('the bank accounts administration', () => {
     });
   });
 
+  it('says an account is repeated and sends the corrected one as a new operation', async () => {
+    const { user, calls } = await open([account()], {
+      'POST /api/v1/admin/bank-accounts': apiError(409, 'CONFLICT'),
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Agregar cuenta' }));
+    await user.type(screen.getByLabelText('Banco'), 'Banco Uno');
+    await user.type(screen.getByLabelText('Número de cuenta'), '001-234');
+    await user.type(screen.getByLabelText('Titular'), 'Pastelería');
+    const create = screen.getByRole('button', { name: 'Crear cuenta' });
+    await user.click(create);
+    expect(await screen.findByText(/Ya hay una cuenta registrada/)).toBeDefined();
+    await user.click(create);
+
+    await waitFor(() => {
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2);
+    });
+    const [first, second] = calls.filter((call) => call.method === 'POST');
+    expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+  });
+
   it('removes an account by deactivating it, and shows why the server refuses', async () => {
     const { user, calls } = await open([account()], {
       'PUT /api/v1/admin/bank-accounts/7': apiError(409, 'CONFLICT'),

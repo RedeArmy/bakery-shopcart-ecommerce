@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, unwrap } from '../../../shared/api';
+import { api, ApiError, unwrap } from '../../../shared/api';
 import type { components } from '../../../shared/api/generated/schema';
 import { useSession } from '../../../shared/auth';
 import { useIdempotencyKey } from '../../checkout/hooks/use-checkout';
@@ -55,6 +55,11 @@ export function useCreateBankAccount() {
       );
       key.renew();
       return created.idBankAccount;
+    },
+    // Un rechazo del servidor queda guardado con la llave: el siguiente envío, ya corregido, es otra operación. Sin respuesta
+    // (red o fallo del servidor) la llave se conserva para no crear dos veces
+    onError: (error) => {
+      if (error instanceof ApiError && error.status < 500) key.renew();
     },
     onSuccess: refresh,
   });

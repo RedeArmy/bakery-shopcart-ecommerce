@@ -1283,6 +1283,7 @@ export const esGT = {
     removeText: 'Los clientes dejarán de verla. Los pagos ya hechos siguen su curso.',
     removeConfirm: 'Sí, quitarla',
     removeKeep: 'No, conservarla',
+    duplicate: 'Ya hay una cuenta registrada con ese banco y ese número.',
     emptyTitle: 'Todavía no hay cuentas',
     emptyText: 'Agregue la primera: sin una cuenta el cliente no sabe dónde depositar.',
     noneActive:

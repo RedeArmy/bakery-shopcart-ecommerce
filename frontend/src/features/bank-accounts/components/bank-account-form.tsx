@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { errorMessage } from '../../../shared/api';
+import { ApiError, errorMessage } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
 import { SelectField, TextField } from '../../../shared/ui/fields';
 import { fieldError } from '../../auth/components/auth-layout';
@@ -79,7 +79,9 @@ export function BankAccountForm({
       />
       {submitting.isError ? (
         <p role="alert" className="rounded-control bg-red-50 px-4 py-3 text-sm text-red-900">
-          {errorMessage(submitting.error)}
+          {submitting.error instanceof ApiError && submitting.error.code === 'CONFLICT'
+            ? t('bankAccounts.duplicate')
+            : errorMessage(submitting.error)}
         </p>
       ) : null}
       <div className="flex gap-3">
