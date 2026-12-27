@@ -26,18 +26,18 @@ export function useOrders(page: number, status: number | null) {
 /** Cancela el pedido propio. Con la misma llave, repetir el clic no lo cancela dos veces. */
 export function useCancelOrder(idOrder: number) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (reason: string) => {
-      const order = unwrap(
-        await api.POST('/api/v1/orders/{id}/cancel', {
-          params: { path: { id: idOrder }, header: { 'Idempotency-Key': key.current() } },
-          body: reason === '' ? {} : { reason },
-        }),
-      );
-      key.renew();
-      return order;
-    },
+    mutationFn: (reason: string) =>
+      withKey(async (key) => {
+        const order = unwrap(
+          await api.POST('/api/v1/orders/{id}/cancel', {
+            params: { path: { id: idOrder }, header: { 'Idempotency-Key': key } },
+            body: reason === '' ? {} : { reason },
+          }),
+        );
+        return order;
+      }),
     // El personal cancela con la misma operación: también se vuelve a pedir lo que ve en su administración
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['order'] });

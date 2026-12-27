@@ -59,32 +59,32 @@ export interface ProofInput {
 /** Sube el comprobante del depósito. Con la misma llave, repetir el envío no lo guarda dos veces. */
 export function useUploadProof(idOrder: number) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (input: ProofInput) => {
-      const stored = unwrap(
-        await api.POST('/api/v1/orders/{id}/payment/proofs', {
-          params: { path: { id: idOrder }, header: { 'Idempotency-Key': key.current() } },
-          // El contrato describe el archivo como binario; el cuerpo real se arma como multipart con el archivo de verdad
-          body: {
-            file: '',
-            referenceNumber: input.referenceNumber,
-            depositDate: input.depositDate,
-            depositedAmount: input.depositedAmount,
-          },
-          bodySerializer: () => {
-            const form = new FormData();
-            form.append('referenceNumber', input.referenceNumber);
-            form.append('depositDate', input.depositDate);
-            form.append('depositedAmount', input.depositedAmount);
-            form.append('file', input.file);
-            return form;
-          },
-        }),
-      );
-      key.renew();
-      return stored;
-    },
+    mutationFn: (input: ProofInput) =>
+      withKey(async (key) => {
+        const stored = unwrap(
+          await api.POST('/api/v1/orders/{id}/payment/proofs', {
+            params: { path: { id: idOrder }, header: { 'Idempotency-Key': key } },
+            // El contrato describe el archivo como binario; el cuerpo real se arma como multipart con el archivo de verdad
+            body: {
+              file: '',
+              referenceNumber: input.referenceNumber,
+              depositDate: input.depositDate,
+              depositedAmount: input.depositedAmount,
+            },
+            bodySerializer: () => {
+              const form = new FormData();
+              form.append('referenceNumber', input.referenceNumber);
+              form.append('depositDate', input.depositDate);
+              form.append('depositedAmount', input.depositedAmount);
+              form.append('file', input.file);
+              return form;
+            },
+          }),
+        );
+        return stored;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['order-payments'] });
       await queryClient.invalidateQueries({ queryKey: ['order'] });
@@ -94,17 +94,17 @@ export function useUploadProof(idOrder: number) {
 
 /** Pide la página de pago del proveedor y lleva a ella. Con la misma llave, repetir el clic no crea otro cobro. */
 export function useCardCheckout(idOrder: number) {
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async () => {
-      const checkout = unwrap(
-        await api.POST('/api/v1/orders/{id}/payment/checkout', {
-          params: { path: { id: idOrder }, header: { 'Idempotency-Key': key.current() } },
-        }),
-      );
-      key.renew();
-      return checkout;
-    },
+    mutationFn: () =>
+      withKey(async (key) => {
+        const checkout = unwrap(
+          await api.POST('/api/v1/orders/{id}/payment/checkout', {
+            params: { path: { id: idOrder }, header: { 'Idempotency-Key': key } },
+          }),
+        );
+        return checkout;
+      }),
     onSuccess: (checkout) => {
       window.location.assign(checkout.checkoutUrl);
     },
@@ -117,17 +117,17 @@ export function useCardCheckout(idOrder: number) {
  */
 export function useVerifyCardPayment(idOrder: number) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async () => {
-      const verification = unwrap(
-        await api.POST('/api/v1/orders/{id}/payment/verify', {
-          params: { path: { id: idOrder }, header: { 'Idempotency-Key': key.current() } },
-        }),
-      );
-      key.renew();
-      return verification;
-    },
+    mutationFn: () =>
+      withKey(async (key) => {
+        const verification = unwrap(
+          await api.POST('/api/v1/orders/{id}/payment/verify', {
+            params: { path: { id: idOrder }, header: { 'Idempotency-Key': key } },
+          }),
+        );
+        return verification;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['order-payments'] });
       await queryClient.invalidateQueries({ queryKey: ['order'] });
@@ -138,18 +138,18 @@ export function useVerifyCardPayment(idOrder: number) {
 /** Abre otro intento de depósito después de un rechazo, con la misma cuenta del intento anterior. */
 export function useNewAttempt(idOrder: number) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (idBankAccount: number | null) => {
-      const attempt = unwrap(
-        await api.POST('/api/v1/orders/{id}/payment/attempts', {
-          params: { path: { id: idOrder }, header: { 'Idempotency-Key': key.current() } },
-          body: { idBankAccount },
-        }),
-      );
-      key.renew();
-      return attempt;
-    },
+    mutationFn: (idBankAccount: number | null) =>
+      withKey(async (key) => {
+        const attempt = unwrap(
+          await api.POST('/api/v1/orders/{id}/payment/attempts', {
+            params: { path: { id: idOrder }, header: { 'Idempotency-Key': key } },
+            body: { idBankAccount },
+          }),
+        );
+        return attempt;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['order-payments'] });
     },

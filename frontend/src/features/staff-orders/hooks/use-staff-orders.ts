@@ -73,18 +73,14 @@ export function useStaffOrderPayments(idOrder: number) {
 }
 
 /**
- * Una acción del personal sobre un pedido. Con la misma llave, repetir el clic no la aplica dos veces; al lograrse se renueva
- * la llave y se vuelve a pedir todo lo que muestra el pedido, porque cambió su estado, su historial o sus reembolsos.
+ * Una acción del personal sobre un pedido. Con la misma llave, repetir el clic no la aplica dos veces; al lograrse se vuelve
+ * a pedir todo lo que muestra el pedido, porque cambió su estado, su historial o sus reembolsos.
  */
 function useOrderAction<V, R>(run: (variables: V, key: string) => Promise<R>) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (variables: V) => {
-      const result = await run(variables, key.current());
-      key.renew();
-      return result;
-    },
+    mutationFn: (variables: V) => withKey((key) => run(variables, key)),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['staff-order'] });
       await queryClient.invalidateQueries({ queryKey: ['staff-orders'] });

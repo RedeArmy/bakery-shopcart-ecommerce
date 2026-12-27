@@ -27,21 +27,21 @@ function useRefreshCategories() {
   };
 }
 
-/** Crea una categoría. Con la misma llave, repetir el envío no la crea dos veces; la llave se renueva solo si se logró. */
+/** Crea una categoría. Con la misma llave, repetir el envío no la crea dos veces; La llave la lleva `useIdempotencyKey`. */
 export function useCreateCategory() {
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   const refresh = useRefreshCategories();
   return useMutation({
-    mutationFn: async (values: CategoryValues) => {
-      const created = unwrap(
-        await api.POST('/api/v1/admin/categories', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: categoryBody(values),
-        }),
-      );
-      key.renew();
-      return created.idCategory;
-    },
+    mutationFn: (values: CategoryValues) =>
+      withKey(async (key) => {
+        const created = unwrap(
+          await api.POST('/api/v1/admin/categories', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: categoryBody(values),
+          }),
+        );
+        return created.idCategory;
+      }),
     onSuccess: refresh,
   });
 }
@@ -132,23 +132,22 @@ export function useDeactivateProduct(idProduct: number) {
 }
 
 /**
- * Cambia el precio de una variante. Los pedidos ya hechos conservan el precio al que se hicieron. Lleva su llave de idempotencia,
- * que solo se renueva cuando el cambio se logró.
+ * Cambia el precio de una variante. Los pedidos ya hechos conservan el precio al que se hicieron. Lleva su llave de idempotencia.
  */
 export function useChangePrice(idVariant: number) {
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   const refresh = useRefreshProducts();
   return useMutation({
-    mutationFn: async (values: PriceValues) => {
-      const result = unwrap(
-        await api.PATCH('/api/v1/admin/variants/{id}/price', {
-          params: { path: { id: idVariant }, header: { 'Idempotency-Key': key.current() } },
-          body: { price: toMoneyText(values.price) ?? values.price },
-        }),
-      );
-      key.renew();
-      return result;
-    },
+    mutationFn: (values: PriceValues) =>
+      withKey(async (key) => {
+        const result = unwrap(
+          await api.PATCH('/api/v1/admin/variants/{id}/price', {
+            params: { path: { id: idVariant }, header: { 'Idempotency-Key': key } },
+            body: { price: toMoneyText(values.price) ?? values.price },
+          }),
+        );
+        return result;
+      }),
     onSuccess: refresh,
   });
 }

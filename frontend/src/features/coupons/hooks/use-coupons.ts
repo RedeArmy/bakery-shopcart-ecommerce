@@ -24,21 +24,21 @@ export function useCoupons(query: CouponsQuery) {
   });
 }
 
-/** Crea un cupón. Con la misma llave, repetir el envío no lo crea dos veces; la llave se renueva solo si se logró. */
+/** Crea un cupón. Con la misma llave, repetir el envío no lo crea dos veces. */
 export function useCreateCoupon() {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (values: CouponValues) => {
-      const created = unwrap(
-        await api.POST('/api/v1/admin/coupons', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: toBody(values, true),
-        }),
-      );
-      key.renew();
-      return created.idCoupon;
-    },
+    mutationFn: (values: CouponValues) =>
+      withKey(async (key) => {
+        const created = unwrap(
+          await api.POST('/api/v1/admin/coupons', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: toBody(values, true),
+          }),
+        );
+        return created.idCoupon;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['coupons'] });
     },
@@ -78,21 +78,21 @@ export function useDeactivateCoupon(idCoupon: number) {
 
 /**
  * Vuelve a activar un cupón desactivado. Sus fechas y sus usos no cambian: si su vigencia ya pasó, sigue vencido hasta que se
- * edite. Lleva su llave de idempotencia, que solo se renueva cuando el cambio se logró.
+ * edite. Lleva su llave de idempotencia.
  */
 export function useReactivateCoupon(idCoupon: number) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async () => {
-      const result = unwrap(
-        await api.POST('/api/v1/admin/coupons/{id}/reactivate', {
-          params: { path: { id: idCoupon }, header: { 'Idempotency-Key': key.current() } },
-        }),
-      );
-      key.renew();
-      return result;
-    },
+    mutationFn: () =>
+      withKey(async (key) => {
+        const result = unwrap(
+          await api.POST('/api/v1/admin/coupons/{id}/reactivate', {
+            params: { path: { id: idCoupon }, header: { 'Idempotency-Key': key } },
+          }),
+        );
+        return result;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['coupons'] });
     },

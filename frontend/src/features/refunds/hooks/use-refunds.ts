@@ -26,28 +26,28 @@ export function useRefunds(filter: RefundFilter) {
 }
 
 /**
- * Marca un reembolso como procesado (con la referencia de la transferencia) o como fallido. Lleva su llave de idempotencia, que
- * solo se renueva cuando el cambio se logró: repetir el envío no lo aplica dos veces. Un reembolso procesado ya no cambia.
+ * Marca un reembolso como procesado (con la referencia de la transferencia) o como fallido. Lleva su llave de idempotencia:
+ * repetir el envío no lo aplica dos veces. Un reembolso procesado ya no cambia.
  */
 export function useMarkRefund(idRefund: number) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (input: { status: 'Processed' | 'Failed'; externalReference?: string }) => {
-      const result = unwrap(
-        await api.PATCH('/api/v1/admin/refunds/{id}', {
-          params: { path: { id: idRefund }, header: { 'Idempotency-Key': key.current() } },
-          body: {
-            status: input.status,
-            ...(input.externalReference === undefined
-              ? {}
-              : { externalReference: input.externalReference }),
-          },
-        }),
-      );
-      key.renew();
-      return result;
-    },
+    mutationFn: (input: { status: 'Processed' | 'Failed'; externalReference?: string }) =>
+      withKey(async (key) => {
+        const result = unwrap(
+          await api.PATCH('/api/v1/admin/refunds/{id}', {
+            params: { path: { id: idRefund }, header: { 'Idempotency-Key': key } },
+            body: {
+              status: input.status,
+              ...(input.externalReference === undefined
+                ? {}
+                : { externalReference: input.externalReference }),
+            },
+          }),
+        );
+        return result;
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['refunds'] });
     },

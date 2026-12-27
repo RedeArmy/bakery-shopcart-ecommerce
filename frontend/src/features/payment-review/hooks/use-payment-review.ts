@@ -70,17 +70,13 @@ export function useCashQueue(status: CashStatus, search: string, page: number) {
 
 /**
  * Cada acción lleva su llave de idempotencia: repetir el envío (un doble clic, un reintento tras un corte) no aprueba ni rechaza
- * dos veces. La llave solo se renueva cuando la acción se logró.
+ * dos veces. Cuándo cambia la llave lo decide `useIdempotencyKey`.
  */
 function useReviewAction<V>(send: (key: string, variables: V) => Promise<{ outcome: string }>) {
   const queryClient = useQueryClient();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: async (variables: V) => {
-      const result = await send(key.current(), variables);
-      key.renew();
-      return result.outcome;
-    },
+    mutationFn: (variables: V) => withKey(async (key) => (await send(key, variables)).outcome),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['review'] });
     },
