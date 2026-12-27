@@ -167,5 +167,9 @@ export function useConfirmOrder() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['cart'] });
     },
+    // Un rechazo puede deberse a que lo que se ofrece cambió mientras se compraba (p. ej. ya no hay cuenta donde depositar)
+    onError: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['payment-methods'] });
+    },
   });
 }
