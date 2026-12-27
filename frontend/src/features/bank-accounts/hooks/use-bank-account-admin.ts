@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, unwrap } from '../../../shared/api';
+import { api, unwrap } from '../../../shared/api';
 import type { components } from '../../../shared/api/generated/schema';
 import { useSession } from '../../../shared/auth';
 import { useIdempotencyKey } from '../../checkout/hooks/use-checkout';
@@ -44,22 +44,18 @@ const useRefresh = () => {
 /** Agrega una cuenta. Con la misma llave, repetir el envío no la crea dos veces. */
 export function useCreateBankAccount() {
   const refresh = useRefresh();
-  const key = useIdempotencyKey();
+  const withKey = useIdempotencyKey();
   return useMutation({
     mutationFn: async (values: BankAccountValues) => {
-      const created = unwrap(
-        await api.POST('/api/v1/admin/bank-accounts', {
-          params: { header: { 'Idempotency-Key': key.current() } },
-          body: bodyOf(values, true),
-        }),
+      const created = await withKey(async (key) =>
+        unwrap(
+          await api.POST('/api/v1/admin/bank-accounts', {
+            params: { header: { 'Idempotency-Key': key } },
+            body: bodyOf(values, true),
+          }),
+        ),
       );
-      key.renew();
       return created.idBankAccount;
-    },
-    // Un rechazo del servidor queda guardado con la llave: el siguiente envío, ya corregido, es otra operación. Sin respuesta
-    // (red o fallo del servidor) la llave se conserva para no crear dos veces
-    onError: (error) => {
-      if (error instanceof ApiError && error.status < 500) key.renew();
     },
     onSuccess: refresh,
   });
