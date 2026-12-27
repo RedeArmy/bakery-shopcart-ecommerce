@@ -71,6 +71,18 @@ describe('the payment page', () => {
     expect(screen.getByRole('button', { name: 'Enviar comprobante' })).toBeDefined();
   });
 
+  it('asks the customer to get in touch when there is no account to deposit into', async () => {
+    await signInAs('Customer');
+    installFakeApi({
+      'GET /api/v1/orders/7': json(order),
+      'GET /api/v1/orders/7/payment': json([payment()]),
+      'GET /api/v1/bank-accounts': json([]),
+    });
+    renderApp('/orders/7/payment');
+
+    expect(await screen.findByText(/no hay una cuenta disponible/)).toBeDefined();
+  });
+
   it('shows the reason and the retry after a rejection, without the proof form', async () => {
     await signInAs('Customer');
     installFakeApi({

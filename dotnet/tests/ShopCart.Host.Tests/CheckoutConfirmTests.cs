@@ -240,6 +240,32 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : IAs
     }
 
     [Fact]
+    public async Task Without_an_active_bank_account_the_deposit_is_neither_offered_nor_accepted()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10), 1));
+        var reservation = await StartAsync(customer.User);
+        var active = (await database.QueryAsync("SELECT IDBankAccount FROM dbo.BankAccounts WHERE IsActive = 1"))
+            .Select(row => Number((int)row["IDBankAccount"]!)).ToList();
+        await database.ExecuteAsync("UPDATE dbo.BankAccounts SET IsActive = 0");
+
+        try
+        {
+            var offer = await ApiClient.GetAsync(database, $"{MethodsPath}?fulfilment=Delivery", TestTokens.Sign("Customer", Number(customer.User)));
+            var deposit = offer.Body!["methods"]!.AsArray().Single(method => method!["idPaymentMethod"]!.GetValue<int>() == _deposit)!;
+            deposit["available"]!.GetValue<bool>().ShouldBeFalse();
+            deposit["reason"]!.GetValue<string>().ShouldBe("DEPOSIT_UNAVAILABLE_NO_ACCOUNT");
+
+            Refused(await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address)),
+                HttpStatusCode.UnprocessableEntity, "DEPOSIT_UNAVAILABLE_NO_ACCOUNT", "There is no bank account to deposit into.");
+            (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(0);
+        }
+        finally
+        {
+            await database.ExecuteAsync($"UPDATE dbo.BankAccounts SET IsActive = 1 WHERE IDBankAccount IN ({string.Join(',', active)})");
+        }
+    }
+
+    [Fact]
     public async Task A_coupon_that_covers_the_whole_cart_is_not_an_order()
     {
         var coupon = await CouponAsync("FixedAmount", "10.00");

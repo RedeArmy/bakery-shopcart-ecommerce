@@ -5,8 +5,8 @@ import { BankAccountForm } from '../components/bank-account-form';
 import { useAdminBankAccounts } from '../hooks/use-bank-account-admin';
 
 /**
- * Mantenimiento de las cuentas donde los clientes depositan. Quitar una la desactiva: los pagos ya hechos la conservan. El
- * depósito se sigue ofreciendo aunque no quede ninguna activa, así que se avisa.
+ * Mantenimiento de las cuentas donde los clientes depositan. Quitar una la desactiva: los pagos ya hechos la conservan. Sin
+ * ninguna activa el depósito no se ofrece, así que se avisa.
  */
 export function BankAccountsPage() {
   const { t } = useTranslation();

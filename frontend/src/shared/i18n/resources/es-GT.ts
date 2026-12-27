@@ -1285,9 +1285,9 @@ export const esGT = {
     removeKeep: 'No, conservarla',
     duplicate: 'Ya hay una cuenta registrada con ese banco y ese número.',
     emptyTitle: 'Todavía no hay cuentas',
-    emptyText: 'Agregue la primera: sin una cuenta el cliente no sabe dónde depositar.',
+    emptyText: 'Agregue la primera: sin una cuenta no se ofrece el pago por depósito.',
     noneActive:
-      'No hay ninguna cuenta activa. El depósito se sigue ofreciendo y el cliente no sabrá dónde pagar: active una o quite ese método de pago.',
+      'No hay ninguna cuenta activa: el depósito no se ofrece a los clientes. Active o agregue una.',
     status: { active: 'Activa', inactive: 'Desactivada' },
     types: { Checking: 'Monetaria', Savings: 'Ahorro' },
     instructionsHint: 'Lo que el cliente lee junto a la cuenta.',
@@ -1394,6 +1394,7 @@ export const esGT = {
       title: 'Cuentas donde puede depositar',
       hint: 'Deposite o transfiera a cualquiera de ellas; no tiene que elegir una.',
       holder: 'A nombre de {{holder}}',
+      none: 'Ahora no hay una cuenta disponible para este depósito. Comuníquese con nosotros antes de depositar.',
     },
     card: {
       title: 'Pague con tarjeta',
@@ -1553,6 +1554,7 @@ export const esGT = {
         'El proveedor de pagos con tarjeta no respondió. Intente de nuevo en un momento.',
       DEPOSIT_UNAVAILABLE_FOR_DATE:
         'Falta muy poco para la entrega y ya no se puede pagar con depósito.',
+      DEPOSIT_UNAVAILABLE_NO_ACCOUNT: 'El pago por depósito no está disponible por ahora.',
       DEPOSIT_ATTEMPTS_EXCEEDED: 'Este pedido ya usó todos sus intentos de depósito.',
       REFERENCE_ALREADY_USED: 'Esa referencia bancaria ya se usó en otro pago.',
       BRANCH_HAS_OPEN_ORDERS:

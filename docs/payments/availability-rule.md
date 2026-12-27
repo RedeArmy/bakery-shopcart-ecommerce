@@ -4,7 +4,7 @@
 
 | Kind | Extra condition |
 |---|---|
-| Deposit | The delivery date respects the lead time (`DELIVERY_DATE_TOO_SOON` otherwise) and leaves at least `MinDepositHours` to pay (`DEPOSIT_UNAVAILABLE_FOR_DATE`). The method is listed as unavailable with its reason. The deadline is the earlier of `DepositReservationHours` from now and the start of the delivery day less the lead time |
+| Deposit | At least one bank account is active (`DEPOSIT_UNAVAILABLE_NO_ACCOUNT` otherwise), the delivery date respects the lead time (`DELIVERY_DATE_TOO_SOON` otherwise) and leaves at least `MinDepositHours` to pay (`DEPOSIT_UNAVAILABLE_FOR_DATE`). The method is listed as unavailable with its reason. The deadline is the earlier of `DepositReservationHours` from now and the start of the delivery day less the lead time |
 | Cash | None beyond the above; it expires at the end of the delivery day (Guatemala time) |
 | Card | Listed only when the deployment turns it on: `CARD_PAYMENTS_ENABLED=true` with a provider (`Simulator` or `Recurrente`) whose credentials are complete |
 

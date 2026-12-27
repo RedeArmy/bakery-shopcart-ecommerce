@@ -46,6 +46,8 @@ public static class CheckoutRules
 
     public static readonly DomainError BankAccountNotFound = new("NOT_FOUND", "Bank account not found.");
 
+    public static readonly DomainError DepositWithoutAccount = new("DEPOSIT_UNAVAILABLE_NO_ACCOUNT", "There is no bank account to deposit into.");
+
     public static readonly DomainError DepositTooLate = new("DEPOSIT_UNAVAILABLE_FOR_DATE", "Too little time remains before the delivery date to pay by deposit.");
 
     public static readonly DomainError CouponBusy = new("CONFLICT", "The coupon is being used by another request; retry.");

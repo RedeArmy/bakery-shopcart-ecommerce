@@ -21,6 +21,7 @@ The sequence diagram is in the [high-level design](../architecture/02-hld.md#ban
 | Window | 24 h capped by delivery date; not offered with less than 2 h available (`422 DEPOSIT_UNAVAILABLE_FOR_DATE`) |
 | Review does not expire | A payment `UnderReview` is never expired by the job |
 | Concurrent operators | The second approval is an idempotent no-op (422 if it was already rejected) |
+| No active account | The deposit is not offered and an order cannot be placed with it (`422 DEPOSIT_UNAVAILABLE_NO_ACCOUNT`). Orders already placed keep their payment, and the payment screen asks the customer to get in touch |
 | Seed accounts | Two fictitious accounts (one checking, one savings), clearly marked as examples |
 
 ## Proof upload security
