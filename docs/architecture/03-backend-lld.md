@@ -36,7 +36,7 @@ The body is always `{ "error": { "code", "message", "details", "requestId" } }`,
 |---|---|---|---|---|
 | `UnpaidOrderExpiry` | .NET | `JOB_EXPIRE_SECONDS` | `Job:ExpirePayments` | Cancels the orders whose payment elapsed, each in its own transaction |
 | `AbandonedReservationExpiry` | .NET | `JOB_EXPIRE_SECONDS` | `Job:ReleaseReservations` | Releases the holds of carts that never confirmed |
-| `CardReconciliation` | .NET | `CARD_RECONCILE_SECONDS` | | Asks the provider about card payments that are not confirmed |
+| `CardReconciliation` | .NET | `CARD_RECONCILE_SECONDS` | `Job:ReconcileCards` | Asks the provider about card payments that are not confirmed, four at a time; the failure of one does not stop the rest |
 | `purgeExpired` | Express | `JOB_PURGE_HOURS` | `Job:PurgeExpired` | `SP_Jobs_PurgeExpired`: idempotency keys and retention |
 | `reconcileAmounts` | Express | `JOB_RECONCILE_HOURS` | `Job:ReconcileAmounts` | `SP_Jobs_ReconcileAmounts`: any discrepancy writes an audit entry and logs an error |
 | `sweepOrphanProofs` | Express | with the purge | none | Removes stored proofs that no payment uses |

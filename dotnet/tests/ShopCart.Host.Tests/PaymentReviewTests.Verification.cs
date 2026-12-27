@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Payments.Infrastructure.Cards;
 using Shouldly;
@@ -106,6 +107,56 @@ public sealed partial class PaymentReviewTests
         (await NumberAsync($"SELECT COUNT(*) FROM dbo.Refunds WHERE IDPayment = {late.Payment}")).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task Reconciliation_does_nothing_while_another_replica_runs_it()
+    {
+        var order = await CardOrderAsync();
+        var provider = new Checkouts { [$"ch_{order.Payment}"] = ("paid", 17000) };
+        using var host = CheckingHost(provider);
+        var job = host.Services.GetRequiredService<CardReconciliation>();
+
+        // Sin grupo de conexiones: al cerrarla termina la sesión y con ella el bloqueo
+        await using (var other = new SqlConnection(new SqlConnectionStringBuilder(database.ConnectionString) { Pooling = false }.ConnectionString))
+        {
+            await other.OpenAsync(TestContext.Current.CancellationToken);
+            await using var take = new SqlCommand(
+                "EXEC sys.sp_getapplock @Resource = N'Job:ReconcileCards', @LockMode = N'Exclusive', @LockOwner = N'Session';", other);
+            await take.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            await job.RunAsync(TestContext.Current.CancellationToken);
+            provider.Asked.ShouldBe(0);
+        }
+
+        await job.RunAsync(TestContext.Current.CancellationToken);
+        (await NumberAsync($"SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = {order.Payment}")).ShouldBe(3);
+    }
+
+    // Más cobros que consultas a la vez: uno revienta y los demás se confirman igual
+    [Fact]
+    public async Task A_charge_that_fails_does_not_stop_the_rest_and_only_four_are_asked_at_once()
+    {
+        var orders = new List<(int Id, int Payment)>();
+        var provider = new Checkouts { HoldUntil = 4 };
+        for (var index = 0; index < 6; index++)
+        {
+            var order = await CardOrderAsync();
+            orders.Add((order.Id, order.Payment));
+            provider[$"ch_{order.Payment}"] = ("paid", 17000);
+        }
+
+        var broken = orders[0].Payment;
+        provider.Broken = $"ch_{broken}";
+        using var host = CheckingHost(provider);
+
+        await host.Services.GetRequiredService<CardReconciliation>().RunAsync(TestContext.Current.CancellationToken);
+
+        provider.MostAtOnce.ShouldBe(4);
+        (await NumberAsync($"SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = {broken}")).ShouldBe(1);
+        foreach (var (_, payment) in orders.Skip(1))
+        {
+            (await NumberAsync($"SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = {payment}")).ShouldBe(3);
+        }
+    }
+
     // Lo que leen la verificación y la conciliación, y lo que completa la comisión, con la cuenta de la aplicación
     [Theory]
     [InlineData("SELECT 1 FROM dbo.Payments WHERE IDPayment = 0 AND ProviderFee IS NULL")]
@@ -142,21 +193,66 @@ public sealed partial class PaymentReviewTests
     {
         private readonly Dictionary<string, (string Status, long Amount)> _states = [];
 
-        public int Asked { get; private set; }
+        private readonly TaskCompletionSource _full = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Lock _gate = new();
+        private int _asked;
+        private int _inFlight;
+
+        public int Asked => _asked;
+
+        public int MostAtOnce { get; private set; }
+
+        /// <summary>Cuántas consultas retiene antes de contestar, para ver cuántas llegan a la vez.</summary>
+        public int HoldUntil { get; init; }
+
+        /// <summary>El cobro cuya consulta lanza un error que el adaptador no espera.</summary>
+        public string? Broken { get; set; }
 
         public (string Status, long Amount) this[string reference]
         {
             set => _states[reference] = value;
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Asked++;
-            var found = _states.TryGetValue(request.RequestUri!.Segments[^1], out var state);
-            return Task.FromResult(new HttpResponseMessage(found ? HttpStatusCode.OK : HttpStatusCode.NotFound)
+            Interlocked.Increment(ref _asked);
+            lock (_gate)
             {
-                Content = JsonContent.Create(new { status = state.Status, total_in_cents = state.Amount, currency = "GTQ" }),
-            });
+                MostAtOnce = Math.Max(MostAtOnce, ++_inFlight);
+                if (_inFlight == HoldUntil)
+                {
+                    _full.TrySetResult();
+                }
+            }
+
+            try
+            {
+                if (HoldUntil > 0)
+                {
+                    await Task.WhenAny(_full.Task, Task.Delay(TimeSpan.FromSeconds(5), cancellationToken));
+                    // Margen para que una quinta consulta, si la hubiera, llegue a contarse
+                    await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken);
+                }
+
+                var reference = request.RequestUri!.Segments[^1];
+                if (reference == Broken)
+                {
+                    throw new InvalidOperationException("The provider client failed.");
+                }
+
+                var found = _states.TryGetValue(reference, out var state);
+                return new HttpResponseMessage(found ? HttpStatusCode.OK : HttpStatusCode.NotFound)
+                {
+                    Content = JsonContent.Create(new { status = state.Status, total_in_cents = state.Amount, currency = "GTQ" }),
+                };
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _inFlight--;
+                }
+            }
         }
     }
 }
