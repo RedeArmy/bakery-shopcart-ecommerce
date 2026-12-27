@@ -20,6 +20,11 @@ internal sealed class CreateBankAccountHandler(PaymentsDbContext database, BankA
         writer.RunAsync(command.Actor, async token =>
         {
             var details = command.Details;
+            if (!BankAccountRules.Banks.Contains(details.BankName))
+            {
+                return Result.Failure<BankAccountIdResponse>(BankAccountRules.UnknownBank);
+            }
+
             var row = new BankAccountRow
             {
                 BankName = details.BankName,
@@ -32,7 +37,7 @@ internal sealed class CreateBankAccountHandler(PaymentsDbContext database, BankA
             database.BankAccounts.Add(row);
             if (!await writer.TrySaveAsync(token))
             {
-                return Result.Failure<BankAccountIdResponse>(BankAccountRules.AlreadyRegistered);
+                return Result.Failure<BankAccountIdResponse>(await writer.RepeatedAsync(details, row.Id, token));
             }
 
             writer.Record(command.Actor, "Create", row);
@@ -73,5 +78,6 @@ internal static class CreateBankAccountEndpoint
             .WithSummary("Add a bank account")
             .Produces<BankAccountIdResponse>(StatusCodes.Status201Created)
             .Produces<ApiErrorBody>(StatusCodes.Status400BadRequest)
-            .Produces<ApiErrorBody>(StatusCodes.Status409Conflict);
+            .Produces<ApiErrorBody>(StatusCodes.Status409Conflict)
+            .Produces<ApiErrorBody>(StatusCodes.Status422UnprocessableEntity);
 }

@@ -36,6 +36,14 @@ internal sealed class BankAccountWriter(PaymentsDbContext database)
         }
     }
 
+    /// <summary>Por qué no se pudo guardar una repetida: si la otra está desactivada, lo que toca es reactivarla.</summary>
+    public async Task<DomainError> RepeatedAsync(BankAccountDetails details, int ownId, CancellationToken cancellationToken) =>
+        await database.BankAccounts.AsNoTracking().AnyAsync(
+            account => account.BankName == details.BankName && account.AccountNumber == details.AccountNumber && account.Id != ownId && !account.IsActive,
+            cancellationToken)
+            ? BankAccountRules.RemovedBefore
+            : BankAccountRules.AlreadyRegistered;
+
     // La bitácora no guarda el número de cuenta: las mismas claves que escribía el procedimiento
     public void Record(int actor, string action, BankAccountRow row) =>
         database.Record(actor, Subject, row.Id, action, null, new { row.BankName, row.AccountType, row.IsActive });

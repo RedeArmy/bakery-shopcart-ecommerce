@@ -2,6 +2,7 @@
 // cspell:disable
 using System.Net;
 using System.Text.Json.Nodes;
+using ShopCart.Payments.Domain;
 using Shouldly;
 
 namespace ShopCart.Host.Tests;
@@ -24,7 +25,7 @@ public sealed class BankAccountAdministrationTests(ShopCartDatabaseFixture datab
     public async ValueTask InitializeAsync()
     {
         await database.ExecuteAsync("""
-            DELETE FROM dbo.BankAccounts WHERE BankName LIKE N'Prueba%';
+            DELETE FROM dbo.BankAccounts WHERE AccountNumber LIKE N'PRB-%';
             IF NOT EXISTS (SELECT 1 FROM dbo.Users WHERE Email = N'admin@cuentas.test')
               INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (3, N'admin@cuentas.test', N'x', N'Admin de cuentas');
             UPDATE dbo.Users SET IDRole = 3, IsActive = 1 WHERE Email = N'admin@cuentas.test';
@@ -35,7 +36,7 @@ public sealed class BankAccountAdministrationTests(ShopCartDatabaseFixture datab
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private static string Body(string bank, string number = "001-1", string type = "Checking", string? instructions = "Enviar la boleta") =>
+    private static string Body(string bank, string number = "PRB-001-1", string type = "Checking", string? instructions = "Enviar la boleta") =>
         new JsonObject
         {
             ["bankName"] = bank,
@@ -49,7 +50,7 @@ public sealed class BankAccountAdministrationTests(ShopCartDatabaseFixture datab
 
     private Task<ApiWriteResponse> CreateAsync(string body) => ApiClient.SendAsync(database, HttpMethod.Post, Path, Token, body, NewKey());
 
-    private async Task<int> CreatedIdAsync(string bank, string number = "001-1")
+    private async Task<int> CreatedIdAsync(string bank, string number = "PRB-001-1")
     {
         var reply = await CreateAsync(Body(bank, number));
         reply.Status.ShouldBe(HttpStatusCode.Created);
@@ -69,9 +70,9 @@ public sealed class BankAccountAdministrationTests(ShopCartDatabaseFixture datab
     [Fact]
     public async Task Lists_what_the_stored_procedure_lists_including_the_deactivated_ones()
     {
-        var id = await CreatedIdAsync("Prueba banco inactivo");
+        var id = await CreatedIdAsync("Banco Azteca");
         await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{id}", Token,
-            """{"bankName":"Prueba banco inactivo","accountType":"Savings","accountNumber":"001-1","holderName":"Otra","isActive":false}""");
+            """{"bankName":"Banco Azteca","accountType":"Savings","accountNumber":"PRB-001-1","holderName":"Otra","isActive":false}""");
 
         var reply = await ApiClient.GetAsync(database, Path, Token);
 
@@ -99,27 +100,27 @@ public sealed class BankAccountAdministrationTests(ShopCartDatabaseFixture datab
     {
         await database.ExecuteAsync("UPDATE dbo.Users SET IDRole = 1 WHERE Email = N'admin@cuentas.test'");
 
-        var reply = await CreateAsync(Body("Prueba sin permiso"));
+        var reply = await CreateAsync(Body("Banco Nexa"));
 
         reply.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
         Code(reply).ShouldBe("BUSINESS_RULE_VIOLATION");
-        (await database.QueryAsync("SELECT IDBankAccount FROM dbo.BankAccounts WHERE BankName = N'Prueba sin permiso'")).ShouldBeEmpty();
+        (await database.QueryAsync("SELECT IDBankAccount FROM dbo.BankAccounts WHERE AccountNumber = N'PRB-001-1'")).ShouldBeEmpty();
     }
 
     [Fact]
     public async Task Creates_the_account_and_records_it_like_the_stored_procedure_does()
     {
-        var reply = await CreateAsync(Body("  Prueba banco  ", "  100-1  "));
+        var reply = await CreateAsync(Body("  Banco Industrial  ", "  PRB-100-1  "));
         var byProcedure = await database.QueryAsync(
-            "DECLARE @id INT; EXEC dbo.SP_BankAccounts_Save @IDActor = @user, @BankName = N'Prueba banco', @AccountType = N'Checking', @AccountNumber = N'100-2', @HolderName = N'Pastelería', @IsActive = 1, @IDSaved = @id OUTPUT; SELECT @id AS Id;",
+            "DECLARE @id INT; EXEC dbo.SP_BankAccounts_Save @IDActor = @user, @BankName = N'Banco Industrial', @AccountType = N'Checking', @AccountNumber = N'PRB-100-2', @HolderName = N'Pastelería', @IsActive = 1, @IDSaved = @id OUTPUT; SELECT @id AS Id;",
             ("@user", _administrator));
 
         reply.Status.ShouldBe(HttpStatusCode.Created);
         OpenApiContract.Load().Check("POST", Path, 201, reply.Body).ShouldBeEmpty();
         var id = reply.Body!["idBankAccount"]!.GetValue<int>();
         var row = await RowAsync(id);
-        row["BankName"].ShouldBe("Prueba banco");
-        row["AccountNumber"].ShouldBe("100-1");
+        row["BankName"].ShouldBe("Banco Industrial");
+        row["AccountNumber"].ShouldBe("PRB-100-1");
         row["Currency"].ShouldBe("GTQ");
         row["IsActive"].ShouldBe(true);
 
@@ -149,11 +150,11 @@ public sealed class BankAccountAdministrationTests(ShopCartDatabaseFixture datab
     [Fact]
     public async Task The_same_number_in_the_same_bank_cannot_be_registered_twice()
     {
-        await CreatedIdAsync("Prueba repetida", "200-1");
-        var other = await CreatedIdAsync("Prueba repetida", "200-2");
+        await CreatedIdAsync("Banco Promerica", "PRB-200-1");
+        var other = await CreatedIdAsync("Banco Promerica", "PRB-200-2");
 
-        var created = await CreateAsync(Body("Prueba repetida", "200-1"));
-        var edited = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{other}", Token, Body("Prueba repetida", "200-1"));
+        var created = await CreateAsync(Body("Banco Promerica", "PRB-200-1"));
+        var edited = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{other}", Token, Body("Banco Promerica", "PRB-200-1"));
 
         created.Status.ShouldBe(HttpStatusCode.Conflict);
         Code(created).ShouldBe("CONFLICT");
@@ -163,21 +164,65 @@ public sealed class BankAccountAdministrationTests(ShopCartDatabaseFixture datab
     }
 
     [Fact]
+    public async Task A_bank_outside_the_list_is_refused_but_an_old_account_keeps_its_name()
+    {
+        var created = await CreateAsync(Body("Banco Inventado", "PRB-400-1"));
+        var id = await CreatedIdAsync("Banco Industrial", "PRB-400-2");
+        var renamed = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{id}", Token, Body("Banco Inventado", "PRB-400-2"));
+        await database.ExecuteAsync($"UPDATE dbo.BankAccounts SET BankName = N'Banco Antiguo' WHERE IDBankAccount = {id}");
+        var kept = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{id}", Token, Body("Banco Antiguo", "PRB-400-2"));
+
+        created.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        Code(created).ShouldBe("UNKNOWN_BANK");
+        Code(renamed).ShouldBe("UNKNOWN_BANK");
+        OpenApiContract.Load().Check("POST", Path, 422, created.Body).ShouldBeEmpty();
+        kept.Status.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_repeat_of_a_removed_account_asks_to_reactivate_it()
+    {
+        var id = await CreatedIdAsync("Banco Industrial", "PRB-500-1");
+        await database.ExecuteAsync($"UPDATE dbo.BankAccounts SET IsActive = 0 WHERE IDBankAccount = {id}");
+
+        var reply = await CreateAsync(Body("Banco Industrial", "PRB-500-1"));
+
+        reply.Status.ShouldBe(HttpStatusCode.Conflict);
+        Code(reply).ShouldBe("BANK_ACCOUNT_REMOVED");
+    }
+
+    // La lista está en dos sitios: la pantalla la ofrece y el servidor la exige
+    [Fact]
+    public void The_screen_offers_the_same_banks_the_server_accepts()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(System.IO.Path.Combine(folder.FullName, "frontend", "package.json")))
+        {
+            folder = folder.Parent;
+        }
+
+        var source = File.ReadAllText(System.IO.Path.Combine(folder.ShouldNotBeNull().FullName, "frontend", "src", "features", "bank-accounts", "model", "banks.ts"));
+        var offered = source.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith('\'') && line.EndsWith("',", StringComparison.Ordinal)).Select(line => line[1..^2]);
+
+        offered.ShouldBe(BankAccountRules.Banks, ignoreOrder: true);
+    }
+
+    [Fact]
     public async Task Edits_the_account_and_records_it()
     {
-        var id = await CreatedIdAsync("Prueba editable");
+        var id = await CreatedIdAsync("Banco INV");
 
-        var reply = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{id}", Token, Body("Prueba editada", "300-1", "Savings", "   "));
+        var reply = await ApiClient.SendAsync(database, HttpMethod.Put, $"{Path}/{id}", Token, Body("Vivibanco", "PRB-300-1", "Savings", "   "));
 
         reply.Status.ShouldBe(HttpStatusCode.OK);
         OpenApiContract.Load().Check("PUT", $"{Path}/{id}", 200, reply.Body).ShouldBeEmpty();
         var row = await RowAsync(id);
-        row["BankName"].ShouldBe("Prueba editada");
+        row["BankName"].ShouldBe("Vivibanco");
         row["AccountType"].ShouldBe("Savings");
         row["Instructions"].ShouldBeNull();
         var last = (await AuditAsync(id))[^1];
         last["Action"].ShouldBe("Update");
-        ((string)last["NewValue"]!).ShouldNotContain("300-1");
+        ((string)last["NewValue"]!).ShouldNotContain("PRB-300-1");
     }
 
     [Theory]
