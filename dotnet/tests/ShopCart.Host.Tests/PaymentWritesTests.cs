@@ -33,6 +33,7 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
         DELETE FROM dbo.Orders WHERE IDOrder IN (SELECT IDOrder FROM @orders);
         DELETE FROM dbo.Users WHERE IDUser IN (SELECT IDUser FROM @users);
         DELETE FROM dbo.PaymentMethods WHERE Code = N'DEPOSITOS_PRUEBA';
+        DELETE FROM dbo.BankAccounts WHERE HolderName = N'Depositos de prueba';
         DROP TRIGGER IF EXISTS dbo.TR_Prueba_FalloAlRegistrar;
         """;
 
@@ -43,6 +44,9 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
     private int _payment;
     private int _second;
     private int _secondPayment;
+    private int _account;
+    private int _otherAccount;
+    private int _closedAccount;
 
     public async ValueTask InitializeAsync()
     {
@@ -64,6 +68,15 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
             INSERT dbo.Reservations (IDCart, IDUser, IDOrder, Status, ExpiresAt)
             SELECT (SELECT MIN(IDCart) FROM dbo.Carts WHERE IDUser = @customer), @customer, IDOrder, N'Active', '2030-01-01' FROM dbo.Orders WHERE IDUser = @customer;
             """);
+
+        await database.ExecuteAsync("""
+            INSERT dbo.BankAccounts (BankName, AccountType, AccountNumber, HolderName, IsActive)
+            VALUES (N'Banco Uno', N'Checking', N'DEP-CTA-1', N'Depositos de prueba', 1), (N'Banco Dos', N'Savings', N'DEP-CTA-2', N'Depositos de prueba', 1),
+                   (N'Banco Tres', N'Savings', N'DEP-CTA-3', N'Depositos de prueba', 0);
+            """);
+        _account = await NumberAsync("SELECT IDBankAccount FROM dbo.BankAccounts WHERE AccountNumber = N'DEP-CTA-1'");
+        _otherAccount = await NumberAsync("SELECT IDBankAccount FROM dbo.BankAccounts WHERE AccountNumber = N'DEP-CTA-2'");
+        _closedAccount = await NumberAsync("SELECT IDBankAccount FROM dbo.BankAccounts WHERE AccountNumber = N'DEP-CTA-3'");
 
         _customer = await NumberAsync("SELECT IDUser FROM dbo.Users WHERE Email = N'cliente@depositos.test'");
         _other = await NumberAsync("SELECT IDUser FROM dbo.Users WHERE Email = N'otro@depositos.test'");
@@ -102,6 +115,66 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
         row["Changes"].ShouldBe(1);
         row["Audited"].ShouldBe(1);
         (await File.ReadAllBytesAsync(Stored((string)row["StorageKey"]!), TestContext.Current.CancellationToken)).ShouldBe(content);
+    }
+
+    [Fact]
+    public async Task Records_the_account_that_received_the_deposit_and_tells_the_reviewer()
+    {
+        var reply = await UploadAsync(_order, Png(), "DEP-REF-CTA", account: _otherAccount.ToString(CultureInfo.InvariantCulture));
+
+        reply.Status.ShouldBe(HttpStatusCode.Created);
+        (await NumberAsync($"SELECT IDBankAccount FROM dbo.PaymentDeposits WHERE IDPayment = {_payment}")).ShouldBe(_otherAccount);
+        var queue = await ApiClient.GetAsync(database, "/api/v1/admin/payments/deposits?search=DEP-0001", Token(_operator, "Operator"), Clock);
+        var item = queue.Body!["items"]!.AsArray().Single()!;
+        item["bankName"]!.GetValue<string>().ShouldBe("Banco Dos");
+        item["accountNumber"]!.GetValue<string>().ShouldBe("DEP-CTA-2");
+    }
+
+    [Fact]
+    public async Task The_same_slip_number_serves_two_accounts_but_not_one_twice()
+    {
+        (await UploadAsync(_order, Png(), "DEP-REF-DOS")).Status.ShouldBe(HttpStatusCode.Created);
+
+        var same = await UploadAsync(_second, Png(), "DEP-REF-DOS");
+        var different = await UploadAsync(_second, Png(), "DEP-REF-DOS", account: _otherAccount.ToString(CultureInfo.InvariantCulture));
+
+        Code(same).ShouldBe("REFERENCE_ALREADY_USED");
+        different.Status.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task A_slip_stored_without_account_still_blocks_its_number()
+    {
+        await database.ExecuteAsync($"UPDATE dbo.PaymentDeposits SET ReferenceNumber = N'DEP-REF-VIEJA' WHERE IDPayment = {_payment}");
+
+        var reply = await UploadAsync(_second, Png(), "DEP-REF-VIEJA");
+
+        Code(reply).ShouldBe("REFERENCE_ALREADY_USED");
+    }
+
+    [Theory]
+    [InlineData("", HttpStatusCode.UnprocessableEntity, "BANK_ACCOUNT_REQUIRED")]
+    [InlineData("999999", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("abc", HttpStatusCode.BadRequest, "VALIDATION_ERROR")]
+    [InlineData("0", HttpStatusCode.BadRequest, "VALIDATION_ERROR")]
+    public async Task Refuses_a_proof_without_a_usable_account(string account, HttpStatusCode status, string code)
+    {
+        var reply = await UploadAsync(_order, Png(), "DEP-REF-1", account: account);
+
+        reply.Status.ShouldBe(status);
+        Code(reply).ShouldBe(code);
+    }
+
+    [Fact]
+    public async Task A_removed_account_counts_only_for_the_attempt_that_already_had_it()
+    {
+        var closed = _closedAccount.ToString(CultureInfo.InvariantCulture);
+        Code(await UploadAsync(_order, Png(), "DEP-REF-1", account: closed)).ShouldBe("NOT_FOUND");
+        await database.ExecuteAsync($"UPDATE dbo.PaymentDeposits SET IDBankAccount = {_closedAccount} WHERE IDPayment = {_payment}");
+
+        var reply = await UploadAsync(_order, Png(), "DEP-REF-1", account: "");
+
+        reply.Status.ShouldBe(HttpStatusCode.Created);
     }
 
     [Theory]
@@ -280,6 +353,20 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
             .ShouldBe(200);
     }
 
+    // La cuenta del intento anterior solo se repite si sigue activa: si no, se elige al subir el comprobante
+    [Fact]
+    public async Task Does_not_repeat_a_removed_account_in_another_attempt()
+    {
+        await RejectAsync();
+        await database.ExecuteAsync($"UPDATE dbo.PaymentDeposits SET IDBankAccount = {_closedAccount} WHERE IDPayment = {_payment}");
+
+        var reply = await AttemptAsync($"/api/v1/orders/{_order}/payment/attempts");
+
+        reply.Status.ShouldBe(HttpStatusCode.Created);
+        (await NumberAsync($"SELECT COUNT(*) FROM dbo.PaymentDeposits WHERE IDPayment = {reply.Body!["idPayment"]!.GetValue<int>()} AND IDBankAccount IS NULL"))
+            .ShouldBe(1);
+    }
+
     // Un error que no es un rechazo de negocio no dice si el registro llegó a confirmarse: el archivo se queda para el barrido
     [Fact]
     public async Task Keeps_the_file_when_the_database_fails_unexpectedly()
@@ -339,7 +426,7 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
 
     private async Task<ApiWriteResponse> UploadAsync(
         int order, byte[] content, string reference, string date = "2026-03-01", string amount = "200.00", string name = "recibo.png",
-        int? user = null, string? key = null)
+        int? user = null, string? key = null, string? account = null)
     {
         using var client = database.CreateClient(clock: Clock);
         using var form = new MultipartFormDataContent
@@ -348,6 +435,12 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
             { new StringContent(date), "depositDate" },
             { new StringContent(amount), "depositedAmount" },
         };
+        // Sin indicarla se manda la primera cuenta; vacía, no se manda ninguna
+        if ((account ??= _account.ToString(CultureInfo.InvariantCulture)).Length > 0)
+        {
+            form.Add(new StringContent(account), "idBankAccount");
+        }
+
         var file = new ByteArrayContent(content);
         file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         form.Add(file, "file", name);

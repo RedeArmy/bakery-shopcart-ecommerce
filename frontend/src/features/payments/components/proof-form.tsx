@@ -6,9 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../../shared/api';
 import { todayText } from '../../../shared/lib/date';
 import { Button } from '../../../shared/ui/button';
-import { TextField } from '../../../shared/ui/fields';
+import { SelectField, TextField } from '../../../shared/ui/fields';
 import { fieldError } from '../../auth/components/auth-layout';
-import { useUploadProof } from '../hooks/use-payment';
+import { useBankAccounts, useUploadProof } from '../hooks/use-payment';
 import { proofFileProblem, proofSchema } from '../model/schemas';
 import type { ProofValues } from '../model/schemas';
 
@@ -26,11 +26,26 @@ export function ProofForm({ idOrder, amount }: Readonly<{ idOrder: number; amoun
   const {
     register,
     handleSubmit,
+    setError,
+    setValue,
     formState: { errors },
   } = useForm<ProofValues>({
     resolver: zodResolver(proofSchema),
-    defaultValues: { referenceNumber: '', depositDate: todayText(), depositedAmount: amount },
+    defaultValues: {
+      idBankAccount: '',
+      referenceNumber: '',
+      depositDate: todayText(),
+      depositedAmount: amount,
+    },
   });
+
+  const accounts = useBankAccounts().data ?? [];
+  const onlyAccount = accounts.length === 1 ? accounts[0]?.idBankAccount : undefined;
+
+  // Con una sola cuenta no hay nada que elegir
+  useEffect(() => {
+    if (onlyAccount !== undefined) setValue('idBankAccount', String(onlyAccount));
+  }, [onlyAccount, setValue]);
 
   // La vista previa solo existe para imágenes y se libera al cambiar de archivo o salir
   useEffect(() => {
@@ -54,6 +69,10 @@ export function ProofForm({ idOrder, amount }: Readonly<{ idOrder: number; amoun
   const submit = handleSubmit((values) => {
     const problem = proofFileProblem(file);
     setFileError(problem);
+    if (accounts.length > 0 && values.idBankAccount === '') {
+      setError('idBankAccount', { message: 'payment.proof.validation.accountRequired' });
+      return;
+    }
     if (problem !== null || file === null) return;
     upload.mutate({ file, ...values });
   });
@@ -70,6 +89,20 @@ export function ProofForm({ idOrder, amount }: Readonly<{ idOrder: number; amoun
         <p className="mt-1 text-sm text-stone-600">{t('payment.proof.intro')}</p>
       </div>
       <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
+        {accounts.length === 0 ? null : (
+          <SelectField
+            label={t('payment.proof.account')}
+            error={fieldError(t, errors.idBankAccount?.message)}
+            {...register('idBankAccount')}
+          >
+            <option value="">{t('payment.proof.accountPlaceholder')}</option>
+            {accounts.map((account) => (
+              <option key={account.idBankAccount} value={account.idBankAccount}>
+                {account.bankName} · {account.accountNumber}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <TextField
             label={t('payment.proof.reference')}

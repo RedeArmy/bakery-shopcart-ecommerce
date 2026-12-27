@@ -10,7 +10,7 @@ namespace ShopCart.Payments.Infrastructure;
 /// <summary>El comprobante ya guardado en disco y lo que el cliente declara de su depósito.</summary>
 internal sealed record NewProof(
     int UserId, int PaymentId, string FileName, string StorageKey, string MimeType, int SizeBytes, string Sha256,
-    string ReferenceNumber, DateOnly DepositDate, decimal DepositedAmount);
+    string ReferenceNumber, DateOnly DepositDate, decimal DepositedAmount, int? BankAccountId);
 
 internal sealed record NewAttempt(int PaymentId, DateTime ExpiresAt);
 
@@ -104,11 +104,26 @@ internal sealed class DepositWriter(PaymentsDbContext database)
             return Result.Failure<int>(ProofRules.AttemptsExceeded);
         }
 
-        // La misma boleta no puede respaldar dos pagos vigentes del mismo banco, ni el mismo archivo dos en revisión o aprobados
+        // La cuenta que dice el cliente; sin ella, la que ya tenía el intento. Con cuentas activas tiene que haber una
+        var stored = (await database.Database.SqlQuery<int?>($"SELECT IDBankAccount AS Value FROM dbo.PaymentDeposits WHERE IDPayment = {proof.PaymentId}")
+            .ToListAsync(cancellationToken)).FirstOrDefault();
+        if (proof.BankAccountId is { } chosen && chosen != stored && !await IsActiveAccountAsync(chosen, cancellationToken))
+        {
+            return Result.Failure<int>(ProofRules.BankAccountNotFound);
+        }
+
+        var account = proof.BankAccountId ?? stored;
+        if (account is null && await ExistsAsync(
+                database.Database.SqlQuery<int>($"SELECT TOP (1) 1 AS Value FROM dbo.BankAccounts WHERE IsActive = 1"), cancellationToken))
+        {
+            return Result.Failure<int>(ProofRules.BankAccountRequired);
+        }
+
+        // La misma boleta no puede respaldar dos pagos vigentes de la misma cuenta, ni el mismo archivo dos en revisión o aprobados.
+        // Un depósito sin cuenta (anterior a pedirla) sigue bloqueando su número en todas
         if (await ExistsAsync(database.Database.SqlQuery<int>($"""
             SELECT 1 AS Value FROM dbo.PaymentDeposits AS d
-            JOIN dbo.PaymentDeposits AS mine ON mine.IDPayment = {proof.PaymentId}
-            WHERE (d.IDBankAccount = mine.IDBankAccount OR (d.IDBankAccount IS NULL AND mine.IDBankAccount IS NULL))
+            WHERE (d.IDBankAccount = {account} OR d.IDBankAccount IS NULL)
               AND d.ReferenceNumber = {proof.ReferenceNumber} AND d.IsCurrent = 1 AND d.IDPayment <> {proof.PaymentId}
             """), cancellationToken))
         {
@@ -133,7 +148,7 @@ internal sealed class DepositWriter(PaymentsDbContext database)
                 """).ToListAsync(cancellationToken))[0];
             await database.Database.ExecuteSqlAsync($"""
                 UPDATE dbo.PaymentDeposits
-                SET ReferenceNumber = {proof.ReferenceNumber}, DepositDate = {proof.DepositDate.ToDateTime(TimeOnly.MinValue)}, DepositedAmount = {proof.DepositedAmount}
+                SET IDBankAccount = {account}, ReferenceNumber = {proof.ReferenceNumber}, DepositDate = {proof.DepositDate.ToDateTime(TimeOnly.MinValue)}, DepositedAmount = {proof.DepositedAmount}
                 WHERE IDPayment = {proof.PaymentId}
                 """, cancellationToken);
         }
@@ -156,6 +171,7 @@ internal sealed class DepositWriter(PaymentsDbContext database)
             proof.MimeType,
             proof.SizeBytes,
             Sha256Hash = proof.Sha256,
+            IDBankAccount = account,
             proof.ReferenceNumber,
             DepositedAmount = proof.DepositedAmount.ToString("0.00", CultureInfo.InvariantCulture),
         });
@@ -191,17 +207,20 @@ internal sealed class DepositWriter(PaymentsDbContext database)
             return Result.Failure<NewAttempt>(ProofRules.AttemptsExceeded);
         }
 
-        // Sin cuenta indicada se repite la del intento anterior, que también puede no tenerla
+        // Sin cuenta indicada se repite la del intento anterior si sigue activa; si no, se elige al subir el comprobante
+        if (bankAccountId is { } asked && !await IsActiveAccountAsync(asked, cancellationToken))
+        {
+            return Result.Failure<NewAttempt>(ProofRules.BankAccountNotFound);
+        }
+
         bankAccountId ??= (await database.Database.SqlQuery<int?>($"""
             SELECT TOP (1) d.IDBankAccount AS Value FROM dbo.PaymentDeposits AS d
             JOIN dbo.Payments AS p ON p.IDPayment = d.IDPayment
             WHERE p.IDOrder = {orderId} ORDER BY p.IDPayment DESC
             """).ToListAsync(cancellationToken)).FirstOrDefault();
-        if (bankAccountId is { } bank && !await ExistsAsync(
-                database.Database.SqlQuery<int>($"SELECT 1 AS Value FROM dbo.BankAccounts WHERE IDBankAccount = {bank} AND IsActive = 1"),
-                cancellationToken))
+        if (bankAccountId is { } inherited && !await IsActiveAccountAsync(inherited, cancellationToken))
         {
-            return Result.Failure<NewAttempt>(ProofRules.BankAccountNotFound);
+            bankAccountId = null;
         }
 
         // El nuevo intento conserva el método de depósito del anterior; el original solo si el pedido nunca tuvo uno
@@ -242,6 +261,10 @@ internal sealed class DepositWriter(PaymentsDbContext database)
             """, cancellationToken);
         return Result.Success(new NewAttempt(paymentId, reservation));
     }
+
+    private Task<bool> IsActiveAccountAsync(int id, CancellationToken cancellationToken) => ExistsAsync(
+        database.Database.SqlQuery<int>($"SELECT 1 AS Value FROM dbo.BankAccounts WHERE IDBankAccount = {id} AND IsActive = 1"),
+        cancellationToken);
 
     private static async Task<bool> ExistsAsync(IQueryable<int> query, CancellationToken cancellationToken) =>
         (await query.ToListAsync(cancellationToken)).Count > 0;

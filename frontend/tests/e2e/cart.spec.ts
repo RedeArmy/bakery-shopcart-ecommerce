@@ -109,6 +109,8 @@ test('a visitor buys as a guest, with the coupon, the made-to-order products and
     ),
     Buffer.from(`e2e-${String(Date.now())}`),
   ]);
+  // Los datos de demostración tienen dos cuentas: hay que decir en cuál se depositó
+  await page.getByLabel('Cuenta donde depositó').selectOption({ index: 1 });
   await page.getByLabel('Número de boleta').fill(`E2E-${String(Date.now())}`);
   await page
     .getByLabel('Foto o PDF del comprobante')

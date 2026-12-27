@@ -22,6 +22,7 @@ public sealed record DepositQueueItemResponse(
     int IdPaymentStatus,
     string StatusName,
     string? BankName,
+    string? AccountNumber,
     string? ReferenceNumber,
     string? DepositDate,
     string? DepositedAmount,
@@ -60,6 +61,7 @@ internal sealed class ListDepositsHandler(PaymentReadsDbContext database, IClock
                 StatusName = status.Name,
                 deposit,
                 BankName = account == null ? null : account.BankName,
+                AccountNumber = account == null ? null : account.AccountNumber,
                 Proof = database.Proofs
                     .Where(proof => proof.PaymentId == payment.Id)
                     .OrderByDescending(proof => proof.Id)
@@ -80,6 +82,7 @@ internal sealed class ListDepositsHandler(PaymentReadsDbContext database, IClock
                 row.payment.StatusId,
                 row.StatusName,
                 row.BankName,
+                row.AccountNumber,
                 row.deposit.ReferenceNumber,
                 row.deposit.DepositDate is { } day ? ApiDates.Day(day) : null,
                 row.deposit.DepositedAmount is { } deposited ? AmountText.Of(deposited) : null,

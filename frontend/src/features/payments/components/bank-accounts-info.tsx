@@ -10,8 +10,8 @@ export interface BankAccountInfo {
 }
 
 /**
- * Las cuentas donde se puede depositar, como texto y una por bloque. Son información para quien paga: no se eligen, porque
- * se puede depositar en cualquiera de ellas.
+ * Las cuentas donde se puede depositar, como texto y una por bloque. Aquí no se eligen: se puede depositar en cualquiera, y
+ * al subir el comprobante se indica cuál fue.
  */
 export function BankAccountsInfo({ accounts }: Readonly<{ accounts: readonly BankAccountInfo[] }>) {
   const { t } = useTranslation();

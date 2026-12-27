@@ -53,6 +53,7 @@ HTTP codes: 400 validation or missing key, 401 missing or expired token, 403 ins
 | `COUPON_EXHAUSTED` | 409 | Usage limit reached |
 | `RESERVATION_EXPIRED` | 409 | The 15-minute reservation elapsed |
 | `REQUEST_IN_PROGRESS` | 409 | Same idempotency key still being processed (`Retry-After`) |
+| `BANK_ACCOUNT_REQUIRED` | 422 | A proof does not say which account received the deposit and there are active accounts |
 | `REFERENCE_ALREADY_USED` | 409 | The bank reference backs another live payment |
 | `PAYMENT_METHOD_UNAVAILABLE` | 422 | The method is not offered (for example `CARD` without credentials) |
 | `DEPOSIT_UNAVAILABLE_FOR_DATE` | 422 | Fewer than `MinDepositHours` remain before delivery |

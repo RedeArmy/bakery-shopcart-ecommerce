@@ -2172,6 +2172,8 @@ export interface components {
              * @description JPEG, PNG or PDF up to 5 MB, checked by its first bytes
              */
             file: string;
+            /** @description The account that received the deposit. Required while there is an active account and the attempt has none */
+            idBankAccount?: components["schemas"]["Id"];
             referenceNumber: string;
             /** Format: date */
             depositDate: string;
@@ -2192,6 +2194,8 @@ export interface components {
             statusName: string;
             /** @description Null when the deposit was made without choosing a bank account */
             bankName?: string | null;
+            /** @description The number of that account */
+            accountNumber?: string | null;
             referenceNumber?: string | null;
             /** Format: date */
             depositDate?: string | null;

@@ -308,6 +308,62 @@ describe('the proof of the deposit', () => {
     expect(upload?.headers.get('Idempotency-Key')).toBeTruthy();
   });
 
+  const account = (idBankAccount: number, accountNumber: string) => ({
+    idBankAccount,
+    bankName: 'Banco Industrial',
+    accountType: 'Checking',
+    accountNumber,
+    holderName: 'Panadería',
+  });
+
+  it.each([
+    ['the only account is already chosen', [account(3, '111-1')], null, '3'],
+    ['the customer chooses among several', [account(3, '111-1'), account(4, '222-2')], '4', '4'],
+  ])('sends the account of the deposit: %s', async (_case, accounts, choice, sentAccount) => {
+    await signInAs('Customer');
+    const user = userEvent.setup();
+    const append = vi.spyOn(FormData.prototype, 'append');
+    installFakeApi({
+      'GET /api/v1/orders/7': json(order),
+      'GET /api/v1/orders/7/payment': json([payment()]),
+      'GET /api/v1/bank-accounts': json(accounts),
+      'POST /api/v1/orders/7/payment/proofs': json({ idProof: 1 }, { status: 201 }),
+    });
+    renderApp('/orders/7/payment');
+
+    await fill(user);
+    await user.upload(screen.getByLabelText('Foto o PDF del comprobante'), png());
+    const field = await screen.findByLabelText('Cuenta donde depositó');
+    if (choice !== null) await user.selectOptions(field, choice);
+    await user.click(screen.getByRole('button', { name: 'Enviar comprobante' }));
+
+    await vi.waitFor(() => {
+      const fields = new Map(append.mock.calls.map(([name, value]) => [name, value]));
+      expect(fields.get('idBankAccount')).toBe(sentAccount);
+    });
+  });
+
+  it('does not send the proof until the account is chosen', async () => {
+    await signInAs('Customer');
+    const user = userEvent.setup();
+    const { calls } = installFakeApi({
+      'GET /api/v1/orders/7': json(order),
+      'GET /api/v1/orders/7/payment': json([payment()]),
+      'GET /api/v1/bank-accounts': json([account(3, '111-1'), account(4, '222-2')]),
+    });
+    renderApp('/orders/7/payment');
+
+    await fill(user);
+    await user.upload(screen.getByLabelText('Foto o PDF del comprobante'), png());
+    await screen.findByLabelText('Cuenta donde depositó');
+    await user.click(screen.getByRole('button', { name: 'Enviar comprobante' }));
+
+    expect(await screen.findByText('Elija la cuenta donde depositó.')).toBeDefined();
+    expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('/proofs'))).toBe(
+      false,
+    );
+  });
+
   it('shows the answer of the server when the proof was already used', async () => {
     await signInAs('Customer');
     const user = userEvent.setup();
@@ -335,7 +391,7 @@ describe('another attempt after a rejection', () => {
       ...extra,
     });
 
-  it('opens another attempt with the same bank account', async () => {
+  it('opens another attempt and leaves the account to the server', async () => {
     await signInAs('Customer');
     const user = userEvent.setup();
     let reopened = false;
@@ -353,7 +409,8 @@ describe('another attempt after a rejection', () => {
 
     expect(await screen.findByText('Esperando su depósito')).toBeDefined();
     const sent = calls.find((call) => call.path === '/api/v1/orders/7/payment/attempts');
-    expect(sent?.body).toEqual({ idBankAccount: 2 });
+    // La cuenta anterior no se reenvía: puede haberse desactivado y el servidor la rechazaría
+    expect(sent?.body).toEqual({});
     expect(sent?.headers.get('Idempotency-Key')).toBeTruthy();
   });
 

@@ -14,6 +14,7 @@ internal static partial class ProofRules
     public static readonly DomainError OrderNotFound = new("NOT_FOUND", "Order not found.");
     public static readonly DomainError PaymentNotFound = new("NOT_FOUND", "Payment not found.");
     public static readonly DomainError BankAccountNotFound = new("NOT_FOUND", "Bank account not found.");
+    public static readonly DomainError BankAccountRequired = new("BANK_ACCOUNT_REQUIRED", "Say which bank account received the deposit.");
     public static readonly DomainError InvalidAmount = new("INVALID_PARAMETER", "The deposited amount must be above zero.");
     public static readonly DomainError NotPending = new("BUSINESS_RULE_VIOLATION", "A proof can only be registered for a pending deposit.");
     public static readonly DomainError AttemptsExceeded = new("DEPOSIT_ATTEMPTS_EXCEEDED", "The maximum number of deposit attempts was reached.");

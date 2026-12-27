@@ -1394,7 +1394,7 @@ export const esGT = {
     notFoundText: 'Revise la dirección o entre con la cuenta con la que compró.',
     accounts: {
       title: 'Cuentas donde puede depositar',
-      hint: 'Deposite o transfiera a cualquiera de ellas; no tiene que elegir una.',
+      hint: 'Deposite o transfiera a cualquiera de ellas; al subir el comprobante, indique en cuál lo hizo.',
       holder: 'A nombre de {{holder}}',
       none: 'Ahora no hay una cuenta disponible para este depósito. Comuníquese con nosotros antes de depositar.',
     },
@@ -1423,6 +1423,8 @@ export const esGT = {
     proof: {
       title: 'Suba su comprobante',
       intro: 'Una persona del equipo lo revisa y confirma su pedido.',
+      account: 'Cuenta donde depositó',
+      accountPlaceholder: 'Elija la cuenta',
       reference: 'Número de boleta',
       date: 'Fecha del depósito',
       amount: 'Monto depositado',
@@ -1431,6 +1433,7 @@ export const esGT = {
       previewAlt: 'Vista previa del comprobante',
       send: 'Enviar comprobante',
       validation: {
+        accountRequired: 'Elija la cuenta donde depositó.',
         referenceRequired: 'Escriba el número de boleta.',
         referenceTooLong: 'El número de boleta es demasiado largo.',
         dateRequired: 'Indique la fecha del depósito.',
@@ -1558,6 +1561,7 @@ export const esGT = {
         'Falta muy poco para la entrega y ya no se puede pagar con depósito.',
       DEPOSIT_UNAVAILABLE_NO_ACCOUNT: 'El pago por depósito no está disponible por ahora.',
       DEPOSIT_ATTEMPTS_EXCEEDED: 'Este pedido ya usó todos sus intentos de depósito.',
+      BANK_ACCOUNT_REQUIRED: 'Elija la cuenta donde depositó.',
       REFERENCE_ALREADY_USED: 'Esa referencia bancaria ya se usó en otro pago.',
       BRANCH_HAS_OPEN_ORDERS:
         'La sucursal todavía tiene pedidos esperando. Podrá quitarla cuando se entreguen o se cancelen.',

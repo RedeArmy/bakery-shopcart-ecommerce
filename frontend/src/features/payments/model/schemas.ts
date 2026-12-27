@@ -7,6 +7,8 @@ export const PROOF_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'appli
 
 // Los mensajes son claves de i18n; el monto es texto con dos decimales, nunca un número
 export const proofSchema = z.object({
+  // Vacío cuando no hay cuentas que elegir; si las hay, el formulario la exige
+  idBankAccount: z.string(),
   referenceNumber: z
     .string()
     .trim()

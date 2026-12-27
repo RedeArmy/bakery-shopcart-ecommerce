@@ -171,8 +171,14 @@ public sealed class PaymentReadsTests(ShopCartDatabaseFixture database) : IAsync
         var reply = await ApiClient.GetAsync(database, $"/api/v1/admin/payments/deposits{query}", Token(_operator, "Operator"), Clock);
 
         reply.Status.ShouldBe(HttpStatusCode.OK);
-        await ShouldMatchPageAsync(reply.Body!, $"EXEC dbo.SP_Payments_ListPendingDeposits @Now = '2026-03-02T09:05:00'{arguments}");
         ShouldFulfilTheContract("/api/v1/admin/payments/deposits", reply);
+        // El número de cuenta es posterior al procedimiento retirado: se comprueba en PaymentWritesTests
+        foreach (var item in reply.Body!["items"]!.AsArray())
+        {
+            item!.AsObject().Remove("accountNumber").ShouldBeTrue();
+        }
+
+        await ShouldMatchPageAsync(reply.Body, $"EXEC dbo.SP_Payments_ListPendingDeposits @Now = '2026-03-02T09:05:00'{arguments}");
     }
 
     [Theory]
