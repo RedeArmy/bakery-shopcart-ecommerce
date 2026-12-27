@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isGuatemalanBank } from './banks';
 
 // Los mensajes son claves de i18n; los límites repiten los del API (docs/api/openapi): el servidor sigue decidiendo.
 export const ACCOUNT_TYPES = ['Checking', 'Savings'] as const;
@@ -12,7 +13,7 @@ const required = (max: number) =>
 
 /** Una cuenta donde los clientes depositan. */
 export const bankAccountSchema = z.object({
-  bankName: required(80),
+  bankName: z.string().refine(isGuatemalanBank, { error: 'bankAccounts.validation.chooseBank' }),
   accountType: z.enum(ACCOUNT_TYPES),
   accountNumber: required(30),
   holderName: required(120),

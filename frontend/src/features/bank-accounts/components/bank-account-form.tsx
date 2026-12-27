@@ -11,8 +11,15 @@ import {
   valuesOf,
 } from '../hooks/use-bank-account-admin';
 import type { BankAccount } from '../hooks/use-bank-account-admin';
+import { GUATEMALAN_BANKS, isGuatemalanBank } from '../model/banks';
 import { ACCOUNT_TYPES, bankAccountSchema, EMPTY_BANK_ACCOUNT } from '../model/schemas';
 import type { BankAccountValues } from '../model/schemas';
+
+// Una cuenta guardada con un nombre que no está en la lista obliga a elegir el banco antes de guardarla
+const defaultsOf = (account: BankAccount): BankAccountValues => {
+  const values = valuesOf(account);
+  return isGuatemalanBank(values.bankName) ? values : { ...values, bankName: '' };
+};
 
 /** Alta o edición de una cuenta. Editar conserva si está activa o no. */
 export function BankAccountForm({
@@ -28,7 +35,7 @@ export function BankAccountForm({
     formState: { errors },
   } = useForm<BankAccountValues>({
     resolver: zodResolver(bankAccountSchema),
-    defaultValues: account === undefined ? EMPTY_BANK_ACCOUNT : valuesOf(account),
+    defaultValues: account === undefined ? EMPTY_BANK_ACCOUNT : defaultsOf(account),
   });
 
   const submitting = account === undefined ? create : save;
@@ -47,11 +54,18 @@ export function BankAccountForm({
         {account === undefined ? t('bankAccounts.newTitle') : t('bankAccounts.editTitle')}
       </h3>
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
+        <SelectField
           label={t('bankAccounts.fields.bankName')}
           error={fieldError(t, errors.bankName?.message)}
           {...register('bankName')}
-        />
+        >
+          <option value="">{t('bankAccounts.chooseBank')}</option>
+          {GUATEMALAN_BANKS.map((bank) => (
+            <option key={bank} value={bank}>
+              {bank}
+            </option>
+          ))}
+        </SelectField>
         <SelectField label={t('bankAccounts.fields.accountType')} {...register('accountType')}>
           {ACCOUNT_TYPES.map((type) => (
             <option key={type} value={type}>

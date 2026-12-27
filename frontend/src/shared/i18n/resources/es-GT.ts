@@ -1291,6 +1291,7 @@ export const esGT = {
     status: { active: 'Activa', inactive: 'Desactivada' },
     types: { Checking: 'Monetaria', Savings: 'Ahorro' },
     instructionsHint: 'Lo que el cliente lee junto a la cuenta.',
+    chooseBank: 'Elija un banco',
     fields: {
       bankName: 'Banco',
       accountType: 'Tipo de cuenta',
@@ -1299,6 +1300,7 @@ export const esGT = {
       instructions: 'Instrucciones',
     },
     validation: {
+      chooseBank: 'Elija el banco de la lista.',
       required: 'Este dato es obligatorio.',
       tooLong: 'Este dato es demasiado largo.',
     },

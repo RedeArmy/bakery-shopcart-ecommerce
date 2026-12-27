@@ -57,9 +57,10 @@ describe('the bank accounts administration', () => {
       (await screen.findAllByRole('button', { name: 'Agregar cuenta' }))[0] as HTMLElement,
     );
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-    expect(await screen.findAllByText('Este dato es obligatorio.')).toHaveLength(3);
+    expect(await screen.findByText('Elija el banco de la lista.')).toBeDefined();
+    expect(screen.getAllByText('Este dato es obligatorio.')).toHaveLength(2);
 
-    await user.type(screen.getByLabelText('Banco'), 'Banco Dos');
+    await user.selectOptions(screen.getByLabelText('Banco'), 'Banco Industrial');
     await user.selectOptions(screen.getByLabelText('Tipo de cuenta'), 'Savings');
     await user.type(screen.getByLabelText('Número de cuenta'), '555');
     await user.type(screen.getByLabelText('Titular'), 'Pastelería');
@@ -67,7 +68,7 @@ describe('the bank accounts administration', () => {
 
     await waitFor(() => {
       expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
-        bankName: 'Banco Dos',
+        bankName: 'Banco Industrial',
         accountType: 'Savings',
         accountNumber: '555',
         holderName: 'Pastelería',
@@ -83,7 +84,7 @@ describe('the bank accounts administration', () => {
     });
 
     await user.click(await screen.findByRole('button', { name: 'Agregar cuenta' }));
-    await user.type(screen.getByLabelText('Banco'), 'Banco Uno');
+    await user.selectOptions(screen.getByLabelText('Banco'), 'Banco Industrial');
     await user.type(screen.getByLabelText('Número de cuenta'), '001-234');
     await user.type(screen.getByLabelText('Titular'), 'Pastelería');
     const create = screen.getByRole('button', { name: 'Crear cuenta' });
@@ -96,6 +97,16 @@ describe('the bank accounts administration', () => {
     });
     const [first, second] = calls.filter((call) => call.method === 'POST');
     expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+  });
+
+  it('makes the bank be chosen again for a saved name that is not on the list', async () => {
+    const { user, calls } = await open([account()]);
+
+    await user.click(await screen.findByRole('button', { name: 'Editar' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Elija el banco de la lista.')).toBeDefined();
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false);
   });
 
   it('removes an account by deactivating it, and shows why the server refuses', async () => {
