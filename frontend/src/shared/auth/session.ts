@@ -51,6 +51,16 @@ const AUTH_PATHS = new Set([
 ]);
 
 /**
+ * Las pestañas comparten la cookie, así que renuevan por turnos: dos a la vez enviarían el mismo token y el servidor lo
+ * tomaría como robado. Sin Web Locks (una página servida sin HTTPS) cada pestaña renueva por su cuenta.
+ */
+const oneTabAtATime = async (work: () => Promise<boolean>): Promise<boolean> =>
+  'locks' in navigator ? await navigator.locks.request('shopcart-session-renewal', work) : work();
+
+// Con estos estados el servidor no llegó a decidir sobre la cookie: la sesión puede seguir viva
+const isUndecided = (status: number): boolean => status === 429 || status >= 500;
+
+/**
  * Sesión del navegador: access token en memoria, refresh token en la cookie HttpOnly (ADR-0026). El cliente que devuelve
  * (`api`) añade el token y, ante un 401, renueva una sola vez aunque fallen varias peticiones a la vez (single-flight) y
  * repite la petición con el token nuevo.
@@ -79,6 +89,7 @@ export function createAuth(options: AuthOptions = {}) {
     try {
       const result = await plain.POST('/api/v1/auth/refresh');
       if (result.data === undefined) {
+        if (isUndecided(result.response.status)) return false;
         // El servidor rechazó la cookie (vencida, revocada o reutilizada): no hay sesión que conservar
         signOut();
         return false;
@@ -93,7 +104,7 @@ export function createAuth(options: AuthOptions = {}) {
 
   /** Una sola renovación a la vez: las demás peticiones esperan la misma promesa. */
   const refresh = (): Promise<boolean> => {
-    inFlight ??= renew().finally(() => {
+    inFlight ??= oneTabAtATime(renew).finally(() => {
       inFlight = null;
     });
     return inFlight;
