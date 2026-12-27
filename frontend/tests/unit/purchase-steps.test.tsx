@@ -162,6 +162,49 @@ describe('the purchase steps of the checkout', () => {
     expect(await screen.findByRole('alert')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Confirmar pedido' })).toBeNull();
   });
+
+  it('asks for the methods again when the confirmation is refused', async () => {
+    await signInAs('Customer');
+    const user = userEvent.setup();
+    let offered = methods();
+    installFakeApi({
+      'GET /api/v1/cart': json(cart),
+      'GET /api/v1/addresses': json([address]),
+      'GET /api/v1/checkout/payment-methods': () => json(offered),
+      'POST /api/v1/checkout/start': json({
+        idReservation: 41,
+        expiresAt: '2099-01-01T00:15:00Z',
+      }),
+      'POST /api/v1/checkout/confirm': () => {
+        offered = methods({
+          methods: offered.methods.map((method) => ({
+            ...method,
+            available: false,
+            reason: 'DEPOSIT_UNAVAILABLE_NO_ACCOUNT',
+          })),
+          bankAccounts: [],
+        });
+        return apiError(422, 'DEPOSIT_UNAVAILABLE_NO_ACCOUNT');
+      },
+    });
+    renderApp('/checkout');
+
+    const reserve = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Reservar mis productos',
+    });
+    await waitFor(() => {
+      expect(reserve.disabled).toBe(false);
+    });
+    await user.click(reserve);
+    await user.click(await screen.findByRole('button', { name: 'Confirmar pedido' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/0123456789/)).toBeNull();
+    });
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: /Depósito o transferencia/ }).disabled,
+    ).toBe(true);
+  });
 });
 
 describe('pickup at a branch', () => {
