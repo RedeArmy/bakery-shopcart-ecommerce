@@ -51,6 +51,7 @@ export function useOrderPayments(idOrder: number) {
 
 export interface ProofInput {
   file: File;
+  idBankAccount: string;
   referenceNumber: string;
   depositDate: string;
   depositedAmount: string;
@@ -78,6 +79,7 @@ export function useUploadProof(idOrder: number) {
               form.append('referenceNumber', input.referenceNumber);
               form.append('depositDate', input.depositDate);
               form.append('depositedAmount', input.depositedAmount);
+              if (input.idBankAccount !== '') form.append('idBankAccount', input.idBankAccount);
               form.append('file', input.file);
               return form;
             },
@@ -88,6 +90,10 @@ export function useUploadProof(idOrder: number) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['order-payments'] });
       await queryClient.invalidateQueries({ queryKey: ['order'] });
+    },
+    // Si el servidor rechaza la cuenta, la lista de la pantalla está vieja
+    onError: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
     },
   });
 }
@@ -135,17 +141,18 @@ export function useVerifyCardPayment(idOrder: number) {
   });
 }
 
-/** Abre otro intento de depósito después de un rechazo, con la misma cuenta del intento anterior. */
+/** Abre otro intento de depósito después de un rechazo. */
 export function useNewAttempt(idOrder: number) {
   const queryClient = useQueryClient();
   const withKey = useIdempotencyKey();
   return useMutation({
-    mutationFn: (idBankAccount: number | null) =>
+    // Sin cuenta: el servidor repite la del intento anterior solo si sigue activa, y si no se elige con el comprobante
+    mutationFn: () =>
       withKey(async (key) => {
         const attempt = unwrap(
           await api.POST('/api/v1/orders/{id}/payment/attempts', {
             params: { path: { id: idOrder }, header: { 'Idempotency-Key': key } },
-            body: { idBankAccount },
+            body: {},
           }),
         );
         return attempt;

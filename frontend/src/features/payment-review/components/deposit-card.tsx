@@ -108,7 +108,12 @@ function DepositFacts({ item, reviewable }: Readonly<{ item: DepositItem; review
             <Price amount={deposited} />
           </Fact>
         )}
-        {item.bankName ? <Fact label={t('depositReview.bank')}>{item.bankName}</Fact> : null}
+        {item.bankName ? (
+          <Fact label={t('depositReview.bank')}>
+            {item.bankName}
+            {item.accountNumber ? ` · ${item.accountNumber}` : null}
+          </Fact>
+        ) : null}
         {item.referenceNumber ? (
           <Fact label={t('depositReview.reference')}>
             <span className="select-all font-mono">{item.referenceNumber}</span>

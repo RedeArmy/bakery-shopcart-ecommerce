@@ -32,7 +32,12 @@ describe('proofFileProblem', () => {
 });
 
 describe('proofSchema', () => {
-  const valid = { referenceNumber: '123456', depositDate: '2030-06-10', depositedAmount: '145.00' };
+  const valid = {
+    idBankAccount: '',
+    referenceNumber: '123456',
+    depositDate: '2030-06-10',
+    depositedAmount: '145.00',
+  };
 
   it('accepts a complete proof', () => {
     expect(proofSchema.safeParse(valid).success).toBe(true);

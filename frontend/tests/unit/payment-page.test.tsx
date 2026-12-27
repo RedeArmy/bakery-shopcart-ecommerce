@@ -67,7 +67,8 @@ describe('the payment page', () => {
     expect(screen.getByText('Esperando su depósito')).toBeDefined();
     // Las dos cuentas se muestran como texto, cada una aparte
     expect(await screen.findByText(/0123456789/)).toBeDefined();
-    expect(screen.getByText(/9876543210/)).toBeDefined();
+    // La segunda cuenta sale en la lista y también en el desplegable del comprobante
+    expect(screen.getAllByText(/9876543210/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Enviar comprobante' })).toBeDefined();
   });
 

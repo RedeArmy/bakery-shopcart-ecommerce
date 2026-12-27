@@ -25,10 +25,8 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
 | TD-20 | **Card reconciliation is not ready for two replicas or for a bad charge.** It takes no job lock, so each replica asks the provider about the same charges. One exception ends the whole pass. Up to 50 calls run one after another, each with a 10 s timeout. No money is moved twice, because confirming locks the payment. | M | `CardReconciliation`, `CardPaymentCheck` | `RunExclusivelyAsync` as the other jobs do, a `try` per charge, and bounded parallelism (section 6.2). |
-| TD-21 | **A deposit does not say which account received it.** The screens send no account, so `IDBankAccount` is null. The slip number is then unique across every bank: two customers of different banks with the same number collide, and the second is refused. The reviewer has to search every account. | M | `useConfirmOrder`, `UX_PaymentDeposits_Reference`, `DepositWriter.RegisterLockedAsync` | Ask for the account in the proof form (a list of the active ones) and store it with the slip. |
 | TD-22 | **The deposit date is not checked.** Any date that parses is accepted, in the future or years back. A person still reviews it. | L | `UploadProofEndpoint`, `payments/model/schemas.ts` | Refuse a date after today (Guatemala time) or before the order, in both places. |
 | TD-23 | **The list of banks lives only in the screen.** The API accepts any bank name. An account removed earlier still counts as a repeat, and the message does not say to reactivate it. | L | `features/bank-accounts/model/banks.ts`, `UQ_BankAccounts_Number` | Validate the name on the server (or a `Banks` table if the list must be edited); say "reactivate it" when the repeat is inactive. |
-| TD-24 | **A retry repeats the previous account even when it was removed.** The answer is 404 although other accounts are active. Only orders that stored an account are affected (API clients, not the screens). **[not reproduced]** | L | `DepositWriter.AttemptLockedAsync`, `payment-status.tsx` | If the repeated account is inactive and none was asked for, leave the account empty. |
 | TD-25 | **Round trips grow with the cart while locks are held.** Order lines are inserted one by one; reserving locks and updates each stock holder in turn. | L | `OrderPlacer.InsertLinesAsync`, `ReservationWriter` | One `INSERT ... SELECT` for the lines. For the holders keep the ascending lock order and measure before batching. |
 | TD-26 | **Lists and search cost the whole set.** Order and catalogue lists count and page in two queries; the staff search reads every order twice with `CHARINDEX`; the catalogue search uses `Contains` and loads the category tree on each filtered request. | L | `ListOrders`, `SearchProductsHandler` | `COUNT(*) OVER()` for one pass, a cached category tree, and full-text or a prefix search when the tables grow. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
@@ -87,9 +85,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Two operators approve the same deposit | The second is a no-op | Handled |
 | Money arrives after the order expired, or with another amount | A refund is opened; the payment is not approved | Handled |
 | A coupon covers the whole cart | No order is created | Handled, tested |
-| Slip with the same number at two banks | The second is refused | TD-21 |
 | Deposit dated next month | Accepted | TD-22 |
-| Retry after the stored account was removed | 404 | TD-24 |
 | A charge makes the confirmation throw | The rest of that pass is skipped; the random order lets others through later | TD-20 |
 | More than 100 unpaid orders due at once | The second query gets `TOP (0)`: orders left without a new attempt wait until the backlog clears, 100 a minute | Accept, or give each query its own batch |
 | Very large backlog of expired reservations | Released in one transaction with no batch limit | Batch it before drops (FD-08) |
@@ -133,7 +129,7 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | Account chosen with the proof, date checked, bank list on the server | TD-21, TD-22, TD-23, TD-24 |
+| 1 | Deposit date checked, bank list on the server | TD-22, TD-23 |
 | 2 | Reconciliation with lock, per-charge error and bounded parallelism | TD-20 |
 | 3 | Small wins: lines in one insert, HSTS, `semver` | TD-25, SEC-02, TD-28 |
 | 4 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
@@ -168,6 +164,8 @@ Steps 1 to 3 are small and independent of each other. The order of the phases is
 | SEC-06 | Two accounts with the same idempotency key get their own answers. | `CartLinesTests` |
 | SEC-07 | NuGet audit on every restore; any warning fails the build. | `Directory.Build.props` |
 | TD-19 | Tabs renew the session in turns, so two of them no longer look like a reused token; a 429 or a 5xx during the renewal no longer forgets the session. Where the browser has no Web Locks (a page without HTTPS) tabs still renew on their own. | `shared/auth/session.ts` |
+| TD-21 | The proof form asks which account received the deposit and the review shows its bank and number, so a slip number is unique per account. A deposit stored without account still blocks its number everywhere. | `DepositWriter`, `ProofForm` |
+| TD-24 | A new attempt repeats the previous account only while it is active; otherwise it is chosen with the proof. | `DepositWriter` |
 
 Worked without an id, after the phases:
 

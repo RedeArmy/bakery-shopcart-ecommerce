@@ -16,7 +16,7 @@ using ShopCart.WebKernel.RateLimiting;
 namespace ShopCart.Payments.Features.UploadProof;
 
 public sealed record UploadProofCommand(
-    int UserId, int Order, byte[] Content, string FileName, string ReferenceNumber, DateOnly DepositDate, decimal DepositedAmount);
+    int UserId, int Order, byte[] Content, string FileName, string ReferenceNumber, DateOnly DepositDate, decimal DepositedAmount, int? BankAccountId);
 
 public sealed record ProofStoredResponse(int IdPaymentProof, int IdPayment);
 
@@ -51,7 +51,8 @@ internal sealed class UploadProofHandler(DepositWriter writer, ProofFiles files,
         var registered = await writer.RegisterAsync(
             new NewProof(
                 command.UserId, open.Value, ProofRules.SafeFileName(command.FileName), key, mimeType, command.Content.Length,
-                Convert.ToHexStringLower(SHA256.HashData(command.Content)), command.ReferenceNumber, command.DepositDate, command.DepositedAmount),
+                Convert.ToHexStringLower(SHA256.HashData(command.Content)), command.ReferenceNumber, command.DepositDate, command.DepositedAmount,
+                command.BankAccountId),
             now,
             cancellationToken);
         if (!registered.IsSuccess)
@@ -86,6 +87,7 @@ internal static partial class UploadProofEndpoint
                 var reference = form["referenceNumber"].ToString().Trim();
                 var day = form["depositDate"].ToString();
                 var amount = form["depositedAmount"].ToString();
+                var account = form["idBankAccount"].ToString();
 
                 List<ValidationIssue> issues = [];
                 if (reference.Length is 0 or > 40)
@@ -101,6 +103,19 @@ internal static partial class UploadProofEndpoint
                 if (!Money().IsMatch(amount))
                 {
                     issues.Add(new ValidationIssue("depositedAmount", "Amounts are decimal strings such as \"145.00\""));
+                }
+
+                int? bankAccount = null;
+                if (account.Length > 0)
+                {
+                    if (int.TryParse(account, NumberStyles.None, CultureInfo.InvariantCulture, out var chosen) && chosen > 0)
+                    {
+                        bankAccount = chosen;
+                    }
+                    else
+                    {
+                        issues.Add(new ValidationIssue("idBankAccount", "idBankAccount must be a positive integer"));
+                    }
                 }
 
                 if (WriteRequests.ReadId(context, id, out var order) is { } failure)
@@ -123,7 +138,7 @@ internal static partial class UploadProofEndpoint
                 var result = await handler.HandleAsync(
                     new UploadProofCommand(
                         context.ActorId(), order, content.ToArray(), file.FileName, reference, deposited,
-                        decimal.Parse(amount, CultureInfo.InvariantCulture)),
+                        decimal.Parse(amount, CultureInfo.InvariantCulture), bankAccount),
                     cancellationToken);
                 return result.IsSuccess
                     ? Results.Json(result.Value, statusCode: StatusCodes.Status201Created)

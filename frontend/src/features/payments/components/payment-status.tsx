@@ -65,7 +65,7 @@ export function PaymentStatus({
               <Button
                 loading={attempt.isPending}
                 onClick={() => {
-                  attempt.mutate(payment.idBankAccount ?? null);
+                  attempt.mutate();
                 }}
               >
                 {t('payment.status.retry')}

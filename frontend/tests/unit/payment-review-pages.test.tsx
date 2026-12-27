@@ -34,6 +34,7 @@ const deposit = (extra = {}) => ({
   idPaymentStatus: 2,
   statusName: 'UnderReview',
   bankName: 'Banco Industrial',
+  accountNumber: '111-222333-4',
   referenceNumber: 'REF-9981',
   depositDate: '2030-06-01',
   depositedAmount: '145.00',
@@ -82,7 +83,7 @@ describe('the deposit review queue', () => {
     expect(await screen.findByRole('heading', { name: 'Revisión de depósitos' })).toBeDefined();
     expect(await screen.findByText('PED-2030-000004')).toBeDefined();
     expect(screen.getByText(/Ana Pérez/)).toBeDefined();
-    expect(screen.getByText('Banco Industrial')).toBeDefined();
+    expect(screen.getByText(/Banco Industrial · 111-222333-4/)).toBeDefined();
     expect(screen.getByText('REF-9981')).toBeDefined();
     expect(screen.getByText('Enviado hace 3 horas')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Aprobar' })).toBeDefined();

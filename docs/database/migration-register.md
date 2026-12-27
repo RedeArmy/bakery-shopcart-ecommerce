@@ -114,6 +114,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0068 | Grant the refund closing to the .NET role | Security | Low | Draft |
 | V0069 | Grant the order cancellation to the .NET role | Security | Low | Draft |
 | V0070 | Retire the payment, cancellation and expiry procedures | Objects | Medium | Draft |
+| V0071 | `V0071__grant_the_deposit_account_to_the_dotnet_role.sql` | Grant the deposit account to the .NET role | Security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1424,6 +1425,25 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Create the objects again from the git history |
 | Tests | `PaymentReviewTests`, `PaymentWritesTests`, `Test_Jobs`, `Test_Lifecycle` |
 
+### V0071: Grant the deposit account to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0071__grant_the_deposit_account_to_the_dotnet_role.sql` |
+| SHA-256 | `afbd8b296d0d9ac611dd47a1c162cd650396dc0edff048eabe414f3584769464` |
+| Description | Lets the .NET backend record the account that received a deposit |
+| Objects created, altered or dropped | Grants UPDATE on `PaymentDeposits.IDBankAccount` to `shopcart_writer` |
+| Key rules | One column only; the rest of the deposit keeps its grants |
+| Depends on | V0070 |
+| Data migration | None |
+| Online impact | None. A backend that asks for the account fails on every proof until this runs |
+| Compatibility | Backwards compatible |
+| Rollback | Revoke the grant |
+| Tests | `PaymentWritesTests` |
+| Author, date | Eder Yafeth Garcia Quiroa, 27 December 2026 |
+| Pull request | Pending |
+| Reviewer | Repository owner |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1533,3 +1553,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0068 added: the refund closing for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
+| 27 December 2026 | V0071 added: the .NET role records the account of a deposit | Eder Yafeth Garcia Quiroa |
