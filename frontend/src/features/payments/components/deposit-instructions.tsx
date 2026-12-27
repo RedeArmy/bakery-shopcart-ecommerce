@@ -54,6 +54,11 @@ export function DepositInstructions({
         </div>
       </dl>
       {accounts.isError ? null : <BankAccountsInfo accounts={accounts.data ?? []} />}
+      {accounts.data?.length === 0 ? (
+        <output className="block rounded-control bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {t('payment.accounts.none')}
+        </output>
+      ) : null}
       <p className="text-sm text-stone-600">{t('payment.instructions.note')}</p>
     </section>
   );

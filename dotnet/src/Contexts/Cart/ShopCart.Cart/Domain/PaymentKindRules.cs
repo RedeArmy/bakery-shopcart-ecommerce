@@ -2,8 +2,9 @@ using ShopCart.SharedKernel;
 
 namespace ShopCart.Cart.Domain;
 
-/// <summary>Con qué se calcula un plazo: la fecha de entrega, la anticipación del carrito, el momento y lo configurado.</summary>
-public sealed record PaymentTiming(DateOnly Delivery, int LeadDays, DateTime Now, CheckoutSettings Settings);
+/// <summary>Con qué se calcula un plazo: la fecha de entrega, la anticipación del carrito, el momento, lo configurado y si hay
+/// alguna cuenta bancaria activa.</summary>
+public sealed record PaymentTiming(DateOnly Delivery, int LeadDays, DateTime Now, CheckoutSettings Settings, bool HasBankAccount);
 
 /// <summary>Lo que se le dice a quien compra: por qué no puede elegir el método o, si lo tiene, hasta cuándo puede pagarlo.</summary>
 public sealed record KindOffer(string? Reason = null, DateTime? Deadline = null);
@@ -39,7 +40,7 @@ public sealed class CardKindRule(ICardAvailability card) : IPaymentKindRule
     }
 }
 
-/// <summary>Depósito: lo que deje la fecha de entrega, con un mínimo de horas para hacerlo.</summary>
+/// <summary>Depósito: necesita una cuenta donde hacerlo; dura lo que deje la fecha de entrega, con un mínimo de horas.</summary>
 public sealed class DepositKindRule : IPaymentKindRule
 {
     public string Kind => "Deposit";
@@ -55,12 +56,17 @@ public sealed class DepositKindRule : IPaymentKindRule
         }
 
         var deadline = Deadline(timing);
-        return deadline.IsSuccess ? new KindOffer(Deadline: deadline.Value) : new KindOffer("DEPOSIT_UNAVAILABLE_FOR_DATE");
+        return deadline.IsSuccess ? new KindOffer(Deadline: deadline.Value) : new KindOffer(deadline.Error.Code);
     }
 
     public Result<DateTime> Deadline(PaymentTiming timing)
     {
         ArgumentNullException.ThrowIfNull(timing);
+        if (!timing.HasBankAccount)
+        {
+            return Result.Failure<DateTime>(CheckoutRules.DepositWithoutAccount);
+        }
+
         var deadline = DeliveryWindow.DepositFor(timing.Delivery, timing.LeadDays, timing.Now, timing.Settings);
         return deadline.Minutes < timing.Settings.MinDepositHours * 60
             ? Result.Failure<DateTime>(CheckoutRules.DepositTooLate)

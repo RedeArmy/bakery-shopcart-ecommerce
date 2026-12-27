@@ -24,5 +24,4 @@ Card payments are wanted ([ADR-0042](../adr/0042-card-payments-behind-a-switch-a
 
 Outside the phases, and without a date:
 
-- A screen to administer the bank accounts.
 - A second card provider, only once one is chosen: first the changes listed in [ADR-0044](../adr/0044-payment-kinds-as-strategies.md).

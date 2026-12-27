@@ -255,7 +255,9 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             return Result.Failure<DateTime>(CheckoutRules.BankAccountNotFound);
         }
 
-        return request.Kind.Deadline(new PaymentTiming(delivery, leadDays, now, settings));
+        var hasAccount = await ExistsAsync(
+            database.Database.SqlQuery<int>($"SELECT TOP (1) 1 AS Value FROM dbo.BankAccounts WHERE IsActive = 1"), cancellationToken);
+        return request.Kind.Deadline(new PaymentTiming(delivery, leadDays, now, settings, hasAccount));
     }
 
     // El bloqueo es de la persona (la clave del correo) y no de la cuenta, con el mismo recurso que usaba el procedimiento

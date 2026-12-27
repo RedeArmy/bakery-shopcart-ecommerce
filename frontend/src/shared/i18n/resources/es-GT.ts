@@ -28,6 +28,7 @@ export const esGT = {
     myOrders: 'Mis pedidos',
     branches: 'Sucursales',
     paymentMethods: 'Métodos de pago',
+    bankAccounts: 'Cuentas bancarias',
     audit: 'Bitácora',
     users: 'Usuarios',
     coupons: 'Cupones',
@@ -1266,6 +1267,44 @@ export const esGT = {
       appliesToAny: 'Elija al menos una forma de recibir el pedido.',
     },
   },
+  bankAccounts: {
+    title: 'Cuentas bancarias',
+    intro:
+      'Las cuentas donde los clientes depositan o transfieren. Quitar una la desactiva: deja de mostrarse y los pagos ya hechos la conservan.',
+    add: 'Agregar cuenta',
+    newTitle: 'Nueva cuenta',
+    editTitle: 'Editar cuenta',
+    create: 'Crear cuenta',
+    save: 'Guardar cambios',
+    edit: 'Editar',
+    remove: 'Quitar',
+    reactivate: 'Reactivar',
+    removeTitle: '¿Quitar esta cuenta?',
+    removeText: 'Los clientes dejarán de verla. Los pagos ya hechos siguen su curso.',
+    removeConfirm: 'Sí, quitarla',
+    removeKeep: 'No, conservarla',
+    duplicate: 'Ya hay una cuenta registrada con ese banco y ese número.',
+    emptyTitle: 'Todavía no hay cuentas',
+    emptyText: 'Agregue la primera: sin una cuenta no se ofrece el pago por depósito.',
+    noneActive:
+      'No hay ninguna cuenta activa: el depósito no se ofrece a los clientes. Active o agregue una.',
+    status: { active: 'Activa', inactive: 'Desactivada' },
+    types: { Checking: 'Monetaria', Savings: 'Ahorro' },
+    instructionsHint: 'Lo que el cliente lee junto a la cuenta.',
+    chooseBank: 'Elija un banco',
+    fields: {
+      bankName: 'Banco',
+      accountType: 'Tipo de cuenta',
+      accountNumber: 'Número de cuenta',
+      holderName: 'Titular',
+      instructions: 'Instrucciones',
+    },
+    validation: {
+      chooseBank: 'Elija el banco de la lista.',
+      required: 'Este dato es obligatorio.',
+      tooLong: 'Este dato es demasiado largo.',
+    },
+  },
   track: {
     title: 'Consulte su pedido',
     text: 'Escriba el número que recibió al comprar y el correo del pedido. No necesita una cuenta.',
@@ -1357,6 +1396,7 @@ export const esGT = {
       title: 'Cuentas donde puede depositar',
       hint: 'Deposite o transfiera a cualquiera de ellas; no tiene que elegir una.',
       holder: 'A nombre de {{holder}}',
+      none: 'Ahora no hay una cuenta disponible para este depósito. Comuníquese con nosotros antes de depositar.',
     },
     card: {
       title: 'Pague con tarjeta',
@@ -1516,6 +1556,7 @@ export const esGT = {
         'El proveedor de pagos con tarjeta no respondió. Intente de nuevo en un momento.',
       DEPOSIT_UNAVAILABLE_FOR_DATE:
         'Falta muy poco para la entrega y ya no se puede pagar con depósito.',
+      DEPOSIT_UNAVAILABLE_NO_ACCOUNT: 'El pago por depósito no está disponible por ahora.',
       DEPOSIT_ATTEMPTS_EXCEEDED: 'Este pedido ya usó todos sus intentos de depósito.',
       REFERENCE_ALREADY_USED: 'Esa referencia bancaria ya se usó en otro pago.',
       BRANCH_HAS_OPEN_ORDERS:

@@ -55,7 +55,8 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
         var earliest = DeliveryWindow.LocalDay(now).AddDays(leadDays);
         var estimated = DeliveryWindow.EstimatedDate(leadDays, now, settings);
         var evaluated = query.DeliveryDate ?? estimated;
-        var timing = new PaymentTiming(evaluated, leadDays, now, settings);
+        var activeAccounts = await checkout.ActiveBankAccountsAsync(cancellationToken);
+        var timing = new PaymentTiming(evaluated, leadDays, now, settings, activeAccounts.Count > 0);
 
         var usesAccounts = false;
         var methods = new List<MethodOfferResponse>();
@@ -75,7 +76,7 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
         }
 
         // Las cuentas se muestran como información cuando se puede depositar: no se eligen
-        var accounts = usesAccounts ? await checkout.ActiveBankAccountsAsync(cancellationToken) : [];
+        var accounts = usesAccounts ? activeAccounts : [];
         return new PaymentMethodsViewResponse(
             ApiDates.Day(evaluated),
             ApiDates.Day(estimated),
