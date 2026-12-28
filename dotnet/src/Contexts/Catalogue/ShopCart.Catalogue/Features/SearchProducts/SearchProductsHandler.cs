@@ -14,6 +14,9 @@ namespace ShopCart.Catalogue.Features.SearchProducts;
 internal sealed class SearchProductsHandler(CatalogueDbContext database)
     : IQueryHandler<SearchProductsQuery, PagedResult<ProductSummaryResponse>>
 {
+    // Ni mayúsculas ni tildes: quien escribe «navideno» o «humedo» busca «navideño» y «húmedo». La «ñ» cuenta como «n»
+    private const string AccentInsensitive = "Latin1_General_100_CI_AI";
+
     public async Task<PagedResult<ProductSummaryResponse>> HandleAsync(SearchProductsQuery query, CancellationToken cancellationToken)
     {
         var priced = await PricedProducts(query, cancellationToken);
@@ -91,7 +94,10 @@ internal sealed class SearchProductsHandler(CatalogueDbContext database)
             where (product.IsActive || includeInactive)
                 && (categoryIds == null || categoryIds.Contains(product.CategoryId))
                 // Contains y no un patrón LIKE: el texto del usuario no se interpreta como comodines
-                && (text == null || product.Name.Contains(text) || (product.Description ?? string.Empty).Contains(text) || category.Name.Contains(text))
+                && (text == null
+                    || EF.Functions.Collate(product.Name, AccentInsensitive).Contains(text)
+                    || EF.Functions.Collate(product.Description ?? string.Empty, AccentInsensitive).Contains(text)
+                    || EF.Functions.Collate(category.Name, AccentInsensitive).Contains(text))
             group new { variant.Price, Packs = (holder.OnHandStock - holder.ReservedStock) / variant.UnitsPerPack }
                 by new { product.Id, product.CategoryId, product.Name, product.Description, product.LeadTimeDays, product.IsActive, CategoryName = category.Name }
             into grouped
