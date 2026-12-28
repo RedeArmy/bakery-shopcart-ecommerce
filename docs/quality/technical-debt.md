@@ -69,7 +69,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Id | Finding | Sev | Fix |
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
-| SEC-10 | Argon2id takes 19 MiB per hash and nothing caps how many run at once; only the rate limit stands between a login flood and the memory of the process. | L | A `SemaphoreSlim` sized to the cores. |
 | SEC-04 | One HMAC secret is shared by both backends. | L | Asymmetric keys once Express stops verifying. |
 
 ## 5. Edge cases
@@ -165,6 +164,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | TD-28 | `semver` updated to a release without the advisory, and the development tools after it (`vite`, `cross-spawn`, `ws`, `dependency-cruiser` 18, `jsdom` 30). `jsdom` 31 waits: Vitest 5.1.2 cannot read its files. | `package-lock.json` |
 | TD-25, TD-26 (staff search) | Order lines and reservations take a constant number of round trips, and the staff search counts and pages in one pass, comparing in upper case byte by byte. p50 on 50 000 orders: starting the checkout of 50 lines from about 240 to 90 ms, confirming it from about 300 to 145 ms, the search from about 150 to between 65 and 95 ms with one pass; the comparison then took its query from about 100 to between 34 and 54 ms in SQL Server. With eight buyers of 20 lines at once, starting went from about 590 to 225 ms. | `OrderPlacer`, `ReservationWriter`, `ListOrders` |
 | SEC-02 | The edge sends `Strict-Transport-Security` when the TLS terminator in front says the request came over HTTPS. | `nginx.conf`, `csp.spec.ts` |
+| SEC-10 | At most one Argon2id hash per processor runs at a time (19 MiB each); a sign-in or a registration that waits five seconds for its turn is answered 503 `SERVICE_BUSY` with `Retry-After`. | `HashingGate`, `HashingGateTests` |
 
 Worked without an id, after the phases:
 

@@ -28,9 +28,10 @@ internal sealed class SignInHandler(
     IOptions<SecondFactorSettings> secondFactorSettings,
     RefreshTokens refreshTokens,
     SessionIssuer sessions,
+    HashingGate hashing,
     IClock clock) : ICommandHandler<SignInCommand, SignInOutcome>
 {
-    // Se calcula una vez y sirve para gastar el mismo tiempo cuando el correo no existe (evita enumerar cuentas por latencia)
+    // Se calcula una vez, fuera del cupo (un rechazo quedaría guardado para siempre), y sirve para gastar el mismo tiempo cuando el correo no existe (evita enumerar cuentas por latencia)
     private static readonly Lazy<Task<string>> DecoyHash = new(() => Argon2idPasswordHasher.HashAsync("decoy-password-for-timing"));
 
     public async Task<Result<SignInOutcome>> HandleAsync(SignInCommand command, CancellationToken cancellationToken)
@@ -39,7 +40,8 @@ internal sealed class SignInHandler(
         var account = await store.FindCredentialsAsync(command.Email, cancellationToken);
         if (account is null)
         {
-            await Argon2idPasswordHasher.VerifyAsync(await DecoyHash.Value, command.Password);
+            var decoy = await DecoyHash.Value;
+            await hashing.RunAsync(() => Argon2idPasswordHasher.VerifyAsync(decoy, command.Password), cancellationToken);
             return Result.Failure<SignInOutcome>(SignInRules.InvalidCredentials);
         }
 
@@ -49,7 +51,7 @@ internal sealed class SignInHandler(
             return Result.Failure<SignInOutcome>(SignInRules.AccountLocked(ApiDates.Instant(account.LockedUntil.Value)));
         }
 
-        if (!await Argon2idPasswordHasher.VerifyAsync(account.PasswordHash, command.Password))
+        if (!await hashing.RunAsync(() => Argon2idPasswordHasher.VerifyAsync(account.PasswordHash, command.Password), cancellationToken))
         {
             await store.RecordFailedAttemptAsync(command.Email, now, cancellationToken);
             return Result.Failure<SignInOutcome>(SignInRules.InvalidCredentials);
