@@ -166,15 +166,17 @@ public sealed class SearchProductsTests(ShopCartDatabaseFixture database) : IAsy
         response.Status.ShouldBe(HttpStatusCode.BadRequest);
     }
 
-    // Sin distinguir mayúsculas y distinguiendo la «ñ» y las tildes; una tilde escrita aparte cuenta como la letra ya tildada
+    // Sin distinguir mayúsculas ni tildes, con la «ñ» como «n», en el nombre, la descripción y la categoría
     [Theory]
     [InlineData("navideño", "Cupcake navideño")]
     [InlineData("NAVIDEÑO", "Cupcake navideño")]
-    [InlineData("ñ", "Cupcake navideño")]
-    [InlineData("navideno", null)]
+    [InlineData("navideno", "Cupcake navideño")]
+    [InlineData("NAVIDENO", "Cupcake navideño")]
     [InlineData("navide\u006e\u0303o", "Cupcake navideño")]
     [InlineData("HÚMEDO", "Pastel de chocolate")]
-    [InlineData("humedo", null)]
+    [InlineData("humedo", "Pastel de chocolate")]
+    [InlineData("gánache", "Pastel de chocolate")]
+    [InlineData("navidenos", null)]
     [InlineData("hu\u0301medo", "Pastel de chocolate")]
     public async Task Searches_accents_and_the_enie(string text, string? found)
     {
