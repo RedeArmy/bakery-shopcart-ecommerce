@@ -109,7 +109,8 @@ internal sealed class ListOrdersHandler(OrdersDbContext database) : IQueryHandle
     // Se compara en mayúsculas y byte a byte: con la intercalación de la base, la mayor parte del coste de la búsqueda era comparar texto
     private async Task<(List<int> Ids, int Total)> SearchAsync(ListOrdersQuery query, CancellationToken cancellationToken)
     {
-        var search = query.Search;
+        // Byte a byte, una tilde escrita aparte no es la letra ya tildada: se junta antes de comparar
+        var search = query.Search?.Normalize();
         var status = (byte?)query.Status;
         var from = query.From;
         var to = query.To;

@@ -137,6 +137,45 @@ public sealed class OrderReadsTests(ShopCartDatabaseFixture database) : IAsyncLi
         await ShouldMatchListAsync(reply.Body!, $"EXEC dbo.SP_Orders_List @IDActor = {_operator}, @AsStaff = 1{arguments}");
     }
 
+    // La búsqueda compara en mayúsculas y byte a byte: la «ñ» y las tildes deben comportarse como antes. Sin distinguir mayúsculas,
+    // distinguiendo tildes, y una tilde escrita aparte (e + U+0301) cuenta como la letra ya tildada
+    [Theory]
+    [InlineData("begoña", 1)]
+    [InlineData("BEGOÑA", 1)]
+    [InlineData("Ñ", 1)]
+    [InlineData("begona", 0)]
+    [InlineData("núñez", 1)]
+    [InlineData("NÚÑEZ", 1)]
+    [InlineData("nunez", 0)]
+    [InlineData("pérez", 1)]
+    [InlineData("PÉREZ", 1)]
+    [InlineData("perez", 0)]
+    [InlineData("pe\u0301rez", 1)]
+    [InlineData("begon\u0303a", 1)]
+    public async Task Searches_accents_and_the_enie_like_the_procedure(string search, int found)
+    {
+        await database.ExecuteAsync("""
+            INSERT dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES
+              (1, N'begoña.núñez@lecturas.test', N'x', N'Begoña lecturas'), (1, N'josé.pérez@lecturas.test', N'x', N'José lecturas');
+            INSERT dbo.Orders (OrderNumber, IDUser, IDOrderStatus, DeliveryRecipient, DeliveryPhone, DeliveryLine1, DeliveryMunicipality,
+                               DeliveryDepartment, RequestedDeliveryDate, Subtotal, Discount, Shipping, Total, TaxableBase, Vat, CreatedAt)
+            SELECT CONCAT(N'LEC-', 1000 + IDUser), IDUser, 1, N'Ana', N'55555555', N'6a avenida', N'Guatemala', N'Guatemala',
+                   '2026-05-04', 100.00, 0, 0, 100.00, 89.29, 10.71, '2026-02-04T10:00:00'
+            FROM dbo.Users WHERE FullName IN (N'Begoña lecturas', N'José lecturas');
+            INSERT dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal, ReturnedQuantity)
+            SELECT o.IDOrder, v.IDVariant, p.IDCategory, v.SKU, N'Pastel', N'', 1, 100.00, 0, 100.00, 0
+            FROM dbo.Orders AS o JOIN dbo.Users AS u ON u.IDUser = o.IDUser
+            CROSS JOIN dbo.Variants AS v JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
+            WHERE u.FullName IN (N'Begoña lecturas', N'José lecturas') AND v.SKU = N'LEC-1';
+            """);
+
+        var reply = await GetAsync($"/api/v1/admin/orders?search={Uri.EscapeDataString(search)}", Token(_operator, "Operator"));
+
+        reply.Status.ShouldBe(HttpStatusCode.OK);
+        reply.Body!["total"]!.GetValue<int>().ShouldBe(found);
+        await ShouldMatchListAsync(reply.Body, $"EXEC dbo.SP_Orders_List @IDActor = {_operator}, @AsStaff = 1, @Search = N'{search}'");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
