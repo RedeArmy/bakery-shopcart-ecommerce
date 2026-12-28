@@ -21,6 +21,14 @@ test('the edge enforces the content policy, with a destination for its reports',
   expect(headers['permissions-policy']).toContain('camera=()');
 });
 
+test('the edge asks for HTTPS only when TLS ends in front of it', async ({ request }) => {
+  const plain = await request.get('/');
+  const secure = await request.get('/', { headers: { 'x-forwarded-proto': 'https' } });
+
+  expect(plain.headers()['strict-transport-security']).toBeUndefined();
+  expect(secure.headers()['strict-transport-security']).toBe('max-age=31536000');
+});
+
 test('the destination of the reports takes a report and answers 204', async ({ request }) => {
   const response = await request.post('/api/v1/platform/csp-reports', {
     headers: { 'content-type': 'application/csp-report' },

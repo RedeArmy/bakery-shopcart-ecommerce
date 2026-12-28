@@ -166,6 +166,24 @@ public sealed class SearchProductsTests(ShopCartDatabaseFixture database) : IAsy
         response.Status.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    // Sin distinguir mayúsculas y distinguiendo la «ñ» y las tildes; una tilde escrita aparte cuenta como la letra ya tildada
+    [Theory]
+    [InlineData("navideño", "Cupcake navideño")]
+    [InlineData("NAVIDEÑO", "Cupcake navideño")]
+    [InlineData("ñ", "Cupcake navideño")]
+    [InlineData("navideno", null)]
+    [InlineData("navide\u006e\u0303o", "Cupcake navideño")]
+    [InlineData("HÚMEDO", "Pastel de chocolate")]
+    [InlineData("humedo", null)]
+    [InlineData("hu\u0301medo", "Pastel de chocolate")]
+    public async Task Searches_accents_and_the_enie(string text, string? found)
+    {
+        var response = await ApiClient.GetAsync(database, $"{Path}?q={Uri.EscapeDataString(text)}");
+
+        response.Status.ShouldBe(HttpStatusCode.OK);
+        Names(response).ShouldBe(found is null ? [] : [found]);
+    }
+
     [Fact]
     public async Task Fulfils_the_openapi_contract()
     {

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ShopCart.Cart.Domain;
@@ -25,6 +26,8 @@ internal sealed record OrderRequest(
 internal sealed record PlacedOrder(int OrderId, int PaymentId, string OrderNumber, DateTime PaymentExpiresAt);
 
 internal sealed record ReservationState(int CartId, string Status, DateTime ExpiresAt, int? OrderId);
+
+internal sealed record SoldLine(int Position, int Id, decimal Price, decimal Discount, decimal Total);
 
 internal sealed record Destination(string? Recipient, string? Phone, string? Line1, string? Municipality, string? Department, string? BranchName, string? BranchAddress);
 
@@ -306,29 +309,31 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             """).ToListAsync(cancellationToken))[0];
     }
 
-    // Las líneas guardan lo que se vendió (SKU, nombre, atributos, precio) y su parte del descuento
+    // Las líneas guardan lo que se vendió (SKU, nombre, atributos, precio) y su parte del descuento. Van en una sola instrucción para
+    // no alargar con el tamaño del carrito el tiempo que se mantienen los bloqueos, y en el orden del carrito
     private async Task InsertLinesAsync(
         int orderId, IReadOnlyList<LineRow> lines, IReadOnlyDictionary<int, long> discounts, CancellationToken cancellationToken)
     {
-        foreach (var line in lines)
+        var sold = JsonSerializer.Serialize(lines.Select((line, position) =>
         {
-            var discount = discounts.GetValueOrDefault(line.Id);
-            var total = (line.Price * line.Quantity) - Amount(discount);
-            await database.Database.ExecuteSqlAsync($"""
-                INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal, Inscription)
-                SELECT {orderId}, v.IDVariant, p.IDCategory, v.SKU, p.Name, LEFT(ISNULL(attr.Text, N''), 200), ci.Quantity, {line.Price},
-                       {Amount(discount)}, {total}, ci.Inscription
-                FROM dbo.CartItems AS ci
-                JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant
-                JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
-                OUTER APPLY (
-                  SELECT Text = STRING_AGG(CONCAT(at.Name, N': ', va.Value), N'; ') WITHIN GROUP (ORDER BY at.Name)
-                  FROM dbo.VariantAttributes AS va JOIN dbo.Attributes AS at ON at.IDAttribute = va.IDAttribute
-                  WHERE va.IDVariant = v.IDVariant
-                ) AS attr
-                WHERE ci.IDCartItem = {line.Id}
-                """, cancellationToken);
-        }
+            var discount = Amount(discounts.GetValueOrDefault(line.Id));
+            return new SoldLine(position, line.Id, line.Price, discount, (line.Price * line.Quantity) - discount);
+        }));
+        await database.Database.ExecuteSqlAsync($"""
+            INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal, Inscription)
+            SELECT {orderId}, v.IDVariant, p.IDCategory, v.SKU, p.Name, LEFT(ISNULL(attr.Text, N''), 200), ci.Quantity, sold.Price,
+                   sold.Discount, sold.Total, ci.Inscription
+            FROM OPENJSON({sold}) WITH (Position INT, Id INT, Price DECIMAL(18, 2), Discount DECIMAL(18, 2), Total DECIMAL(18, 2)) AS sold
+            JOIN dbo.CartItems AS ci ON ci.IDCartItem = sold.Id
+            JOIN dbo.Variants AS v ON v.IDVariant = ci.IDVariant
+            JOIN dbo.Products AS p ON p.IDProduct = v.IDProduct
+            OUTER APPLY (
+              SELECT Text = STRING_AGG(CONCAT(at.Name, N': ', va.Value), N'; ') WITHIN GROUP (ORDER BY at.Name)
+              FROM dbo.VariantAttributes AS va JOIN dbo.Attributes AS at ON at.IDAttribute = va.IDAttribute
+              WHERE va.IDVariant = v.IDVariant
+            ) AS attr
+            ORDER BY sold.Position
+            """, cancellationToken);
     }
 
     // La llave tiene un índice único: si otra solicitud con la misma llave llega a otra reserva, aquí choca. Nulo en ese caso

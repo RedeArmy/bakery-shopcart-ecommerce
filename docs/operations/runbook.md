@@ -280,7 +280,7 @@ $env:CSP_MODE = 'report-only'; docker compose up -d nginx
 
 Set `CSP_MODE=report-only` in `.env` to keep it that way, and remove it to enforce again. After the first deployment, read the reports during the first week: until then the policy has only been exercised by the browser tests.
 
-HSTS belongs to the TLS terminator in front of this nginx, not to the nginx here (the header is ignored over plain HTTP). Set `Strict-Transport-Security: max-age=31536000; includeSubDomains` there once every subdomain serves HTTPS, and add `preload` only if you intend to submit the domain to the preload list, which is hard to undo.
+The TLS terminator in front of this nginx must send `X-Forwarded-Proto: https`; nginx then adds `Strict-Transport-Security: max-age=31536000`. Without that header nothing is sent, as on a local stack over plain HTTP. `includeSubDomains` and `preload` are left out: they bind the whole domain and are hard to undo, so add them in the terminator only once every subdomain serves HTTPS.
 
 ## Reconciliation
 

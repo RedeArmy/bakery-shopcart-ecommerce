@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace ShopCart.Cart.Infrastructure;
@@ -11,10 +12,7 @@ internal static class ReservationRelease
     {
         // Las variantes se bloquean en orden ascendente, como al reservar, para que nadie se espere en círculo
         var holders = await database.ReservedHoldersAsync(cartId, cancellationToken);
-        foreach (var holder in holders.Order())
-        {
-            await database.LockHolderAsync(holder, cancellationToken);
-        }
+        await database.LockHoldersAsync(holders, cancellationToken);
 
         // Se reclama con un único UPDATE: la tarea de vencimiento libera sin bloquear el carrito, y así las unidades no vuelven dos veces.
         // Una reserva ligada a un pedido no se toca: la conserva el pedido
@@ -49,10 +47,7 @@ internal static class ReservationRelease
                 JOIN dbo.Variants AS v ON v.IDVariant = rl.IDVariant
                 WHERE r.Status = N'Active' AND r.IDOrder IS NULL AND r.ExpiresAt <= {now}
                 """).ToListAsync(cancel);
-            foreach (var holder in holders.Order())
-            {
-                await database.LockHolderAsync(holder, cancel);
-            }
+            await database.LockHoldersAsync(holders, cancel);
 
             // Se reclaman con un único UPDATE, así las unidades no vuelven dos veces
             var released = (await database.Database.SqlQuery<int>($"""
@@ -90,7 +85,21 @@ internal static class ReservationRelease
             WHERE r.IDCart = {cartId} AND r.IDOrder IS NULL AND r.Status = N'Active'
             """).ToListAsync(cancellationToken);
 
-    public static Task LockHolderAsync(this CartDbContext database, int holderId, CancellationToken cancellationToken) =>
-        database.Database.SqlQuery<int>($"SELECT IDVariant AS Value FROM dbo.Variants WITH (UPDLOCK, ROWLOCK) WHERE IDVariant = {holderId}")
-            .ToListAsync(cancellationToken);
+    /// <summary>
+    /// Bloquea las variantes una a una y en orden ascendente, en un solo viaje a la base. El recorrido es explícito porque una sola
+    /// consulta sobre varias filas no asegura en qué orden las bloquea.
+    /// </summary>
+    public static Task LockHoldersAsync(this CartDbContext database, IEnumerable<int> holderIds, CancellationToken cancellationToken)
+    {
+        var ids = JsonSerializer.Serialize(holderIds);
+        return database.Database.ExecuteSqlAsync($"""
+            DECLARE @Holder INT, @Locked INT;
+            SELECT @Holder = MIN(CAST(value AS INT)) FROM OPENJSON({ids});
+            WHILE @Holder IS NOT NULL
+            BEGIN
+              SELECT @Locked = IDVariant FROM dbo.Variants WITH (UPDLOCK, ROWLOCK) WHERE IDVariant = @Holder;
+              SELECT @Holder = MIN(CAST(value AS INT)) FROM OPENJSON({ids}) WHERE CAST(value AS INT) > @Holder;
+            END
+            """, cancellationToken);
+    }
 }

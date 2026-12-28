@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using ShopCart.Cart.Domain;
 using ShopCart.SharedKernel;
@@ -77,18 +78,18 @@ internal sealed class ReservationWriter(CartDbContext database)
                 return Result.Failure<Reservation>(CheckoutRules.SoldOut);
             }
 
-            // Un solo UPDATE condicional por variante: quien compite por ella espera y evalúa la condición con el valor ya cambiado.
-            // Salir sin confirmar la transacción deshace también lo que ya se apartó
-            foreach (var units in wanted.OrderBy(item => item.HolderId))
+            // Un solo UPDATE condicional para todas las variantes, ya bloqueadas: la que no alcanza queda fuera y la cuenta no cuadra.
+            // Salir sin confirmar la transacción deshace también lo que sí se apartó
+            var units = JsonSerializer.Serialize(wanted);
+            var held = await database.Database.ExecuteSqlAsync($"""
+                UPDATE v SET ReservedStock = v.ReservedStock + w.Units
+                FROM dbo.Variants AS v
+                JOIN OPENJSON({units}) WITH (HolderId INT, Units INT) AS w ON w.HolderId = v.IDVariant
+                WHERE v.OnHandStock - v.ReservedStock >= w.Units
+                """, cancel);
+            if (held < wanted.Count)
             {
-                var held = await database.Database.ExecuteSqlAsync($"""
-                    UPDATE dbo.Variants SET ReservedStock = ReservedStock + {units.Units}
-                    WHERE IDVariant = {units.HolderId} AND OnHandStock - ReservedStock >= {units.Units}
-                    """, cancel);
-                if (held == 0)
-                {
-                    return Result.Failure<Reservation>(CheckoutRules.SoldOut);
-                }
+                return Result.Failure<Reservation>(CheckoutRules.SoldOut);
             }
 
             var expiresAt = now.AddMinutes(minutes);
@@ -109,9 +110,6 @@ internal sealed class ReservationWriter(CartDbContext database)
     private async Task LockHoldersAsync(int cartId, IReadOnlyList<WantedUnits> wanted, CancellationToken cancellationToken)
     {
         var previous = await database.ReservedHoldersAsync(cartId, cancellationToken);
-        foreach (var holder in wanted.Select(item => item.HolderId).Union(previous).Order())
-        {
-            await database.LockHolderAsync(holder, cancellationToken);
-        }
+        await database.LockHoldersAsync(wanted.Select(item => item.HolderId).Union(previous), cancellationToken);
     }
 }
