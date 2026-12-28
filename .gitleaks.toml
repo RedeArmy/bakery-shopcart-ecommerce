@@ -8,6 +8,8 @@ useDefault = true
 description = "Documented business configuration keys and the dummy values of the unit tests, which the generic API key rule mistakes for secrets"
 regexes = [
   '''IdempotencyKeyHours=\d+''',
+  # La primera de la lista de claves de configuración del diagrama entidad-relación: es un número de minutos
+  '''ReservationMinutes=\d+''',
   # Valor ficticio de las pruebas unitarias de la configuración del runner; no corresponde a ninguna cuenta
   '''Abcdefg12345''',
   # Token de carrito de visitante ficticio de las pruebas de rutas (un UUID cualquiera): no abre nada
