@@ -24,8 +24,8 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-25 | **Round trips grow with the cart while locks are held.** Order lines are inserted one by one; reserving locks and updates each stock holder in turn. | L | `OrderPlacer.InsertLinesAsync`, `ReservationWriter` | One `INSERT ... SELECT` for the lines. For the holders keep the ascending lock order and measure before batching. |
-| TD-26 | **Lists and search cost the whole set.** Order and catalogue lists count and page in two queries; the staff search reads every order twice with `CHARINDEX`; the catalogue search uses `Contains` and loads the category tree on each filtered request. | L | `ListOrders`, `SearchProductsHandler` | `COUNT(*) OVER()` for one pass, a cached category tree, and full-text or a prefix search when the tables grow. |
+| TD-25 | **Round trips grow with the cart while locks are held.** Reserving locks and updates each stock holder in turn. | L | `ReservationWriter` | Keep the ascending lock order and measure in the load test before batching. |
+| TD-26 | **Lists and search cost the whole set.** The catalogue and the order lists without a search count and page in two queries; the staff search scans every order with `CHARINDEX`; the catalogue search uses `Contains` and loads the category tree on each filtered request. | L | `ListOrders`, `SearchProductsHandler` | Measure in the load test; a cached category tree, and full-text or a prefix search when the tables grow. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
 | TD-04 | **Rate limiting is per process.** A dictionary behind one `lock`, swept in O(n) inside it. Two replicas double every limit and a restart resets them. | M | `MemoryRateLimitStore` | Phase 7 (section 6.3). |
 | TD-06 | **Anonymous writes create rows.** Each new visitor token that sets a line creates a cart. The purge exists but has no metric, and it still runs in Node. | M | `CartLinesWriter.CreateCart`, `SP_Retention_Purge` | Cap creations per address per hour; publish the purge counters. |
@@ -65,7 +65,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Finding | Sev | Fix |
 |---|---|---|---|
-| SEC-02 | Neither nginx nor the .NET API sends `Strict-Transport-Security`. | M | Set it where TLS ends and test it. |
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-10 | Argon2id takes 19 MiB per hash and nothing caps how many run at once; only the rate limit stands between a login flood and the memory of the process. | L | A `SemaphoreSlim` sized to the cores. |
 | SEC-04 | One HMAC secret is shared by both backends. | L | Asymmetric keys once Express stops verifying. |
@@ -109,10 +108,10 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Operation | Today | Better | Worth it |
 |---|---|---|---|
-| Place an order | `n` line inserts and the cart read twice with a coupon, under locks | Constant round trips | Yes, cheap |
+| Place an order | The cart is read twice with a coupon, under locks | Read once | No: the second read sees the uses counted by others |
 | Reserve stock | `2h` round trips for `h` holders, under locks | One ordered statement | Measure first |
 | Catalogue list | Two aggregations over every match, O(N log N); `%text%` scan | One pass, cache, `ETag` | Before phase 10 |
-| Staff order search | Two full scans | `COUNT(*) OVER()` halves it | When orders grow |
+| Staff order search | One full scan | Full-text or a prefix search | When orders grow |
 | Deep pages (`OFFSET`) | O(skip) | Seek by the last id instead | Not yet |
 | Rate limit sweep | O(k) keys under a global lock | No sweep in the request path | Phase 7 |
 | Proof upload | About three copies of 5 MB per request | Streaming, constant buffer | With object storage |
@@ -123,12 +122,11 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | Small wins: lines in one insert, HSTS | TD-25, SEC-02 |
-| 2 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
-| 3 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
-| 4 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
+| 1 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
+| 2 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
+| 3 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08, TD-25, TD-26 |
 
-Step 1 is small and does not depend on the others. The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
+The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 
 ## 8. How to keep this document honest
 
@@ -162,6 +160,8 @@ Step 1 is small and does not depend on the others. The order of the phases is th
 | TD-23 | The server accepts only the banks of the list, the same one the screen offers (a test compares them); an older name can be kept. A repeat of a removed account asks to reactivate it. | `BankAccountRules` |
 | TD-24 | A new attempt repeats the previous account only while it is active; otherwise it is chosen with the proof. | `DepositWriter` |
 | TD-28 | `semver` updated to a release without the advisory, and the development tools after it (`vite`, `cross-spawn`, `ws`, `dependency-cruiser` 18, `jsdom` 30). `jsdom` 31 waits: Vitest 5.1.2 cannot read its files. | `package-lock.json` |
+| TD-25 (order lines), TD-26 (staff search) | Order lines are inserted in one statement, and the staff search counts and pages in one pass. What remains of both waits for the load test. | `OrderPlacer`, `ListOrders` |
+| SEC-02 | The edge sends `Strict-Transport-Security` when the TLS terminator in front says the request came over HTTPS. | `nginx.conf`, `csp.spec.ts` |
 
 Worked without an id, after the phases:
 
