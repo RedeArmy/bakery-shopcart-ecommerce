@@ -115,19 +115,9 @@ internal sealed class ListOrdersHandler(OrdersDbContext database) : IQueryHandle
         var skip = (query.Page - 1) * (long)query.Size;
         var size = query.Size;
 
-        var total = await database.Database.SqlQuery<int>($"""
-            SELECT COUNT(*) AS Value
-            FROM dbo.Orders AS o
-            JOIN dbo.Users AS u ON u.IDUser = o.IDUser
-            WHERE ({status} IS NULL OR o.IDOrderStatus = {status})
-              AND (CHARINDEX({search}, o.OrderNumber) > 0 OR CHARINDEX({search}, u.Email) > 0)
-              AND ({from} IS NULL OR o.CreatedAt >= {from})
-              AND ({to} IS NULL OR o.CreatedAt < {to})
-            OPTION (RECOMPILE, HASH JOIN)
-            """).ToListAsync(cancellationToken);
-
-        var ids = await database.Database.SqlQuery<int>($"""
-            SELECT o.IDOrder AS Value
+        // Una sola pasada: cada fila de la página trae cuántas cumplen. Una página sin filas no informa total, y arriba ya se cuenta como 0
+        var found = await database.Database.SqlQuery<FoundOrder>($"""
+            SELECT o.IDOrder AS Id, COUNT(*) OVER () AS Total
             FROM dbo.Orders AS o
             JOIN dbo.Users AS u ON u.IDUser = o.IDUser
             WHERE ({status} IS NULL OR o.IDOrderStatus = {status})
@@ -138,8 +128,10 @@ internal sealed class ListOrdersHandler(OrdersDbContext database) : IQueryHandle
             OFFSET {skip} ROWS FETCH NEXT {size} ROWS ONLY
             OPTION (RECOMPILE, HASH JOIN)
             """).ToListAsync(cancellationToken);
-        return (ids, total[0]);
+        return ([.. found.Select(row => row.Id)], found.Count == 0 ? 0 : found[0].Total);
     }
+
+    private sealed record FoundOrder(int Id, int Total);
 }
 
 internal static class ListOrdersEndpoint
