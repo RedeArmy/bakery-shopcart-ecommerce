@@ -105,7 +105,8 @@ internal sealed class ListOrdersHandler(OrdersDbContext database) : IQueryHandle
     }
 
     // Personal buscando por número de pedido o por correo del cliente, como texto literal. Buscar texto obliga a recorrer los
-    // pedidos, y la unión por hash lee las cuentas una vez: sin la sugerencia, el optimizador buscaba la cuenta de cada pedido
+    // pedidos, y la unión por hash lee las cuentas una vez: sin la sugerencia, el optimizador buscaba la cuenta de cada pedido.
+    // Se compara en mayúsculas y byte a byte: con la intercalación de la base, la mayor parte del coste de la búsqueda era comparar texto
     private async Task<(List<int> Ids, int Total)> SearchAsync(ListOrdersQuery query, CancellationToken cancellationToken)
     {
         var search = query.Search;
@@ -121,7 +122,8 @@ internal sealed class ListOrdersHandler(OrdersDbContext database) : IQueryHandle
             FROM dbo.Orders AS o
             JOIN dbo.Users AS u ON u.IDUser = o.IDUser
             WHERE ({status} IS NULL OR o.IDOrderStatus = {status})
-              AND (CHARINDEX({search}, o.OrderNumber) > 0 OR CHARINDEX({search}, u.Email) > 0)
+              AND (CHARINDEX(UPPER({search}) COLLATE Latin1_General_100_BIN2, UPPER(o.OrderNumber) COLLATE Latin1_General_100_BIN2) > 0
+                OR CHARINDEX(UPPER({search}) COLLATE Latin1_General_100_BIN2, UPPER(u.Email) COLLATE Latin1_General_100_BIN2) > 0)
               AND ({from} IS NULL OR o.CreatedAt >= {from})
               AND ({to} IS NULL OR o.CreatedAt < {to})
             ORDER BY o.IDOrder DESC

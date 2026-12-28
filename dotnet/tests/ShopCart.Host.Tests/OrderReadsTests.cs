@@ -122,6 +122,8 @@ public sealed class OrderReadsTests(ShopCartDatabaseFixture database) : IAsyncLi
     [Theory]
     [InlineData("?search=LEC-", ", @Search = N'LEC-'")]
     [InlineData("?search=otro@lecturas", ", @Search = N'otro@lecturas'")]
+    [InlineData("?search=lec-", ", @Search = N'lec-'")]
+    [InlineData("?search=OTRO@Lecturas", ", @Search = N'OTRO@Lecturas'")]
     [InlineData("?search=LEC-&status=3", ", @Search = N'LEC-', @IDOrderStatus = 3")]
     [InlineData("?search=LEC-&size=2&page=2", ", @Search = N'LEC-', @PageNumber = 2, @PageSize = 2")]
     [InlineData("?search=nadie@lecturas", ", @Search = N'nadie@lecturas'")]
