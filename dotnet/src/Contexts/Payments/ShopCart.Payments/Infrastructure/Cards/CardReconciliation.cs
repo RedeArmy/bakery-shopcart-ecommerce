@@ -3,19 +3,23 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ShopCart.Payments.Domain;
+using ShopCart.PersistenceKernel;
 using ShopCart.SharedKernel;
 
 namespace ShopCart.Payments.Infrastructure.Cards;
 
 /// <summary>
-/// La red de seguridad del webhook: cada cierto tiempo pregunta por los cobros que siguen sin confirmar. Con varias réplicas cada una
-/// pregunta por su cuenta, y confirmar dos veces no cambia nada.
+/// La red de seguridad del webhook: cada cierto tiempo pregunta por los cobros que siguen sin confirmar. Solo una réplica a la vez, y el
+/// fallo de un cobro no detiene a los demás.
 /// </summary>
 internal sealed partial class CardReconciliation(
     IServiceScopeFactory scopes, CardSettings settings, IClock clock, ILogger<CardReconciliation> log) : BackgroundService
 {
     // Un cobro vive lo que la reserva; dos días cubren de sobra un aviso perdido y una caída del servicio
     private const int WindowHours = 48;
+
+    // Lo que se espera es al proveedor: pocas preguntas a la vez acortan la vuelta sin agotar el grupo de conexiones ni abrumarlo
+    private const int Concurrency = 4;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -32,7 +36,7 @@ internal sealed partial class CardReconciliation(
                 await RunAsync(stoppingToken);
             }
 #pragma warning disable CA1031 // un fallo de una vuelta se registra y la siguiente lo vuelve a intentar
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
 #pragma warning restore CA1031
             {
                 Failed(log, exception);
@@ -41,6 +45,13 @@ internal sealed partial class CardReconciliation(
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        await using var holder = scopes.CreateAsyncScope();
+        await holder.ServiceProvider.GetRequiredService<PaymentsDbContext>()
+            .RunExclusivelyAsync("Job:ReconcileCards", () => ReconcileAsync(cancellationToken), cancellationToken);
+    }
+
+    private async Task ReconcileAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
@@ -58,13 +69,32 @@ internal sealed partial class CardReconciliation(
                               AND (r.Status <> N'Failed' OR r.Reason = {ReviewRules.MismatchRefundReason}))
             ORDER BY NEWID()
             """).ToListAsync(cancellationToken);
-        foreach (var charge in charges.Where(charge => settings.CanRead(charge.Provider)))
+        await Parallel.ForEachAsync(
+            charges.Where(charge => settings.CanRead(charge.Provider)),
+            new ParallelOptions { MaxDegreeOfParallelism = Concurrency, CancellationToken = cancellationToken },
+            async (charge, cancel) => await CheckAsync(charge, now, cancel));
+    }
+
+    // Cada cobro con su ámbito: un DbContext no admite dos operaciones a la vez
+    private async Task CheckAsync(CardCharge charge, DateTime now, CancellationToken cancellationToken)
+    {
+        try
         {
+            await using var scope = scopes.CreateAsyncScope();
             var check = scope.ServiceProvider.GetRequiredService<CardPaymentCheck>();
             await check.CheckAsync(charge, new Confirmation(null, "Reconciliation"), now, cancellationToken);
+        }
+#pragma warning disable CA1031 // el cobro que falla se registra y se vuelve a preguntar en la vuelta siguiente
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            NotReconciled(log, charge.PaymentId, exception);
         }
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The reconciliation of card payments failed")]
     private static partial void Failed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The card payment {PaymentId} could not be reconciled")]
+    private static partial void NotReconciled(ILogger logger, int paymentId, Exception exception);
 }

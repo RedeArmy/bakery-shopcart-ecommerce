@@ -24,7 +24,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
-| TD-20 | **Card reconciliation is not ready for two replicas or for a bad charge.** It takes no job lock, so each replica asks the provider about the same charges. One exception ends the whole pass. Up to 50 calls run one after another, each with a 10 s timeout. No money is moved twice, because confirming locks the payment. | M | `CardReconciliation`, `CardPaymentCheck` | `RunExclusivelyAsync` as the other jobs do, a `try` per charge, and bounded parallelism (section 6.2). |
 | TD-25 | **Round trips grow with the cart while locks are held.** Order lines are inserted one by one; reserving locks and updates each stock holder in turn. | L | `OrderPlacer.InsertLinesAsync`, `ReservationWriter` | One `INSERT ... SELECT` for the lines. For the holders keep the ascending lock order and measure before batching. |
 | TD-26 | **Lists and search cost the whole set.** Order and catalogue lists count and page in two queries; the staff search reads every order twice with `CHARINDEX`; the catalogue search uses `Contains` and loads the category tree on each filtered request. | L | `ListOrders`, `SearchProductsHandler` | `COUNT(*) OVER()` for one pass, a cached category tree, and full-text or a prefix search when the tables grow. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
@@ -45,7 +44,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | FD-04 | **Three jobs still run in Node:** purge, amount reconciliation and proof sweep. | They stop the day Express is switched off; carts, keys and proof files with bank data pile up. | **7**, before **8**. |
 | FD-05 | **Retiring procedures retires their tests.** | Edge cases that only tSQLt covered disappear without notice. | A test file is deleted only when its equivalent passes. |
 | FD-10 | **Invariants held by the database.** Closing the move removes the last programs. | A rule enforced today by a procedure is silently lost. | **8.** List each one and give it a constraint, an index or a tested rule. |
-| FD-11 | **Two replicas need more than the job lock:** the rate limit (TD-04), the reconciliation (TD-20) and the proof volume, which is local to one host. | A second instance behaves differently from the first. | **7.** Object storage for proofs, shared limit. |
+| FD-11 | **Two replicas need more than the job lock:** the rate limit (TD-04) and the proof volume, which is local to one host. | A second instance behaves differently from the first. | **7.** Object storage for proofs, shared limit. |
 | FD-06 | **Pickup slots add a second counter** next to stock. | Deadlocks or overbooked slots. | **9.** One documented lock order: slot, then stock in ascending id. |
 | FD-07 | **A public storefront changes the traffic.** Every catalogue request reaches SQL today and nothing sends an `ETag` or a cache header for it. | Anonymous reads compete with checkout. | **10.** Short cache with `ETag`, CDN for images. |
 | FD-08 | **Drops concentrate writers on few `Variants` rows.** | One row lock serialises everyone. | **11.** Load test first; stock buckets only if it shows the need. |
@@ -82,7 +81,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Two operators approve the same deposit | The second is a no-op | Handled |
 | Money arrives after the order expired, or with another amount | A refund is opened; the payment is not approved | Handled |
 | A coupon covers the whole cart | No order is created | Handled, tested |
-| A charge makes the confirmation throw | The rest of that pass is skipped; the random order lets others through later | TD-20 |
 | More than 100 unpaid orders due at once | The second query gets `TOP (0)`: orders left without a new attempt wait until the backlog clears, 100 a minute | Accept, or give each query its own batch |
 | Very large backlog of expired reservations | Released in one transaction with no batch limit | Batch it before drops (FD-08) |
 
@@ -98,7 +96,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 ### 6.2 Parallelism
 
-- **Reconciliation** is the one place that waits on the network in a loop. `Parallel.ForEachAsync` with four at a time and one scope each takes the worst case from about 500 s to about 130 s.
+- **Reconciliation** is the one place that waits on the network in a loop: it asks four charges at a time, one scope each, which takes the worst case from about 500 s to about 130 s.
 - **Do not parallelise inside one `DbContext`**, nor the writes of a transaction.
 - **Independent reads** (order detail, dashboard) can use one context each with `Task.WhenAll`; there is none today. Measure first: it spends more pool connections per request.
 - **Expiry** can stay sequential: it is bounded and nobody waits for it.
@@ -125,13 +123,12 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | Reconciliation with lock, per-charge error and bounded parallelism | TD-20 |
-| 2 | Small wins: lines in one insert, HSTS | TD-25, SEC-02 |
-| 3 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
-| 4 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
-| 5 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
+| 1 | Small wins: lines in one insert, HSTS | TD-25, SEC-02 |
+| 2 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
+| 3 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
+| 4 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
-Steps 1 and 2 are small and independent of each other. The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
+Step 1 is small and does not depend on the others. The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 
 ## 8. How to keep this document honest
 
@@ -159,6 +156,7 @@ Steps 1 and 2 are small and independent of each other. The order of the phases i
 | SEC-06 | Two accounts with the same idempotency key get their own answers. | `CartLinesTests` |
 | SEC-07 | NuGet audit on every restore; any warning fails the build. | `Directory.Build.props` |
 | TD-19 | Tabs renew the session in turns, so two of them no longer look like a reused token; a 429 or a 5xx during the renewal no longer forgets the session. Where the browser has no Web Locks (a page without HTTPS) tabs still renew on their own. | `shared/auth/session.ts` |
+| TD-20 | Card reconciliation runs in one replica at a time, a charge that fails is logged without stopping the rest, and four are asked at once. A stray cancellation no longer stops the job. | `CardReconciliation` |
 | TD-21 | The proof form asks which account received the deposit and the review shows its bank and number, so a slip number is unique per account. A deposit stored without account still blocks its number everywhere. | `DepositWriter`, `ProofForm` |
 | TD-22 | A deposit is dated between the day of the order and today, in Guatemala; the server decides and the form says it first. | `DepositWriter`, `ProofForm` |
 | TD-23 | The server accepts only the banks of the list, the same one the screen offers (a test compares them); an older name can be kept. A repeat of a removed account asks to reactivate it. | `BankAccountRules` |
