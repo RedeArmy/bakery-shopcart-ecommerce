@@ -1,17 +1,21 @@
 # Technical debt review
 
+<!-- cspell:ignore navideno navideño -->
+
 Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
 
 **How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No load test, penetration test or profiler was run. Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
 
 ## 1. Where the system stands
 
+Figures measured again on 28 December 2026.
+
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 363 tests |
+| .NET API | Every write and every payment route. 1 404 tests |
 | Express API | The dashboard export, the `admin/system` routes and the purge, reconciliation and proof sweep jobs |
-| Frontend | React, 728 tests. Main bundle 461 kB (146 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 70 migrations, 19 procedures, 9 functions |
+| Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
+| Database | SQL Server, 71 migrations, 19 procedures, 9 functions |
 | Jobs | Expiry of unpaid orders and reservations and card reconciliation in .NET; purge, amount reconciliation and proof sweep in Node |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
@@ -166,6 +170,7 @@ Worked without an id, after the phases:
 
 | Change | Where |
 |---|---|
+| The catalogue search ignores accents: `navideno` finds `navideño`, and `ñ` counts as `n` | `SearchProductsHandler` |
 | One strategy per payment kind, in the checkout and the screens | PR 167, ADR-0044 |
 | Screen to administer the bank accounts, with the bank chosen from a list; a repeat explains itself | PR 169 |
 | The deposit is not offered without an active account | PR 169 |
