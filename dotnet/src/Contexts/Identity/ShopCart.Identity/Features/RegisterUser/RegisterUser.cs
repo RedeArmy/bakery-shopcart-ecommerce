@@ -16,7 +16,8 @@ public sealed record RegisterUserCommand(string Email, string Password, string F
 /// <summary>Cuerpo de respuesta del alta (openapi.yaml).</summary>
 public sealed record RegisteredUserResponse(int IdUser);
 
-internal sealed class RegisterUserHandler(IdentityDbContext accounts, RegistrationDbContext registrations, BreachedPasswords breached)
+internal sealed class RegisterUserHandler(
+    IdentityDbContext accounts, RegistrationDbContext registrations, BreachedPasswords breached, HashingGate hashing)
     : ICommandHandler<RegisterUserCommand, RegisteredUserResponse>
 {
     public async Task<Result<RegisteredUserResponse>> HandleAsync(RegisterUserCommand command, CancellationToken cancellationToken)
@@ -36,7 +37,7 @@ internal sealed class RegisterUserHandler(IdentityDbContext accounts, Registrati
         {
             RoleId = RegistrationRules.CustomerRole,
             Email = command.Email,
-            PasswordHash = await Argon2idPasswordHasher.HashAsync(command.Password),
+            PasswordHash = await hashing.RunAsync(() => Argon2idPasswordHasher.HashAsync(command.Password), cancellationToken),
             FullName = command.FullName,
             Phone = command.Phone,
         };

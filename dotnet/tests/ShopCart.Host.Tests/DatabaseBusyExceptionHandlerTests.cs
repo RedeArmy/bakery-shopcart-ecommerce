@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ShopCart.Host.Infrastructure;
+using ShopCart.WebKernel;
 using Shouldly;
 
 namespace ShopCart.Host.Tests;
@@ -23,6 +24,17 @@ public sealed class DatabaseBusyExceptionHandlerTests
         context.Response.Headers.RetryAfter.ToString().ShouldBe("1");
         context.Response.Body.Position = 0;
         (await new StreamReader(context.Response.Body).ReadToEndAsync(TestContext.Current.CancellationToken)).ShouldContain("SERVICE_BUSY");
+    }
+
+    [Fact]
+    public async Task Answers_503_when_the_service_itself_cannot_keep_up()
+    {
+        var context = NewContext();
+
+        var handled = await _handler.TryHandleAsync(context, new ServiceBusyException("no slot"), TestContext.Current.CancellationToken);
+
+        handled.ShouldBeTrue();
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status503ServiceUnavailable);
     }
 
     [Fact]
