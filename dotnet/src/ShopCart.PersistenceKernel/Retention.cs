@@ -1,6 +1,3 @@
-using System.Globalization;
-using Microsoft.EntityFrameworkCore;
-
 namespace ShopCart.PersistenceKernel;
 
 /// <summary>Cuánto se borra de una vez. Por lotes: un borrado enorme bloquearía tablas que cada solicitud usa.</summary>
@@ -28,23 +25,5 @@ public readonly record struct PurgeBatches(int Size, int Maximum)
         }
 
         return total;
-    }
-}
-
-/// <summary>Los plazos de conservación, en <c>dbo.Configuration</c> (semilla S0006).</summary>
-public static class Retention
-{
-    /// <summary>La fecha anterior a la cual se borra. Un valor ausente, que no sea un número o menor que uno usa el de por defecto.</summary>
-    public static async Task<DateTime> RetentionCutoffAsync(
-        this DbContext database, string key, int defaultDays, DateTime now, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(database);
-        var configured = await database.Database
-            .SqlQuery<string>($"SELECT SettingValue AS Value FROM dbo.Configuration WHERE SettingKey = {key}")
-            .ToListAsync(cancellationToken);
-        var days = configured.Count == 1 && int.TryParse(configured[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0
-            ? value
-            : defaultDays;
-        return now.AddDays(-days);
     }
 }

@@ -167,7 +167,7 @@ The job `OrphanProofSweep` removes the stored files that no payment uses (ADR-00
 
 ### Data retention
 
-The purge jobs of the .NET API (daily) delete in batches, so they never hold a lock for long, and log how many rows they removed. The periods are rows of `Configuration` ([reference](configuration-reference.md)); a value that is missing, not a number or below 1 falls back to the default.
+The purge jobs of the .NET API (daily) delete in batches, so they never hold a lock for long, and log how many rows they removed. The periods are rows of `Configuration` ([reference](configuration-reference.md)), applied by the `VW_Purge_*` views with the clock of the database; a value that is missing, not a number or below 1 falls back to the default.
 
 | What is deleted | Default | Rule |
 |---|---|---|
