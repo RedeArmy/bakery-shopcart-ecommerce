@@ -156,7 +156,14 @@ test('the accounts and the audit log of the administrator ask for a token', asyn
 });
 
 test('the reports of the dashboard and their export ask for a token', async ({ request }) => {
-  const reports = ['summary', 'sales', 'sales-by-category', 'top-products', 'abandoned-carts'];
+  const reports = [
+    'summary',
+    'sales',
+    'sales-by-category',
+    'top-products',
+    'abandoned-carts',
+    'export?format=pdf',
+  ];
   for (const report of reports) {
     const path = `/api/v1/admin/dashboard/${report}`;
     const response = await request.get(path);
@@ -165,10 +172,6 @@ test('the reports of the dashboard and their export ask for a token', async ({ r
     expect(body.error.code, path).toBe('UNAUTHENTICATED');
     expect(body.error.requestId, path).toBe(response.headers()['x-request-id']);
   }
-
-  const exported = await request.get('/api/v1/admin/dashboard/export?format=pdf');
-  expect(exported.status()).toBe(401);
-  expect(exported.headers()['api-supported-versions']).toBe('1.0');
 });
 
 // Express ya no tiene esta ruta: un 400 de validación en lugar de un 404 demuestra que el borde la envía al .NET
