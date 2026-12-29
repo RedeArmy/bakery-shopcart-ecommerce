@@ -344,7 +344,6 @@ public sealed class PaymentMethodAdministrationTests(ShopCartDatabaseFixture dat
     [InlineData("DELETE FROM dbo.PaymentMethods")]
     [InlineData("UPDATE dbo.AuditLog SET Module = N'x'")]
     [InlineData("DELETE FROM dbo.AuditLog")]
-    [InlineData("DELETE FROM dbo.IdempotentRequests")]
     [InlineData("UPDATE dbo.Users SET IDRole = 3")]
     [InlineData("UPDATE dbo.Configuration SET SettingValue = N'1'")]
     [InlineData("UPDATE dbo.Orders SET IDBranch = NULL")]

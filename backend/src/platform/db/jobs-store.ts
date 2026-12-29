@@ -4,48 +4,9 @@ import type { ProcedureExecutor } from './execute-procedure.js';
 
 type Outcome = 'Ran' | 'Skipped';
 
-/** De las claves de archivo dadas, las que ningún comprobante de pago respalda. */
-export function createSqlProofKeys(
-  execute: ProcedureExecutor,
-): (keys: readonly string[]) => Promise<string[]> {
-  return async (keys) => {
-    const result = await execute<{ StorageKey: string }>(
-      'dbo.SP_Payments_ListUnreferencedProofKeys',
-      [{ name: 'Keys', type: sql.NVarChar(sql.MAX), value: JSON.stringify(keys) }],
-    );
-    return result.rows.map((row) => row.StorageKey);
-  };
-}
-
 /** Adaptador SQL de los trabajos: el bloqueo de ejecución única y el trabajo mismo viven en SP_Jobs_*. */
-export function createSqlJobs(execute: ProcedureExecutor): Omit<JobsPort, 'sweepOrphanProofs'> {
+export function createSqlJobs(execute: ProcedureExecutor): JobsPort {
   return {
-    async purgeExpired() {
-      const result = await execute(
-        'dbo.SP_Jobs_PurgeExpired',
-        [],
-        [
-          { name: 'Outcome', type: sql.VarChar(10) },
-          { name: 'PurgedIdempotency', type: sql.Int },
-          { name: 'PurgedRefreshTokens', type: sql.Int },
-          { name: 'PurgedWebhooks', type: sql.Int },
-          { name: 'PurgedGuestCarts', type: sql.Int },
-          { name: 'PurgedReservations', type: sql.Int },
-          { name: 'PurgedDdlHistory', type: sql.Int },
-        ],
-      );
-      const count = (name: string): number => Number(result.output[name] ?? 0);
-      return {
-        outcome: result.output['Outcome'] as Outcome,
-        purgedIdempotency: count('PurgedIdempotency'),
-        purgedRefreshTokens: count('PurgedRefreshTokens'),
-        purgedWebhooks: count('PurgedWebhooks'),
-        purgedGuestCarts: count('PurgedGuestCarts'),
-        purgedReservations: count('PurgedReservations'),
-        purgedDdlHistory: count('PurgedDdlHistory'),
-      };
-    },
-
     async reconcile() {
       const result = await execute(
         'dbo.SP_Jobs_ReconcileAmounts',

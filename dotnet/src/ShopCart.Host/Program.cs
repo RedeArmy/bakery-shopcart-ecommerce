@@ -85,6 +85,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 builder.Services.AddRateLimiting();
 builder.Services.AddSingleton<IIdempotencyStore, SqlIdempotencyStore>();
+builder.Services.AddSingleton<IdempotencyPurge>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<IdempotencyPurge>());
 builder.Services.AddSingleton<IAccessTokenState, SqlAccessTokenState>();
 builder.Services.AddAccessTokenAuthentication();
 

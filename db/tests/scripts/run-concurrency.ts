@@ -336,13 +336,13 @@ async function scalar(pool: sql.ConnectionPool, query: string): Promise<number> 
   return result.recordset[0]?.Value ?? -1;
 }
 
-// Resultado de una ejecución del job de purga: 'error N' si falló, que en esta prueba nunca debe ocurrir
-async function runPurgeJob(pool: sql.ConnectionPool): Promise<string> {
+// Resultado de una ejecución del job de conciliación: 'error N' si falló, que en esta prueba nunca debe ocurrir
+async function runJob(pool: sql.ConnectionPool): Promise<string> {
   try {
     const result = await pool
       .request()
       .output('Outcome', sql.VarChar(10))
-      .execute('dbo.SP_Jobs_PurgeExpired');
+      .execute('dbo.SP_Jobs_ReconcileAmounts');
     return String(result.output['Outcome']);
   } catch (error) {
     return `error ${(error as { number?: number }).number ?? '?'}`;
@@ -351,50 +351,39 @@ async function runPurgeJob(pool: sql.ConnectionPool): Promise<string> {
 
 // SQL Server libera el bloqueo de una conexión cerrada de forma asíncrona: durante un instante el job aún puede responder
 // Skipped. Solo ese resultado se reintenta, y hasta un plazo: si el bloqueo nunca se libera, la comprobación sigue fallando
-async function runPurgeJobOnceFree(pool: sql.ConnectionPool, deadline: number): Promise<string> {
-  const outcome = await runPurgeJob(pool);
+async function runJobOnceFree(pool: sql.ConnectionPool, deadline: number): Promise<string> {
+  const outcome = await runJob(pool);
   if (outcome !== 'Skipped' || Date.now() >= deadline) return outcome;
   await sleep(LOCK_RETRY_MS);
-  return runPurgeJobOnceFree(pool, deadline);
+  return runJobOnceFree(pool, deadline);
 }
 
-// El bloqueo de ejecución única: mientras otra conexión sostiene el del job, la llamada responde Skipped sin esperar; los demás
-// jobs no se ven afectados; y si la conexión que lo sostenía muere sin soltarlo, SQL Server lo libera
+// El bloqueo de ejecución única: mientras otra conexión sostiene el del job, la llamada responde Skipped sin esperar; y si la conexión que lo sostenía muere sin soltarlo, SQL Server lo libera
 async function jobLock(pool: sql.ConnectionPool, settings: sql.config): Promise<void> {
   console.log('\nthe job lock is held by another connection');
   const take =
-    "DECLARE @r INT; EXEC @r = sys.sp_getapplock @Resource = N'Job:PurgeExpired', @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; IF @r < 0 THROW 50000, 'The test could not take the lock', 1;";
+    "DECLARE @r INT; EXEC @r = sys.sp_getapplock @Resource = N'Job:ReconcileAmounts', @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; IF @r < 0 THROW 50000, 'The test could not take the lock', 1;";
   const holder = await new sql.ConnectionPool({ ...settings, pool: { min: 1, max: 1 } }).connect();
   try {
     await holder.request().batch(take);
-    check(
-      'a run while the lock is held is skipped without waiting',
-      await runPurgeJob(pool),
-      'Skipped',
-    );
-
-    const reconcile = await pool
-      .request()
-      .output('Outcome', sql.VarChar(10))
-      .execute('dbo.SP_Jobs_ReconcileAmounts');
-    check('another job is not blocked by it', String(reconcile.output['Outcome']), 'Ran');
+    check('a run while the lock is held is skipped without waiting', await runJob(pool), 'Skipped');
 
     await holder
       .request()
       .batch(
-        "EXEC sys.sp_releaseapplock @Resource = N'Job:PurgeExpired', @LockOwner = N'Session';",
+        "EXEC sys.sp_releaseapplock @Resource = N'Job:ReconcileAmounts', @LockOwner = N'Session';",
       );
-    check('once the lock is released the job runs', await runPurgeJob(pool), 'Ran');
+    check('once the lock is released the job runs', await runJob(pool), 'Ran');
 
     await holder.request().batch(take);
-    check('the lock is taken again', await runPurgeJob(pool), 'Skipped');
+    check('the lock is taken again', await runJob(pool), 'Skipped');
   } finally {
     // Cerrar la conexión SIN soltar el bloqueo: es lo que hace un proceso que muere
     await holder.close();
   }
   check(
     'the lock of a connection that died is released by SQL Server',
-    await runPurgeJobOnceFree(pool, Date.now() + LOCK_RELEASE_TIMEOUT_MS),
+    await runJobOnceFree(pool, Date.now() + LOCK_RELEASE_TIMEOUT_MS),
     'Ran',
   );
 }

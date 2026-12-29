@@ -1,7 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import sql from 'mssql';
@@ -42,7 +40,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   // El secreto con el que se firman los tokens de las cuentas que se siembran: es el mismo que verifica la aplicación
   let accessSecret = '';
   let container: Container;
-  let storageDir: string;
   let admin: SA;
   let customer: string;
   let operator: string;
@@ -78,11 +75,8 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     });
   }
 
-  // Una venta cobrada por depósito y su comprobante, como los deja el backend .NET: la exportación necesita qué sumar y el
-  // barrido de comprobantes, un archivo que sí tiene registro
+  // Una venta cobrada por depósito y su comprobante, como los deja el backend .NET: la exportación necesita qué sumar
   async function seedPaidSale(): Promise<void> {
-    const storageKey = randomUUID();
-    await writeFile(join(storageDir, storageKey), PNG);
     await admin.query(
       `SET XACT_ABORT ON;
        BEGIN TRANSACTION;
@@ -107,13 +101,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
        INSERT INTO dbo.PaymentDeposits (IDPayment, ReferenceNumber, DepositDate, DepositedAmount)
        VALUES (@payment, N'IT-${runId}', CAST(SYSUTCDATETIME() AS DATE), 200.00);
        INSERT INTO dbo.PaymentProofs (IDPayment, OriginalFileName, StorageKey, MimeType, SizeBytes, Sha256Hash, IDUser)
-       VALUES (@payment, N'receipt.png', N'${storageKey}', N'image/png', ${PNG.length}, '${createHash('sha256').update(PNG).digest('hex')}', @user);
+       VALUES (@payment, N'receipt.png', N'${randomUUID()}', N'image/png', ${PNG.length}, '${createHash('sha256').update(PNG).digest('hex')}', @user);
        COMMIT TRANSACTION;`,
     );
   }
 
   beforeAll(async () => {
-    storageDir = await mkdtemp(join(tmpdir(), 'shopcart-proofs-'));
     const env = loadEnv({
       ...process.env,
       NODE_ENV: 'test',
@@ -122,7 +115,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
       DB_NAME: process.env['DB_NAME'] ?? 'ShopCart_CI',
       DB_TRUST_SERVER_CERTIFICATE: 'true',
       LOG_LEVEL: 'silent',
-      PAYMENT_PROOFS_DIR: storageDir,
     });
     accessSecret = env.JWT_ACCESS_SECRET;
     container = buildContainer(env, { disableRateLimit: true });
@@ -151,7 +143,6 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   afterAll(async () => {
     await container.database.close();
     await admin.close();
-    await rm(storageDir, { recursive: true, force: true });
   });
 
   // --- Público y seguridad ----------------------------------------------------------------
@@ -169,31 +160,12 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
   });
 
   it('runs the jobs against the database and reports their state', async () => {
-    expect((await container.jobs.runNow('purgeExpired')).lastOutcome).toBe('Ran');
     expect((await container.jobs.runNow('reconcileAmounts')).lastOutcome).toBe('Ran');
-
-    // De dos archivos sin registro se borra el que ya tiene dos días; el recién guardado y los comprobantes registrados se quedan
-    const registered = (await readdir(storageDir)).sort();
-    const [abandoned, recent] = ['1', '2'].map(
-      (digit) => `00000000-0000-4000-8000-00000000000${digit}`,
-    );
-    const twoDaysAgo = new Date(Date.now() - 48 * 3600_000);
-    await Promise.all(
-      [abandoned, recent].map((name) => writeFile(join(storageDir, name ?? ''), PNG)),
-    );
-    await Promise.all(
-      [abandoned, ...registered].map((name) =>
-        utimes(join(storageDir, name ?? ''), twoDaysAgo, twoDaysAgo),
-      ),
-    );
-    const swept = await container.jobs.runNow('sweepOrphanProofs');
-    expect(swept.lastCounts).toEqual({ orphanFiles: 1, removedFiles: 1 });
-    expect((await readdir(storageDir)).sort()).toEqual([...registered, recent].sort());
 
     expect((await get(customer, '/admin/system/jobs')).status).toBe(403);
     const jobs = await get(administrator, '/admin/system/jobs');
     const names = (jobs.body as Json[]).map((job) => job['name']);
-    expect(names).toEqual(['purgeExpired', 'reconcileAmounts', 'sweepOrphanProofs']);
+    expect(names).toEqual(['reconcileAmounts']);
     expect(num((jobs.body as Json[])[0], 'runs')).toBeGreaterThanOrEqual(1);
     const reconciliation = await get(administrator, '/admin/system/reconciliation');
     expect(reconciliation.status).toBe(200);

@@ -459,9 +459,8 @@ public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
     [InlineData("UPDATE dbo.CartItems SET IDCart = 1")]
     [InlineData("UPDATE dbo.Carts SET CreatedAt = SYSUTCDATETIME()")]
     [InlineData("SELECT CreatedAt FROM dbo.Reservations")]
-    [InlineData("DELETE FROM dbo.Reservations")]
     [InlineData("UPDATE dbo.Reservations SET CreatedAt = SYSUTCDATETIME()")]
     [InlineData("SELECT EmailKey FROM dbo.Users")]
-    public async Task The_application_account_cannot_move_a_line_between_carts_nor_delete_a_reservation_nor_read_the_email_key_of_the_table(string statement) =>
+    public async Task The_application_account_cannot_move_a_line_between_carts_nor_read_the_email_key_of_the_table(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 }

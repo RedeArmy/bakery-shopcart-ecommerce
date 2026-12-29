@@ -77,6 +77,10 @@ public static class PaymentsModule
         services.AddScoped<IQueryHandler<DownloadProofQuery, ProofFileResponse?>, DownloadProofHandler>();
         services.AddSingleton<UnpaidOrderExpiry>();
         services.AddHostedService(provider => provider.GetRequiredService<UnpaidOrderExpiry>());
+        services.AddSingleton<WebhookPurge>();
+        services.AddHostedService(provider => provider.GetRequiredService<WebhookPurge>());
+        services.AddSingleton<OrphanProofSweep>();
+        services.AddHostedService(provider => provider.GetRequiredService<OrphanProofSweep>());
         services.AddScoped<ReviewWriter>();
         services.AddScoped<ICommandHandler<ApproveDepositCommand, ReviewOutcomeResponse>, ApproveDepositHandler>();
         services.AddScoped<ICommandHandler<RejectDepositCommand, ReviewOutcomeResponse>, RejectDepositHandler>();

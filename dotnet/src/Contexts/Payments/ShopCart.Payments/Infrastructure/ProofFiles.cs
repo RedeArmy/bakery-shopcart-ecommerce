@@ -5,7 +5,7 @@ namespace ShopCart.Payments.Infrastructure;
 
 /// <summary>
 /// Los comprobantes en su volumen privado (ADR-0018). El nombre en disco es un UUID que genera el servidor: el que eligió el cliente
-/// jamás forma parte de una ruta. Los huérfanos los borra el trabajo <c>sweepOrphanProofs</c>, que sigue en Express.
+/// jamás forma parte de una ruta. Los huérfanos los borra <see cref="OrphanProofSweep"/>.
 /// </summary>
 internal sealed partial class ProofFiles(IConfiguration configuration)
 {
@@ -31,6 +31,14 @@ internal sealed partial class ProofFiles(IConfiguration configuration)
         await file.WriteAsync(content, cancellationToken);
         return key;
     }
+
+    /// <summary>Las claves guardadas antes de la fecha. Lo que no tenga forma de clave no es un comprobante y no se toca.</summary>
+    public IReadOnlyList<string> KeysOlderThan(DateTime cutoff) =>
+        Directory.Exists(_directory)
+            ? [.. new DirectoryInfo(_directory).EnumerateFiles()
+                .Where(file => KeyFormat().IsMatch(file.Name) && file.LastWriteTimeUtc < cutoff)
+                .Select(file => file.Name)]
+            : [];
 
     public FileStream Open(string key) => new(PathOf(key), FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
 

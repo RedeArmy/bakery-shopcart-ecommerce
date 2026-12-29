@@ -64,6 +64,8 @@ public static class IdentityModule
             .RemoveAllLoggers();
         // Un solo cupo para el proceso entero: un turno por núcleo (ProcessorCount respeta el límite de CPU del contenedor)
         services.AddSingleton(_ => new HashingGate(Environment.ProcessorCount, HashingGate.DefaultPatience));
+        services.AddSingleton<RefreshTokenPurge>();
+        services.AddHostedService(provider => provider.GetRequiredService<RefreshTokenPurge>());
         services.AddScoped<SessionStore>();
         services.AddScoped<SecondFactorStore>();
         services.AddScoped<SecondFactorAccess>();

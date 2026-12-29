@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSqlAuditRepository } from '../../src/modules/audit/infrastructure/sql-audit-repository.js';
 import { createSqlDashboardRepository } from '../../src/modules/dashboard/infrastructure/sql-dashboard-repository.js';
-import { createSqlProofKeys } from '../../src/platform/db/jobs-store.js';
 import { createSqlIdempotencyStore } from '../../src/platform/db/idempotency-store.js';
 import type { ProcedureExecutor } from '../../src/platform/db/execute-procedure.js';
 
@@ -91,14 +90,6 @@ const cases: Case[] = [
     (e) => createSqlDashboardRepository(e).dataVersion(),
     'dbo.SP_Dashboard_DataVersion',
     [],
-  ],
-  // Pedidos
-  // Pagos
-  [
-    'findUnreferencedProofKeys',
-    (e) => createSqlProofKeys(e)(['a']),
-    'dbo.SP_Payments_ListUnreferencedProofKeys',
-    ['Keys'],
   ],
   // Idempotencia
   [

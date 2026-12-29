@@ -1,6 +1,6 @@
 # Platform
 
-**Responsibility:** Cross-cutting technical concerns: configuration, database access, HTTP, idempotency, rate limiting, logging, jobs and storage.
+**Responsibility:** Cross-cutting technical concerns: configuration, database access, HTTP, idempotency, rate limiting, logging, jobs.
 
 **May contain:** Infrastructure code shared by all modules.
 

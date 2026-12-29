@@ -1,6 +1,6 @@
 # Platform: jobs
 
-**Responsibility:** Scheduled jobs that are still in Express (purges, reconciliation, orphan payment proofs); expiry runs in the .NET API. The ones that change the database are guarded by sp_getapplock; the sweep of proofs needs no lock, since removing a file twice is harmless.
+**Responsibility:** The scheduled job that is still in Express (the reconciliation of amounts and inventory), guarded by sp_getapplock; expiry, purges and the sweep of payment proofs run in the .NET API.
 
 **May contain:** Job definitions that call use cases.
 

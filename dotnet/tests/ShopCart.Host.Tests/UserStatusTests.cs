@@ -247,7 +247,6 @@ public sealed class UserStatusTests(ShopCartDatabaseFixture database) : IAsyncLi
     [InlineData("DELETE FROM dbo.Users WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.RefreshTokens SET IDUser = IDUser WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.RefreshTokens SET TokenHash = TokenHash WHERE IDUser = 0")]
-    [InlineData("DELETE FROM dbo.RefreshTokens WHERE IDUser = 0")]
     public async Task The_application_account_cannot_write_anything_else(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 }

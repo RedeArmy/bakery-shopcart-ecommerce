@@ -36,6 +36,8 @@ public static class CartModule
         return services
             .AddSingleton<AbandonedReservationExpiry>()
             .AddHostedService(provider => provider.GetRequiredService<AbandonedReservationExpiry>())
+            .AddSingleton<CartRetentionPurge>()
+            .AddHostedService(provider => provider.GetRequiredService<CartRetentionPurge>())
             .AddScoped<CartReader>()
             .AddScoped<CartWriter>()
             .AddScoped<CartLinesWriter>()
