@@ -2,7 +2,7 @@
 
 <!-- cspell:ignore navideno navideño -->
 
-Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with the first slice of phase 7. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
+Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
 
 **How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No penetration test or profiler was run. One load test was run, on the sign-in alone (28 December 2026, the figures are in [PR 180](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/180)). Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
 
@@ -20,7 +20,7 @@ Figures measured again on 28 December 2026.
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
 
-The money moved to .NET with its locks intact and with a unique index behind each rule that matters. What is left is small and specific: a few races around sessions and jobs, round trips inside transactions, and the last Node process.
+The money moved to .NET with its locks intact and with a unique index behind each rule that matters. What is left is small and specific: a few races around sessions, round trips inside transactions, proofs kept on a local volume and the last Node process.
 
 ## 2. Debt that exists today
 
@@ -39,6 +39,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-29 | **A password hash is slow.** About 300 ms each with little load and about 10 sign-ins a second on 4 CPUs, with and without the cap of SEC-10. The cause was not investigated. | M | `Argon2idPasswordHasher`, the load test of PR 180 | Profile it; compare another Argon2id library with the same parameters. |
 | TD-30 | **The .NET jobs have no state to read.** Only the cart purge publishes a metric and the rest only report in the log; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
+| TD-32 | **A start-up test failed once.** `AccessKeyTests.A_previous_key_that_is_short_or_equal_to_the_current_one_stops_the_start` got an `ObjectDisposedException` from the test host instead of the validation error, in one full run of 28 December 2026. It passed ten times in a row afterwards; the cause was not investigated. | L | `AccessKeyTests`, the test host of `WebApplicationFactory` | Reproduce it under load; if it returns, assert on the start of the host without the factory. |
 
 ## 3. Debt the next phases will create
 
@@ -63,6 +64,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 - Roles at the route and ownership inside the query, so another person's object answers as missing.
 - Webhook signature, proofs validated by content, stored under a server name, never overwritten.
 - Idempotency keyed by account or visitor with a request hash; the audit log does not keep account numbers.
+- The routes that protect against guessing keep one rate limit for every replica, keyed by a hash, so the table holds no address.
 
 **Open**
 
@@ -71,6 +73,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-04 | One HMAC secret is shared by both backends. | L | Asymmetric keys once Express stops verifying. |
 | SEC-11 | The application account can delete any row of the idempotency keys, the refresh tokens, the webhooks, the carts and the reservations with their lines: the purges need it, and a grant cannot be limited to expired rows. Accepted on 28 December 2026. | M | A separate account for the jobs, or views that expose only what can be deleted. |
+| SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
 
 ## 5. Edge cases
 
@@ -85,6 +88,9 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | A coupon covers the whole cart | No order is created | Handled, tested |
 | More than 100 unpaid orders due at once | The second query gets `TOP (0)`: orders left without a new attempt wait until the backlog clears, 100 a minute | Accept, or give each query its own batch |
 | Very large backlog of expired reservations | Released in one transaction with no batch limit | Batch it before drops (FD-08) |
+| Many people behind one address open a first cart in the same hour | From the 61st on they are answered 429 until the hour ends | Accepted; raise `CART_CREATIONS_PER_HOUR` |
+| A visitor without a cart asks for more units than there are, many times | Each attempt counts against the cap, although no cart is created | Accepted: the check runs before the stock is read |
+| The shared counter does not answer | Each replica counts on its own, and the failure is logged | Accepted: signing in does not depend on it to be refused |
 
 ## 6. Concurrency, parallelism and complexity
 
@@ -116,7 +122,6 @@ Done: the coarse limit stays in nginx, the in-process store is a `ConcurrentDict
 | Catalogue list | Two aggregations over every match, O(N log N); `%text%` scan | One pass, cache, `ETag` | Before phase 10 |
 | Staff order search | One scan of every order | Full-text or a prefix search | When orders grow past the hundreds of thousands. An index did not help |
 | Deep pages (`OFFSET`) | O(skip) | Seek by the last id instead | Not yet |
-| Rate limit sweep | O(k) keys under a global lock | No sweep in the request path | Phase 7 |
 | Proof upload | About three copies of 5 MB per request | Streaming, constant buffer | With object storage |
 | Release reservations | One unbounded transaction | Fixed batches | Before phase 11 |
 | Main bundle | 146 kB gzip in one chunk | Split by route what a visitor does not need | Low |
@@ -125,7 +130,7 @@ Done: the coarse limit stays in nginx, the in-process store is a `ConcurrentDict
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | **7 · Platform and scale**: object storage | FD-11 |
+| 1 | **7 · Platform and scale**: object storage for the proofs, once a provider is chosen | FD-11 |
 | 2 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
 | 3 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
@@ -166,9 +171,9 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | TD-25, TD-26 (staff search) | Order lines and reservations take a constant number of round trips, and the staff search counts and pages in one pass, comparing in upper case byte by byte. p50 on 50 000 orders: starting the checkout of 50 lines from about 240 to 90 ms, confirming it from about 300 to 145 ms, the search from about 150 to between 65 and 95 ms with one pass; the comparison then took its query from about 100 to between 34 and 54 ms in SQL Server. With eight buyers of 20 lines at once, starting went from about 590 to 225 ms. | `OrderPlacer`, `ReservationWriter`, `ListOrders` |
 | SEC-02 | The edge sends `Strict-Transport-Security` when the TLS terminator in front says the request came over HTTPS. | `nginx.conf`, `csp.spec.ts` |
 | SEC-10 | At most one Argon2id hash per processor runs at a time (19 MiB each); a sign-in or a registration that waits five seconds for its turn is answered 503 `SERVICE_BUSY` with `Retry-After`. | `HashingGate`, `HashingGateTests` |
-| FD-04 | Every background job runs in .NET: the data purges, the sweep of orphan proofs and the reconciliation of amounts and inventory. `/admin/system/jobs` and the Express job runner are gone. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), `V0072`, `V0073`, `V0074` |
-| TD-04 | The sensitive routes are limited by one count in the database for every replica, and the in-memory store no longer takes a lock or sweeps on every caller. The other routes are still counted by each replica. | `V0075`, `SharedRateLimitTests` |
-| TD-06 | A visitor without a cart counts against its address, 60 times an hour across the replicas, before a row can be created. The cart purge publishes what it deletes and the refusals are counted, as metrics of the `ShopCart` meter. | `CartCreationCap`, `CartCreationCapTests` |
+| FD-04 | Every background job runs in .NET: the data purges, the sweep of orphan proofs and the reconciliation of amounts and inventory. `/admin/system/jobs` and the Express job runner are gone. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), [PR 182](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/182), `V0072`, `V0073`, `V0074` |
+| TD-04 | The sensitive routes are limited by one count in the database for every replica, and the in-memory store no longer takes a lock or sweeps on every caller. The other routes are still counted by each replica. | [PR 183](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/183), `V0075` |
+| TD-06 | A visitor without a cart counts against its address, 60 times an hour across the replicas, before a row can be created. The cart purge publishes what it deletes and the refusals are counted, as metrics of the `ShopCart` meter. | [PR 184](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/184), `CartCreationCap` |
 
 Worked without an id, after the phases:
 
