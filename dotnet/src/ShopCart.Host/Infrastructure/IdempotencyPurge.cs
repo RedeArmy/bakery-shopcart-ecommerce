@@ -8,4 +8,4 @@ namespace ShopCart.Host.Infrastructure;
 /// </summary>
 internal sealed class IdempotencyPurge(IConfiguration configuration, IClock clock, ILogger<IdempotencyPurge> log)
     : ExpiredRowsPurge(
-        configuration, clock, log, "DELETE TOP (@Batch) FROM dbo.IdempotentRequests WHERE ExpiresAt <= @Now", "idempotency keys");
+        configuration, clock, log, "DELETE TOP (@Batch) FROM dbo.VW_Purge_IdempotentRequests WHERE ExpiresAt <= @Now", "idempotency keys");

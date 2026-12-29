@@ -144,14 +144,47 @@ public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IAsyncLife
     }
 
     [Theory]
-    [InlineData("DELETE FROM dbo.IdempotentRequests WHERE 1 = 0")]
-    [InlineData("DELETE FROM dbo.RefreshTokens WHERE 1 = 0")]
-    [InlineData("DELETE FROM dbo.ReceivedWebhooks WHERE ReceivedAt < '2000-01-01'")]
-    [InlineData("DELETE FROM dbo.Carts WHERE 1 = 0")]
-    [InlineData("DELETE FROM dbo.Reservations WHERE 1 = 0")]
-    [InlineData("DELETE FROM dbo.ReservationLines WHERE 1 = 0")]
-    public async Task The_application_account_may_delete_what_the_purge_cleans(string statement) =>
-        (await database.AsApplicationAsync(statement)).ShouldBeNull();
+    [InlineData("dbo.IdempotentRequests")]
+    [InlineData("dbo.RefreshTokens")]
+    [InlineData("dbo.ReceivedWebhooks")]
+    [InlineData("dbo.Carts")]
+    [InlineData("dbo.Reservations")]
+    [InlineData("dbo.ReservationLines")]
+    public async Task The_application_account_cannot_delete_from_the_tables_the_purge_cleans(string table) =>
+        (await database.AsApplicationAsync($"DELETE FROM {table} WHERE 1 = 0")).ShouldNotBeNull().ShouldContain("denied");
+
+    [Fact]
+    public async Task Through_the_views_the_application_account_deletes_only_what_has_expired()
+    {
+        var mark = Guid.NewGuid().ToString("N");
+        var user = await AccountAsync();
+        var variant = await VariantAsync();
+        var (idle, active, owned) = (
+            await CartAsync(user: null, daysAgo: 40, variant), await CartAsync(user: null, daysAgo: 1, variant), await CartAsync(user, daysAgo: 400, variant));
+        var (old, recent) = (await ReservationAsync(owned, user, "Released", daysAgo: 120, variant), await ReservationAsync(owned, user, "Expired", daysAgo: 10, variant));
+        var (deadFamily, liveFamily) = (Guid.NewGuid(), Guid.NewGuid());
+        await TokenAsync(user, deadFamily, daysAgo: 60);
+        await TokenAsync(user, liveFamily, daysAgo: -5);
+        await WebhookAsync($"{mark}-old", daysAgo: 100);
+        await WebhookAsync($"{mark}-new", daysAgo: 1);
+        await KeyAsync($"{mark}-old", expiresInHours: -1);
+        await KeyAsync($"{mark}-new", expiresInHours: 1);
+
+        // Borrados sin ningún filtro: lo que sobrevive lo protege la vista, no la consulta
+        foreach (var view in (string[])["ReservationLines", "Reservations", "RefreshTokens", "ReceivedWebhooks", "IdempotentRequests"])
+        {
+            (await database.AsApplicationAsync($"DELETE FROM dbo.VW_Purge_{view}")).ShouldBeNull();
+        }
+
+        (await database.AsApplicationAsync($"DELETE FROM dbo.CartItems WHERE IDCart = {idle}; DELETE FROM dbo.VW_Purge_Carts")).ShouldBeNull();
+
+        (await CountAsync($"dbo.Carts WHERE IDCart IN ({idle}, {active}, {owned})")).ShouldBe(2);
+        (await CountAsync($"dbo.Reservations WHERE IDReservation IN ({old}, {recent})")).ShouldBe(1);
+        (await CountAsync($"dbo.ReservationLines WHERE IDReservation = {recent}")).ShouldBe(1);
+        (await CountAsync($"dbo.RefreshTokens WHERE IDFamily IN ('{deadFamily}', '{liveFamily}')")).ShouldBe(1);
+        (await CountAsync($"dbo.ReceivedWebhooks WHERE MessageId LIKE N'{mark}%'")).ShouldBe(1);
+        (await CountAsync($"dbo.IdempotentRequests WHERE IdempotencyKey LIKE N'{mark}%'")).ShouldBe(1);
+    }
 
     [Fact]
     public async Task The_application_account_cannot_delete_the_history_of_schema_changes() =>

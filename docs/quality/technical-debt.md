@@ -1,10 +1,10 @@
 # Technical debt review
 
-<!-- cspell:ignore navideno navideño -->
+<!-- cspell:ignore navideno navideño libsodium -->
 
-Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
+Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts, and on 29 December 2026 with the purges limited to expired rows and a native password hash. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
 
-**How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No penetration test or profiler was run. One load test was run, on the sign-in alone (28 December 2026, the figures are in [PR 180](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/180)). Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
+**How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No penetration test or profiler was run. One load test was run, on the sign-in alone (28 December 2026, the figures are in [PR 180](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/180)) and repeated after the change of hashing library ([PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185)). Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
 
 ## 1. Where the system stands
 
@@ -12,10 +12,10 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 437 tests |
+| .NET API | Every write and every payment route. 1 440 tests |
 | Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 75 migrations, 14 procedures, 8 functions |
+| Database | SQL Server, 76 migrations, 14 procedures, 8 functions |
 | Jobs | All of them in .NET |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
@@ -36,10 +36,9 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
 | TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
-| TD-29 | **A password hash is slow.** About 300 ms each with little load and about 10 sign-ins a second on 4 CPUs, with and without the cap of SEC-10. The cause was not investigated. | M | `Argon2idPasswordHasher`, the load test of PR 180 | Profile it; compare another Argon2id library with the same parameters. |
 | TD-30 | **The .NET jobs have no state to read.** Only the cart purge publishes a metric and the rest only report in the log; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
-| TD-32 | **A start-up test failed once.** `AccessKeyTests.A_previous_key_that_is_short_or_equal_to_the_current_one_stops_the_start` got an `ObjectDisposedException` from the test host instead of the validation error, in one full run of 28 December 2026. It passed ten times in a row afterwards; the cause was not investigated. | L | `AccessKeyTests`, the test host of `WebApplicationFactory` | Reproduce it under load; if it returns, assert on the start of the host without the factory. |
+| TD-33 | **The retention rules are written twice.** The views of `V0076` repeat the periods, their defaults and the conditions that the purge jobs also apply, with the clock of the database instead of the one of the job. A row goes only when both agree, so changing one side alone can leave rows behind without an error. | L | `VW_Purge_*`, the purge jobs | Keep the condition only in the views and let the jobs delete in batches from them, or a test that fails when they disagree. |
 
 ## 3. Debt the next phases will create
 
@@ -65,6 +64,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 - Webhook signature, proofs validated by content, stored under a server name, never overwritten.
 - Idempotency keyed by account or visitor with a request hash; the audit log does not keep account numbers.
 - The routes that protect against guessing keep one rate limit for every replica, keyed by a hash, so the table holds no address.
+- The application account deletes the rows of the purged tables only once they have expired, through views.
 
 **Open**
 
@@ -72,8 +72,8 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-04 | One HMAC secret is shared by both backends. | L | Asymmetric keys once Express stops verifying. |
-| SEC-11 | The application account can delete any row of the idempotency keys, the refresh tokens, the webhooks, the carts and the reservations with their lines: the purges need it, and a grant cannot be limited to expired rows. Accepted on 28 December 2026. | M | A separate account for the jobs, or views that expose only what can be deleted. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
+| SEC-13 | The application account can still make a cart, a reservation or an idempotency key look expired, by changing the columns that decide it, and then delete it through the view **[not reproduced]**. | L | Set those columns in the database (defaults or triggers), or a separate account for the writes that set them. |
 
 ## 5. Edge cases
 
@@ -174,6 +174,9 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | FD-04 | Every background job runs in .NET: the data purges, the sweep of orphan proofs and the reconciliation of amounts and inventory. `/admin/system/jobs` and the Express job runner are gone. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), [PR 182](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/182), `V0072`, `V0073`, `V0074` |
 | TD-04 | The sensitive routes are limited by one count in the database for every replica, and the in-memory store no longer takes a lock or sweeps on every caller. The other routes are still counted by each replica. | [PR 183](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/183), `V0075` |
 | TD-06 | A visitor without a cart counts against its address, 60 times an hour across the replicas, before a row can be created. The cart purge publishes what it deletes and the refusals are counted, as metrics of the `ShopCart` meter. | [PR 184](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/184), `CartCreationCap` |
+| TD-32 | The tests that expect a failed start run the entry point of the application. With `WebApplicationFactory` it was a race: in 67 of 600 failed starts the test got `ObjectDisposedException` instead of the validation error, and in none of 600 with the entry point. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `FailedStart`, `AccessKeyTests`, `AdminListBranchesTests` |
+| SEC-11 | The application account no longer deletes from the six tables the purges clean: it deletes through views that hold only the expired rows, with the periods of `Configuration`, which it cannot write, and the clock of the database. Refresh tokens and webhooks are fully covered. For idempotency keys, carts and reservations the account can still change the columns that decide the expiry and delete afterwards, so it protects against a wrong statement and not against whoever controls the account. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `V0076`, `PurgeJobTests` |
+| TD-29 | Argon2id runs in `libsodium` through `NSec.Cryptography` instead of the managed `Konscious`, with the same parameters and format; the hashes that Express stored still verify. On 4 CPUs a hash outside the application takes 28 ms instead of 89, and the production image answers about 45 to 53 sign-ins a second instead of 19 to 21 (one run of 25 seconds a level, load generator on the same machine, so indicative). A stored hash with more than one lane or a salt other than 16 bytes no longer verifies; neither backend ever wrote one. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `Argon2idPasswordHasher`, `SignInTests` |
 
 Worked without an id, after the phases:
 

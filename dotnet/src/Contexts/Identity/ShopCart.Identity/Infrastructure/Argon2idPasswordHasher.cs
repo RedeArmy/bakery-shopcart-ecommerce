@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
-using Konscious.Security.Cryptography;
+using NSec.Cryptography;
 
 namespace ShopCart.Identity.Infrastructure;
 
 /// <summary>
 /// Hash argon2id con los parámetros y el formato PHC de <c>@node-rs/argon2</c> (19 MiB, 2 pasadas, 1 carril; recomendación de
-/// OWASP). Verifica con los parámetros que trae cada hash, así que lee tanto lo que guardó Express como lo que guarda este backend.
+/// OWASP). Verifica con la memoria y las pasadas que trae cada hash, así que lee tanto lo que guardó Express como lo que guarda este
+/// backend. El cálculo es de libsodium (nativo), que solo admite un carril y sal de 16 bytes: lo que escriben ambos.
 /// </summary>
 internal static class Argon2idPasswordHasher
 {
@@ -21,14 +22,7 @@ internal static class Argon2idPasswordHasher
     /// <summary>Con la sal dada, para compararlo con un hash conocido.</summary>
     public static async Task<string> HashAsync(string password, byte[] salt)
     {
-        using var argon2 = new Argon2id(Encoding.UTF8.GetBytes(password))
-        {
-            Salt = salt,
-            MemorySize = MemoryKib,
-            Iterations = Passes,
-            DegreeOfParallelism = Lanes,
-        };
-        var hash = await argon2.GetBytesAsync(HashBytes);
+        var hash = await DeriveAsync(password, salt, MemoryKib, Passes, HashBytes);
         return $"$argon2id$v=19$m={MemoryKib},t={Passes},p={Lanes}${Encode(salt)}${Encode(hash)}";
     }
 
@@ -43,22 +37,22 @@ internal static class Argon2idPasswordHasher
             || !TryParameters(parameters, out var memory, out var passes, out var lanes)
             || !TryDecode(salt, out var saltBytes)
             || !TryDecode(expected, out var expectedBytes)
-            || saltBytes.Length < 8
+            || lanes != Lanes
+            || saltBytes.Length != SaltBytes
             || expectedBytes.Length is < 16 or > 64)
         {
             return false;
         }
 
-        using var argon2 = new Argon2id(Encoding.UTF8.GetBytes(password))
-        {
-            Salt = saltBytes,
-            MemorySize = memory,
-            Iterations = passes,
-            DegreeOfParallelism = lanes,
-        };
-        var actual = await argon2.GetBytesAsync(expectedBytes.Length);
+        var actual = await DeriveAsync(password, saltBytes, memory, passes, expectedBytes.Length);
         return CryptographicOperations.FixedTimeEquals(actual, expectedBytes);
     }
+
+    // libsodium calcula en el hilo que llama: se saca del que atiende la petición
+    private static Task<byte[]> DeriveAsync(string password, byte[] salt, int memory, int passes, int length) => Task.Run(() =>
+        PasswordBasedKeyDerivationAlgorithm
+            .Argon2id(new Argon2Parameters { DegreeOfParallelism = Lanes, MemorySize = memory, NumberOfPasses = passes })
+            .DeriveBytes(Encoding.UTF8.GetBytes(password), salt, length));
 
     // Topes que una cuenta legítima nunca alcanza: un hash alterado no debe poder agotar la memoria del servicio
     private static bool TryParameters(string text, out int memory, out int passes, out int lanes)

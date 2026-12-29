@@ -332,7 +332,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Project status
 
-**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 75 migrations.
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 76 migrations.
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 

@@ -34,7 +34,7 @@ internal sealed partial class RefreshTokenPurge(
         // IDReplacedBy apunta de cada token al que lo reemplazó, que siempre tiene un identificador mayor: borrando en ese orden se va
         // primero quien referencia, también cuando una familia se reparte en varios lotes
         var purged = await batches.RunAsync(() => database.Database.ExecuteSqlAsync($"""
-            DELETE FROM dbo.RefreshTokens
+            DELETE FROM dbo.VW_Purge_RefreshTokens
             WHERE IDRefreshToken IN (
               SELECT TOP ({batches.Size}) t.IDRefreshToken
               FROM dbo.RefreshTokens AS t
