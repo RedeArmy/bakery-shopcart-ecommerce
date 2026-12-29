@@ -122,7 +122,6 @@ uploads/
 payment-proofs/
 
 # --- Herramientas de calidad y análisis -------------------------------------------
-.dependency-cruiser-report/
 dependency-graph.*
 *.cpuprofile
 *.heapsnapshot

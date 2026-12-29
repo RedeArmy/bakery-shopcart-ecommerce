@@ -24,7 +24,6 @@
     "docs/brand/luca-logo-proposal.html",
     "frontend/public/**/*.svg",
     "tools/scripts/lib/spelling-rules.ts",
-    "tools/scripts/arch-fixtures/**",
     "LICENSE",
     "*.pdf",
     ".git"
@@ -236,7 +235,6 @@
     "FEL",
     "IVA",
     "cruiser",
-    "depcruise",
     "tsbuildinfo",
     "slimmed",
     "supertest",

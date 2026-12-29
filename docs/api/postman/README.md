@@ -8,7 +8,7 @@ A collection that checks the delivery end to end against the running stack: **38
 | `ShopCart.postman_collection.es.json` | The same collection in Spanish: names, folders, descriptions and assertion titles. Operations, variables and scripts are identical, so the environment is shared |
 | `ShopCart.local.postman_environment.json` | The variables for the local stack: server address, test accounts and two empty password slots |
 
-Both files are versioned and contain no password or token. A test (`backend/tests/unit/postman.test.ts`) fails if a request asks for an operation that the [OpenAPI contract](../openapi/openapi.yaml) does not have, if a request has no assertion, or if a password is written in either file.
+Both files are versioned and contain no password or token. A test (`tools/scripts/tests/postman-collection.test.ts`) fails if a request asks for an operation that the [OpenAPI contract](../openapi/openapi.yaml) does not have, if a request has no assertion, or if a password is written in either file.
 
 ## Before you start
 

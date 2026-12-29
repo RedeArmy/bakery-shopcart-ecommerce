@@ -5,7 +5,6 @@
 FROM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-COPY backend/package.json backend/
 COPY frontend/package.json frontend/
 COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/

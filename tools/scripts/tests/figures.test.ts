@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  checkFigures,
-  countIntegrationFlows,
-  countOperations,
-  countPostman,
-  countTsqltTests,
-} from '../lib/figures.js';
+import { checkFigures, countOperations, countPostman, countTsqltTests } from '../lib/figures.js';
 import type { FigureRule } from '../lib/figures.js';
 
 const rule = (actual: number, regex: RegExp): FigureRule => ({
@@ -66,17 +60,6 @@ describe('counting the sources', () => {
       'components:',
     ].join('\n');
     expect(countOperations(yaml)).toBe(3);
-  });
-
-  it('counts the top-level cases of the integration suite', () => {
-    const source = [
-      "describe('x', () => {",
-      "  it('one', () => {});",
-      "  it('two', () => {});",
-      "    it('nested helper', () => {});",
-      '});',
-    ].join('\n');
-    expect(countIntegrationFlows(source)).toBe(2);
   });
 
   it('counts requests and assertions of a Postman collection, folders included', () => {

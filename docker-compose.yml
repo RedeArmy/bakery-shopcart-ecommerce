@@ -1,4 +1,4 @@
-# ShopCart · orquestación local. El camino por defecto es: db, db-migrate (runner), backend, frontend, nginx.
+# ShopCart · orquestación local. El camino por defecto es: db, db-migrate (runner), dotnet-api, frontend, nginx.
 # Los perfiles quality y observability se activan con "docker compose --profile <nombre> up".
 # Todas las rutas usan "/" y los datos viven en volúmenes nombrados (Windows con WSL2 y Linux se comportan igual).
 name: shopcart
@@ -29,7 +29,7 @@ services:
       start_period: 20s
 
   # Aplica las migraciones, los objetos y las semillas pendientes y alinea el login de la aplicación.
-  # Es idempotente: corre en cada arranque y termina; el backend espera a que acabe (ADR-0003).
+  # Es idempotente: corre en cada arranque y termina; la API espera a que acabe (ADR-0003).
   db-migrate:
     build:
       context: .
@@ -64,7 +64,8 @@ services:
   proofs-init:
     build:
       context: .
-      dockerfile: backend/Dockerfile
+      # La imagen del ejecutor: la de .NET no tiene shell
+      dockerfile: db/runner/Dockerfile
     # cspell:ignore FOWNER
     user: '0:0'
     network_mode: none
@@ -85,50 +86,12 @@ services:
     volumes:
       - payment-proofs:/data/payment-proofs
 
-  backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    depends_on:
-      db-migrate:
-        condition: service_completed_successfully
-    environment:
-      NODE_ENV: ${NODE_ENV:-development}
-      PORT: 3000
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      DB_HOST: db
-      DB_PORT: 1433
-      DB_NAME: ${DB_NAME:-ShopCart}
-      # El contenedor db de esta pila usa un certificado autofirmado
-      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-true}
-      DB_APP_USER: ${DB_APP_USER:-shopcart_app}
-      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
-      JWT_ACCESS_SECRET_PREVIOUS: ${JWT_ACCESS_SECRET_PREVIOUS:-}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    healthcheck:
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "fetch('http://127.0.0.1:3000/health/live').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 10s
-
-  # Nuevo backend en .NET (ADR-0032). Atiende solo las rutas que ya migraron; el borde decide cuáles (docker/nginx/nginx.conf)
+  # El backend, en .NET (ADR-0032): atiende la API, los avisos del proveedor y las sondas
   dotnet-api:
     build:
       context: .
       dockerfile: dotnet/Dockerfile
-    # Lee la base con la cuenta de la aplicación, que V0020 deja leer solo las tablas de los contextos ya migrados
+    # Entra a la base con la cuenta de la aplicación, que solo puede lo que las migraciones le conceden
     depends_on:
       db-migrate:
         condition: service_completed_successfully
@@ -156,11 +119,11 @@ services:
       DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-true}
       DB_APP_USER: ${DB_APP_USER:-shopcart_app}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
-      # El mismo secreto que firma los tokens en Express: mientras conviven, un token de uno lo acepta el otro
+      # El secreto que firma y verifica los tokens de acceso
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       # Solo durante una rotación: la llave que se retira, que verifica pero ya no firma (docs/operations/runbook.md)
       JWT_ACCESS_SECRET_PREVIOUS: ${JWT_ACCESS_SECRET_PREVIOUS:-}
-      # El inicio de sesión lo sirve este servicio: mismo pepper, vidas y URL pública (para la cookie Secure) que Express
+      # El inicio de sesión lo sirve este servicio: el pepper, las vidas y la URL pública (para la cookie Secure)
       JWT_REFRESH_PEPPER: ${JWT_REFRESH_PEPPER}
       # El segundo factor del personal: la clave que cifra sus secretos y si es obligatorio para entrar
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}

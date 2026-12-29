@@ -16,7 +16,7 @@ The work after the challenge: move the backend to .NET, then grow the product. A
 | Order | Phase | Content | Done when |
 |---|---|---|---|
 | 1 | **7 · Platform and scale** | Remaining jobs as .NET hosted services, rate limit shared between replicas, object storage for the proofs, retention | Two replicas of the API keep one limit and share the proofs |
-| 2 | **8 · Closure** | Dashboard export and `admin/system` in .NET; Express, its procedures and the Node runner removed | No Node process serves a request (met by the first step: the edge sends everything to .NET; removing the code is pending) |
+| 2 | **8 · Closure** | Dashboard export and `admin/system` in .NET; Express, its procedures and the Node runner removed | No Node process serves a request (met: Express is removed; the Node runner and the database programs are pending) |
 | 3 | **9, 10 and 11 · Product and storefront** | Pickup slots and capacity, public storefront, limited drops | Each one gets its own analysis before it starts |
 | 4 | **13 · Bakery ERP** | Purchasing, recipes and production that write stock through the same rules as sales | Each one gets its own analysis before it starts |
 

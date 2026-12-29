@@ -21,12 +21,6 @@ updates:
     commit-message:
       prefix: 'chore(ci)'
   - package-ecosystem: docker
-    directory: /backend
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: 'chore(docker)'
-  - package-ecosystem: docker
     directory: /frontend
     schedule:
       interval: weekly

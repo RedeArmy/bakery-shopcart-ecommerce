@@ -36,20 +36,17 @@
           { "context": "audit" },
           { "context": "typecheck" },
           { "context": "unit" },
-          { "context": "architecture" },
           { "context": "secrets" },
           { "context": "sql-lint" },
           { "context": "sql-tests" },
           { "context": "compose-validate" },
           { "context": "windows-smoke" },
           { "context": "sonarcloud" },
-          { "context": "images (backend, backend/Dockerfile)" },
           { "context": "images (frontend, frontend/Dockerfile)" },
           { "context": "images (db-runner, db/runner/Dockerfile)" },
           { "context": "images (dotnet, dotnet/Dockerfile)" },
           { "context": "images (edge, docker/nginx/Dockerfile)" },
           { "context": "dotnet" },
-          { "context": "integration" },
           { "context": "e2e" }
         ]
       }

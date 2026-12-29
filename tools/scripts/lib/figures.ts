@@ -50,10 +50,6 @@ export const countTsqltTests = (sql: string): number =>
 export const countOperations = (openapi: string): number =>
   (openapi.match(/^ {4}(get|post|put|patch|delete):\s*$/gm) ?? []).length;
 
-/** Casos `it(` de primer nivel dentro del `describe` de una suite de integración. */
-export const countIntegrationFlows = (source: string): number =>
-  (source.match(/^ {2}it\(/gm) ?? []).length;
-
 /** Peticiones y aserciones de una colección de Postman (cada `pm.test(` es una aserción). */
 export function countPostman(collection: { item: unknown[] }): {
   requests: number;

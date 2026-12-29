@@ -128,7 +128,7 @@ npm run sql:test:down
 
 The runner refuses a host other than the local one and any database whose name does not end in `_CI`, so tSQLt cannot reach the delivered database. It keeps the database, so the migrated schema stays in place, and removes tSQLt with `tSQLt.Uninstall` before installing and again after the run, because `tSQLt.class.sql` cannot be reinstalled over an existing installation and tSQLt must never stay in the database. This works on Windows and Linux, so an evaluator can run it without CI.
 
-## Concurrency, HTTP and performance suites
+## Concurrency and performance suites
 
 The same throwaway server (`npm run sql:test:up`) runs the other three layers. They need the schema in place, so migrate `ShopCart_CI` first; the password comes from `.env` (`MSSQL_SA_PASSWORD`).
 
@@ -141,13 +141,7 @@ npm run sql:concurrency
 ```
 
 ```bash
-SQL_TEST_HOST=localhost SQL_TEST_PORT=14333 SQL_TEST_PASSWORD=<MSSQL_SA_PASSWORD> DB_NAME=ShopCart_CI DB_APP_USER=shopcart_app DB_APP_PASSWORD=<APP_PASSWORD> JWT_ACCESS_SECRET=<24 OR MORE CHARACTERS> JWT_REFRESH_PEPPER=<24 OR MORE CHARACTERS> APP_PUBLIC_URL=http://localhost:8080 npm run test:integration
-```
-
-`DB_APP_PASSWORD` must be the one the migration used to create the application login (run `db:migrate` with the same value). In CI the three secrets are generated for each run.
-
-```bash
 npm run sql:bench
 ```
 
-`sql:concurrency` races real connections for the ledger and the idempotency keys, checks the job lock and that a reader does not wait for a writer; the races of stock, coupons and payments are .NET tests. The HTTP suite covers what Express still serves. `sql:bench` uses its own database, `ShopCart_Bench`, and is described in [performance](../operations/performance.md). On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.
+`sql:concurrency` races real connections for the ledger and the idempotency keys, checks the job lock and that a reader does not wait for a writer; the races of stock, coupons and payments are .NET tests. `sql:bench` uses its own database, `ShopCart_Bench`, and is described in [performance](../operations/performance.md). On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.

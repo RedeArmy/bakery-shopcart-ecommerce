@@ -6,9 +6,8 @@ using YamlDotNet.Serialization;
 namespace ShopCart.Host.Tests;
 
 /// <summary>
-/// Comprueba una respuesta del backend .NET contra <c>docs/api/openapi/openapi.yaml</c>, el contrato que hoy cumple Express
-/// (ADR-0011). Es la misma comprobación que hace <c>backend/tests/support/contract.ts</c>: la operación existe, el estado
-/// está documentado y el cuerpo tiene la forma del esquema. Cubre el subconjunto de OpenAPI que usa el contrato.
+/// Comprueba una respuesta contra <c>docs/api/openapi/openapi.yaml</c> (ADR-0011): la operación existe, el estado está documentado
+/// y el cuerpo tiene la forma del esquema. Cubre el subconjunto de OpenAPI que usa el contrato.
 /// </summary>
 internal sealed class OpenApiContract
 {
@@ -18,6 +17,19 @@ internal sealed class OpenApiContract
 
     public static OpenApiContract Load() =>
         new(new DeserializerBuilder().Build().Deserialize<Dictionary<object, object>>(File.ReadAllText(DatabaseScripts.RepositoryFile("docs", "api", "openapi", "openapi.yaml"))));
+
+    /// <summary>Cada operación del contrato: su método en mayúsculas y la plantilla de su ruta.</summary>
+    public IEnumerable<(string Method, string Path)> Operations()
+    {
+        string[] methods = ["get", "post", "put", "patch", "delete"];
+        foreach (var (path, item) in Child(_spec, "paths")!)
+        {
+            foreach (var method in ((Dictionary<object, object>)item).Keys.Cast<string>().Where(methods.Contains))
+            {
+                yield return (method.ToUpperInvariant(), (string)path);
+            }
+        }
+    }
 
     /// <summary>Lista vacía si la respuesta cumple el contrato; si no, cada desviación en una línea.</summary>
     public IReadOnlyList<string> Check(string method, string path, int status, JsonNode? body)

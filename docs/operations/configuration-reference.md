@@ -1,6 +1,6 @@
 # Configuration reference
 
-All configuration comes from environment variables, validated with zod at start-up (`backend/src/platform/config`). A blank value means **not configured**. `.env.example` is versioned with empty secrets; `npm run up` generates local ones. Never commit a real value.
+All configuration comes from environment variables, read by each service at start-up. A blank value means **not configured**. `.env.example` is versioned with empty secrets; `npm run up` generates local ones. Never commit a real value.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -19,15 +19,12 @@ All configuration comes from environment variables, validated with zod at start-
 | `DB_HOST` | `db` (compose) | Database host |
 | `DB_PORT` | `1433` | Database port |
 | `DB_NAME` | `ShopCart` | Database name |
-| `DB_TRUST_SERVER_CERTIFICATE` | blank | Whether to trust the server certificate. Blank trusts the self-signed development certificate everywhere except `NODE_ENV=production`; set `false` against a server with a real certificate. The migration runner reads the same variable (default `true`) |
-| `DB_APP_USER` | `shopcart_app` | Application login: `EXECUTE` only |
+| `DB_TRUST_SERVER_CERTIFICATE` | blank | Whether to trust the server certificate. The .NET API does only with `true`, which `docker-compose.yml` sets for the self-signed certificate of its database; the migration runner does unless it is `false`. Set `false` against a server with a real certificate |
+| `DB_APP_USER` | `shopcart_app` | Application login: only what the migrations grant |
 | `DB_APP_PASSWORD` | generated | Application login password |
-| `DB_MAX_POOL_SIZE` | `50` | Connections the .NET API may open (Express keeps its own pool of 10). The server receives the sum over every replica: with two .NET replicas, 100 plus 10 per Express replica, which must stay under the SQL Server connection limit |
+| `DB_MAX_POOL_SIZE` | `50` | Connections each replica of the .NET API may open. The server receives the sum over every replica, which must stay under the SQL Server connection limit |
 | `DB_COMMAND_TIMEOUT_SECONDS` | `15` | How long a .NET query may run before it fails. A deadlock, a lock timeout or this timeout answers 503 `SERVICE_BUSY` with `Retry-After` |
-| `NODE_ENV` | `development` | `development`, `test` or `production` |
-| `PORT` | `3000` | API port inside the container |
-| `LOG_LEVEL` | `info` | pino level |
-| `JWT_ACCESS_SECRET` | generated | Secret of the access tokens: the .NET backend signs them and both backends verify them |
+| `JWT_ACCESS_SECRET` | generated | Secret of the access tokens: the .NET API signs and verifies them |
 | `JWT_ACCESS_SECRET_PREVIOUS` | empty | Only during a rotation: the key being retired. It still verifies the tokens already issued but nothing signs with it. At least 24 characters and different from the current one, or neither backend starts. See [rotating the access token key](runbook.md#rotating-the-access-token-key) |
 | `JWT_REFRESH_PEPPER` | generated | Pepper for the HMAC-SHA256 hash of refresh tokens. Only the .NET backend reads it (it serves the sign-in, the renewal and the guest sessions); it must have at least 24 characters or the service does not start |
 | `MFA_ENCRYPTION_KEY` | generated | Key that encrypts the second-factor secrets of the staff in the database. Only the .NET backend reads it; it must have at least 24 characters or the service does not start. Losing it makes every enrolled secret unreadable, so every staff account would have to set the second factor up again |
@@ -36,7 +33,6 @@ All configuration comes from environment variables, validated with zod at start-
 | `CSP_MODE` | `enforce` | How the edge sends the Content-Security-Policy: `enforce` or `report-only` ([ADR-0041](../adr/0041-content-security-policy-enforced.md)) |
 | `ACCESS_TOKEN_MINUTES` | `15` | Access token lifetime in minutes (.NET backend) |
 | `REFRESH_TOKEN_DAYS` | `7` | Refresh token lifetime in days, also the `Max-Age` of its cookie (.NET backend) |
-| `CORS_ORIGINS` | `http://localhost:8080` | Comma-separated allow-list |
 | `APP_PUBLIC_URL` | `http://localhost:8080` | Public shop URL. The .NET backend marks the session cookie `Secure` when it is `https` |
 | `JOBS_ENABLED` | `true` | `false` stops this instance from running the background jobs (the other replicas keep running them) |
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry in the .NET API (10 to 3600) |

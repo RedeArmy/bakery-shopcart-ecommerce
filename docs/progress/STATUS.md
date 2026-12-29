@@ -1,24 +1,16 @@
 # Status
 
-Last update: 26 December 2026.
+Last update: 29 December 2026.
 
 This page says where the project is today. What happened on each day is in the pull requests and in the git history; the reasons are in the [decision log](decision-log.md) and the [ADRs](../adr/README.md).
 
 ## Where the project stands
 
-ShopCart began as a two-phase challenge, delivered in November 2026. Since 15 December it is a personal project, with no external deadline, and the work is the move of the backend from Express and stored procedures to .NET 10 and EF Core ([ADR-0032](../adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)).
+ShopCart began as a two-phase challenge, delivered in November 2026. Since 15 December it is a personal project, with no external deadline, and the work has been the move of the backend from Express and stored procedures to .NET 10 and EF Core ([ADR-0032](../adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)).
 
-The move is slice by slice: both backends run side by side and nginx sends each route to the one that owns it.
+The backend is now all .NET: nginx sends it the whole API, the webhooks and the probes, and the Express backend is no longer in the repository.
 
-| Served by .NET | Still in Express |
-|---|---|
-| Sign-in, second factor, accounts, addresses | `GET /admin/system/version` and `/reconciliation` |
-| Catalogue, branches, inventory, coupons | `GET /admin/dashboard/export` (Excel and PDF) |
-| Cart, checkout, orders, returns | |
-| Every payment: deposit, cash, card, refunds, expiry | |
-| Dashboard reports and the audit log | |
-
-The database still holds the schema, the constraints, the triggers and the procedures of what Express serves and of the jobs, the idempotency store and the retention purge.
+The database still holds the schema, the constraints, the triggers, the views and the procedures that no code of the application calls any more, some of them still used by tests as the reference. The migration runner is still in Node (`db/runner`).
 
 ## Last closed
 
@@ -28,7 +20,7 @@ After it, [PR 167](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/16
 
 ## Next
 
-The order is in the [roadmap](ROADMAP.md): platform and scale (phase 7), then closure (phase 8).
+The order is in the [roadmap](ROADMAP.md): platform and scale (phase 7), then the rest of the closure (phase 8): the migrator in .NET, and the retirement of the procedures and of tSQLt.
 
 ## Open points
 

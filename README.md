@@ -4,7 +4,7 @@
 
 Plataforma de comercio electrónico de nivel productivo para una pastelería, construida para el **Tech Challenge 360 · Reto ShopCart (Grupo Pentandra)**. Incluye catálogo, carrito, cupones, checkout con reserva de existencias durante 15 minutos, pago por **depósito bancario** simulado de punta a punta (comprobante, revisión, rechazo y reintento), pedidos y devoluciones, tablero de ventas y bitácora de auditoría.
 
-**Stack:** SQL Server 2022 · **.NET 10 + EF Core** y, mientras dura la migración, Node 26 + Express con procedimientos almacenados · React 18 + TypeScript. El enunciado original exigía solo Express y procedimientos; el proyecto nació como ese reto y desde diciembre de 2026 es un proyecto personal.
+**Stack:** SQL Server 2022 · **.NET 10 + EF Core** (Node 26 para el ejecutor de migraciones y las herramientas) · React 18 + TypeScript. El enunciado original exigía solo Express y procedimientos; el proyecto nació como ese reto y desde diciembre de 2026 es un proyecto personal.
 
 **Estado:** el reto se entregó completo en noviembre de 2026. Ahora el backend se está moviendo a .NET, corte por corte; qué sirve cada uno está en [STATUS](docs/progress/STATUS.md) y lo que sigue en el [ROADMAP](docs/progress/ROADMAP.md).
 
@@ -39,11 +39,11 @@ Los nueve módulos del enunciado están construidos de punta a punta: la base de
 | RF-08 Tablero y reportes | Completo, con sus gráficas en el frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Bitácora | Completo | [Modelo de datos](docs/database/er-diagram.md) |
 
-Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 170 de base de datos (tSQLt), 4 escenarios de concurrencia con conexiones reales, 5 flujos HTTP contra SQL Server y más de 550 pruebas unitarias.
+Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 170 de base de datos (tSQLt), 4 escenarios de concurrencia con conexiones reales y más de 550 pruebas unitarias.
 
 ## 3. Arquitectura
 
-Dos monolitos modulares detrás del mismo nginx mientras dura la migración ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): el borde envía toda la API, los avisos y las sondas al backend .NET. Express sigue en el repositorio hasta que se retire, pero ya no recibe solicitudes.
+Un monolito modular en .NET detrás de nginx ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): el borde le envía toda la API, los avisos y las sondas.
 
 ```mermaid
 flowchart LR
@@ -55,7 +55,7 @@ flowchart LR
   M[db-migrate<br/>V/R/S runner] --> DB
 ```
 
-**Cómo está organizado.** En .NET cada contexto de `dotnet/src/Contexts/` tiene un corte vertical por funcionalidad ([README de .NET](dotnet/README.md)). Express conserva su código, con la regla `presentation → application → domain ← infrastructure` que `dependency-cruiser` verifica en CI, hasta el paso que lo elimina.
+**Cómo está organizado.** Cada contexto de `dotnet/src/Contexts/` tiene un corte vertical por funcionalidad ([README de .NET](dotnet/README.md)), y las pruebas de arquitectura verifican en CI que no se conozcan entre sí.
 
 Ejemplo, `POST /api/v1/orders/{id}/payment/attempts`: el corte `Features/CreateDepositAttempt` del contexto Payments toma el usuario del token y resume su llave de idempotencia, y `Infrastructure/DepositAttempts` abre el nuevo intento de pago en una sola transacción. Las reglas que protegen los datos siguen además en `CHECK`, índices únicos y triggers.
 
@@ -264,10 +264,9 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 
 | Qué se prueba | Comando |
 |---|---|
-| Unitarias del backend, del runner y de los scripts | `npm test` |
+| Unitarias del frontend, del runner y de los scripts | `npm test`; las del backend, con `dotnet test` en `dotnet/` |
 | 170 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
 | 4 escenarios de concurrencia con conexiones reales | `npm run sql:concurrency` |
-| Flujos HTTP contra SQL Server (5) | `npm run test:integration -w backend`, con el servidor de pruebas migrado ([comandos](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
 | Cobertura de procedimientos por pruebas (14 de 14) | `npm run sql:coverage` |
 | Tiempos de listados y reportes con 50 000 pedidos | `npm run sql:bench` |
 
@@ -279,7 +278,6 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 | `npm run lint` | ESLint, Prettier, cspell, ortografía británica, sincronía de README y nombres SQL |
 | `npm run typecheck` | Verificación de tipos |
 | `npm test` | Pruebas unitarias de todos los paquetes |
-| `npm run arch:check` | Reglas de dependencias y su autoprueba |
 | `npm run db:migrate` / `db:verify` / `seed` | Migraciones, verificación de deriva y cuentas de demostración |
 | `npm run sql:lint` / `sql:test` / `sql:coverage` | Lint SQL, pruebas tSQLt y cobertura de procedimientos |
 | `npm run sql:test:up` / `sql:test:down` | Levanta y apaga el SQL Server desechable de las pruebas |
@@ -317,7 +315,6 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 | Ruta | Contenido |
 |---|---|
 | `dotnet/` | Backend .NET 10: un corte vertical por funcionalidad, con sus pruebas |
-| `backend/` | API Express + TypeScript, con lo que aún no se ha migrado |
 | `frontend/` | React 18 + Vite + Tailwind |
 | `db/` | Migraciones `V`, objetos `R`, semillas `S`, pruebas tSQLt, banco de rendimiento, lint y runner |
 | `docker/`, `docker-compose.yml` | nginx, inicialización de SQL Server y perfiles |
@@ -330,7 +327,7 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 
 ## 14. Estado del proyecto
 
-**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración a .NET** ya cubre la identidad, el catálogo, el carrito, el checkout, los pedidos, todos los pagos y las lecturas del tablero; la exportación del tablero y el estado del sistema, lo último que respondía Express, también, y falta retirar su código. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 77 migraciones.
+**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración del backend a .NET** terminó: Express ya no está en el repositorio. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 77 migraciones.
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)).
 

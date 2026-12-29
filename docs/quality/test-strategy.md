@@ -15,18 +15,17 @@
 
 ## Money guard rails
 
-Property tests with `fast-check` (allocation sums, parts within one cent, `Base + Vat = Total`, round trips, refunds close exactly), golden values from the [worked example](../database/money-handling.md#worked-example-cent-by-cent), and half-even vectors shared by the SQL, TypeScript and C# tests.
+Property tests with `fast-check` (allocation sums, parts within one cent, `Base + Vat = Total`, round trips, refunds close exactly), golden values from the [worked example](../database/money-handling.md#worked-example-cent-by-cent), and half-even vectors shared by the SQL and C# tests.
 
 ## Where tests live
 
 | Path | Content |
 |---|---|
 | `dotnet/tests` | Kernel, architecture and acceptance tests; `ShopCart.Host.Tests/ReferenceProcedures` keeps retired procedures for comparison |
-| `backend/tests` | Unit and integration tests of Express, and the contract checker (`support/contract.ts`) |
 | `frontend/tests` | Vitest and Playwright |
 | `db/tests` | tSQLt classes, concurrency, benchmark and coverage scripts |
 | `tools/scripts/tests` | Spelling, README and figure checks |
 
 ## Telemetry used by tests and operations
 
-Both backends log JSON with redaction and carry the `requestId` into `AuditLog.IDCorrelation`.
+The .NET API logs with redaction and carries the `requestId` into `AuditLog.IDCorrelation`.

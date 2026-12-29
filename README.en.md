@@ -4,7 +4,7 @@
 
 A production-grade e-commerce platform for a bakery, built for the **Tech Challenge 360 · ShopCart Challenge (Grupo Pentandra)**. It has a catalogue, a cart, coupons, a checkout that reserves the stock for 15 minutes, a **bank deposit** payment simulated end to end (proof, review, rejection and retry), orders and returns, a sales dashboard and an audit log.
 
-**Stack:** SQL Server 2022 · **.NET 10 + EF Core** and, while the move lasts, Node 26 + Express with stored procedures · React 18 + TypeScript. The original brief required Express and procedures only; the project began as that challenge and has been a personal one since December 2026.
+**Stack:** SQL Server 2022 · **.NET 10 + EF Core** (Node 26 for the migration runner and the tooling) · React 18 + TypeScript. The original brief required Express and procedures only; the project began as that challenge and has been a personal one since December 2026.
 
 **Status:** the challenge was delivered complete in November 2026. The backend is now moving to .NET, slice by slice; what each one serves is in [STATUS](docs/progress/STATUS.md) and what comes next in the [ROADMAP](docs/progress/ROADMAP.md).
 
@@ -39,11 +39,11 @@ The nine modules of the brief are built end to end: the database, the backend an
 | RF-08 Dashboard and reports | Complete, with its charts in the frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Audit log | Complete | [Data model](docs/database/er-diagram.md) |
 
-The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 170 for the database (tSQLt), 4 concurrency scenarios with real connections, 5 HTTP flows against SQL Server and more than 550 unit tests.
+The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 170 for the database (tSQLt), 4 concurrency scenarios with real connections and more than 550 unit tests.
 
 ## 3. Architecture
 
-Two modular monoliths behind the same nginx while the move lasts ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): the edge sends the whole API, the webhooks and the probes to the .NET backend. Express stays in the repository until it is removed, but receives no requests.
+A modular monolith in .NET behind nginx ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): the edge sends it the whole API, the webhooks and the probes.
 
 ```mermaid
 flowchart LR
@@ -55,7 +55,7 @@ flowchart LR
   M[db-migrate<br/>V/R/S runner] --> DB
 ```
 
-**How it is organised.** In .NET each context in `dotnet/src/Contexts/` has one vertical slice per feature ([.NET README](dotnet/README.md)). Express keeps its code, with the rule `presentation → application → domain ← infrastructure` that `dependency-cruiser` checks in CI, until the step that removes it.
+**How it is organised.** Each context in `dotnet/src/Contexts/` has one vertical slice per feature ([.NET README](dotnet/README.md)), and the architecture tests check in CI that they do not know each other.
 
 Example, `POST /api/v1/orders/{id}/payment/attempts`: the `Features/CreateDepositAttempt` slice of the Payments context takes the user from the token and hashes their idempotency key, and `Infrastructure/DepositAttempts` opens the new payment attempt in a single transaction. The rules that protect the data also stay in `CHECK` constraints, unique indexes and triggers.
 
@@ -264,10 +264,9 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 
 | What is tested | Command |
 |---|---|
-| Unit tests of the backend, the runner and the scripts | `npm test` |
+| Unit tests of the frontend, the runner and the scripts | `npm test`; those of the backend, with `dotnet test` in `dotnet/` |
 | 170 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
 | 4 concurrency scenarios with real connections | `npm run sql:concurrency` |
-| HTTP flows against SQL Server (5) | `npm run test:integration -w backend`, with the test server migrated ([commands](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
 | Procedure coverage by tests (14 of 14) | `npm run sql:coverage` |
 | Timings of lists and reports with 50,000 orders | `npm run sql:bench` |
 
@@ -279,7 +278,6 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 | `npm run lint` | ESLint, Prettier, cspell, British spelling, README synchronisation and SQL file names |
 | `npm run typecheck` | Type checking |
 | `npm test` | Unit tests of every package |
-| `npm run arch:check` | Dependency rules and their self-test |
 | `npm run db:migrate` / `db:verify` / `seed` | Migrations, drift verification and demo accounts |
 | `npm run sql:lint` / `sql:test` / `sql:coverage` | SQL lint, tSQLt tests and procedure coverage |
 | `npm run sql:test:up` / `sql:test:down` | Starts and stops the throwaway SQL Server of the tests |
@@ -317,7 +315,6 @@ The rule for when each method is offered is in [payments/availability-rule](docs
 | Path | Content |
 |---|---|
 | `dotnet/` | .NET 10 backend: one vertical slice per feature, with its tests |
-| `backend/` | Express + TypeScript API, with what has not moved yet |
 | `frontend/` | React 18 + Vite + Tailwind |
 | `db/` | `V` migrations, `R` objects, `S` seeds, tSQLt tests, performance benchmark, lint and runner |
 | `docker/`, `docker-compose.yml` | nginx, SQL Server initialisation and profiles |
@@ -330,7 +327,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Project status
 
-**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; the dashboard export and the system state, the last things Express answered, too, and its code is still to be removed. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 77 migrations.
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move of the backend to .NET** is done: Express is no longer in the repository. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 77 migrations.
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 

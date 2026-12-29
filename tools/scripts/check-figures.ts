@@ -2,13 +2,7 @@
 // Falla si una cifra de los README (pruebas, procedimientos, operaciones de la API...) ya no coincide con el repositorio.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  checkFigures,
-  countIntegrationFlows,
-  countOperations,
-  countPostman,
-  countTsqltTests,
-} from './lib/figures.js';
+import { checkFigures, countOperations, countPostman, countTsqltTests } from './lib/figures.js';
 import type { FigureRule } from './lib/figures.js';
 
 const SPANISH = 'README.md';
@@ -37,16 +31,6 @@ const rules: FigureRule[] = [
       /(\d{1,5}) de base de datos \(tSQLt\)/,
       /(\d{1,5}) for the database \(tSQLt\)/,
     ).concat(both(/(\d{1,5}) pruebas de base de datos/, /(\d{1,5}) database tests/)),
-  },
-  {
-    label: 'HTTP flows',
-    actual: countIntegrationFlows(read('backend/tests/integration/api.test.ts')),
-    patterns: both(/(\d{1,5}) flujos HTTP/, /(\d{1,5}) HTTP flows/).concat(
-      both(
-        /Flujos HTTP contra SQL Server \((\d{1,5})\)/,
-        /HTTP flows against SQL Server \((\d{1,5})\)/,
-      ),
-    ),
   },
   {
     label: 'stored procedures',

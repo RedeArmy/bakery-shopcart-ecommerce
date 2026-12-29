@@ -11,7 +11,7 @@ npm run down
 
 `npm run up` creates `.env` from `.env.example` with generated local secrets when it is missing, builds the images and waits until the services are healthy. The stack is published at `http://localhost:8080` (`EDGE_PORT`).
 
-Default services: `db` (SQL Server 2022), `db-migrate` (the migration runner: applies the pending migrations, objects and seeds, and aligns the application login; it exits when done), `backend`, `frontend` and `nginx`. Optional profiles:
+Default services: `db` (SQL Server 2022), `db-migrate` (the migration runner: applies the pending migrations, objects and seeds, and aligns the application login; it exits when done), `dotnet-api`, `frontend` and `nginx`. Optional profiles:
 
 ```bash
 docker compose --profile quality up -d
@@ -47,11 +47,11 @@ This deletes the SQL Server data and the payment proofs volumes.
 | `db-migrate` stops with `SEED_ADMIN_PASSWORD is empty` (or the operator or customer one) | `SEED_DEMO_DATA` is `true` but the password was not generated. Run `npm run up`: it completes an older `.env` without touching its other values |
 | A test account does not accept its password | The account was created with an earlier password: the seed never overwrites an existing account. Run `docker compose down --volumes` and `npm run up` to create the accounts again with the passwords in `.env` |
 | `db:verify` says `does not have READ_COMMITTED_SNAPSHOT on` | The database was created or restored without the option. Run `npm run db:migrate`: it waits up to 30 seconds for the other sessions and applies it |
-| `/health/ready` answers 503 with `schema: outdated` | The database is behind the code. Run `docker compose run --rm db-migrate` (or `npm run db:migrate`); the backend recovers on the next probe without a restart. The log line `Database schema is behind the application` carries the current and required versions |
+| `/health/ready` answers 503 with `schema: outdated` | The database is behind the code. Run `docker compose run --rm db-migrate` (or `npm run db:migrate`); the .NET API recovers on the next probe without a restart. The log line `Database schema is behind the application` carries the current and required versions |
 | `/health/ready` answers 503 with `schema: unknown` | The version could not be read: the database is down or does not answer in 2 seconds, or the account lacks the grant of `V0077`. The reason is in the log of `dotnet-api` |
-| The backend cannot log in after `.env` was regenerated | Run `docker compose run --rm db-migrate`: the runner sets the application login to the password in `.env` on every run |
+| The .NET API cannot log in after `.env` was regenerated | Run `docker compose run --rm db-migrate`: the runner sets the application login to the password in `.env` on every run |
 | `db-migrate` reports `MIGRATION_DRIFT` or `OBJECT_VERSION_NOT_RAISED` | A migration was edited after it was applied, or an object changed without a higher header version. Revert the edit and write a new migration, or raise the version ([versioning](../database/versioning.md)) |
-| `backend` restarts | Check `npm run logs`; an invalid environment variable makes the process stop with the variable name |
+| `dotnet-api` restarts | Check `docker compose logs dotnet-api`; a missing or invalid setting makes the process stop and names it |
 | Checksum differences on Windows | Line endings. `.gitattributes` forces LF; run `git add --renormalize .` |
 | A container is unhealthy with `Connection refused` | Alpine resolves `localhost` to IPv6 while nginx listens on IPv4. Health checks use `127.0.0.1` |
 | Port 8080 in use | Change `EDGE_PORT` in `.env` |
@@ -62,30 +62,19 @@ This deletes the SQL Server data and the payment proofs volumes.
 The `images` job fails when an image has a high or critical vulnerability with a published fix, and the restore of .NET fails for a vulnerable NuGet package. CI also runs every Monday on `main`, so a new advisory shows without a pull request. To reproduce an image finding:
 
 ```bash
-docker build --file backend/Dockerfile --tag shopcart-scan/backend .
-bash tools/scripts/scan-image.sh shopcart-scan/backend
+docker build --file dotnet/Dockerfile --tag shopcart-scan/dotnet .
+bash tools/scripts/scan-image.sh shopcart-scan/dotnet
 ```
 
 Fix it by rebuilding (`apk upgrade` takes the current patches), raising the base image or raising the package. If it cannot be fixed, record it in `.trivyignore.yaml` with a reason and an expiry date ([ADR-0039](../adr/0039-vulnerability-scans-in-ci.md)).
 
 ## Reading the log
 
-Neither backend writes a credential to its log. The Express logger and the console of the .NET API redact the authorization header, cookies, the Recurrente keys and signature, passwords, tokens, recovery codes and the configuration secrets, and show `[REDACTED]` where the value was ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)). If you see `[REDACTED]` where you expected a harmless value, a name on the list matched it: it is the safe side of a false positive.
+The console of the .NET API redacts the authorization header, cookies, the Recurrente keys and signature, passwords, tokens, recovery codes and the configuration secrets, and shows `[REDACTED]` where the value was ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)). If you see `[REDACTED]` where you expected a harmless value, a name on the list matched it: it is the safe side of a false positive.
 
-The .NET API writes `info: Category[event]` followed by the message, and a request is logged by the framework when it starts and finishes. Search it with `docker compose logs dotnet-api`, not with the JSON filters below.
+The .NET API writes `info: Category[event]` followed by the message, and the framework logs a request when it starts and when it finishes, with its status and duration. Read it with `docker compose logs dotnet-api`. The `X-Request-Id` header of a response and the `requestId` of an error body are the same value.
 
-The backend writes one JSON line per request when it ends, with the message `request`:
-
-| Field | Meaning |
-|---|---|
-| `method`, `route` | The route as a module declared it (`/api/v1/orders/:id`), never the real address: identifiers and the query string do not reach the log, and every call of one route groups together. An address that no route attended is `unmatched` |
-| `status`, `durationMs` | The answer and how long it took. A `5xx` is logged at `error`, a `4xx` at `warn` and the rest at `info`; the health probes are at `debug` so they do not fill the log |
-| `requestId` | The same value as the `X-Request-Id` header of the response and the `requestId` of an error body: it ties the three together |
-| `userId` | Who made the call, when there was a session |
-
-To find the slow calls: `docker compose logs backend | grep '"msg":"request"'` and look at `durationMs`. The first calls after the database starts are slow by nature (SQL Server compiles each procedure the first time and loads the time zone data); a few seconds there is normal, the same route staying slow is not.
-
-The backend warms the database up with a trivial query when it connects and again every minute, so that restarting SQL Server does not leave the first customer paying for the time zone data (`Database warm-up finished` at `info`, `Database warm-up failed` at `warn` while the database is unreachable).
+The first calls after the database starts are slow by nature (SQL Server compiles each query the first time and loads the time zone data); a few seconds there is normal, the same route staying slow is not.
 
 ## Jobs and locks
 
@@ -152,14 +141,7 @@ COMMIT;
 
 ### Ownership of the proofs volume
 
-`proofs-init` runs before the .NET backend and gives the volume to the user of the .NET image (1654), including the files stored before the upload moved there. A backup restored into the volume needs the same owner: start the stack again, or run `docker compose run --rm proofs-init`.
-
-The Express image from before the move runs as user 1000 and can neither read nor write a volume in this state. If that change has to be reverted (a revert commit that keeps migration `V0063`), stop both backends and give the volume back while `proofs-init` still exists, before starting the reverted stack:
-
-```bash
-docker compose stop backend dotnet-api
-docker compose run --rm --no-deps proofs-init chown -R 1000:1000 /data/payment-proofs
-```
+`proofs-init` runs before the .NET API and gives the volume to the user of the .NET image (1654), including the files stored before the upload moved there. A backup restored into the volume needs the same owner: start the stack again, or run `docker compose run --rm proofs-init`.
 
 ### Orphan payment proofs
 
@@ -213,7 +195,7 @@ CROSS APPLY t.d.nodes('RingBufferTarget/event[@name="xml_deadlock_report"]') AS 
 ORDER BY occurred_at DESC;
 ```
 
-A deadlock victim is retried twice by the backend (`executeProcedure`) with a short random delay, so one deadlock in the log is normal and a stream of them is a defect to report with its graph.
+A deadlock victim is retried by the .NET API (the retry strategy of EF Core), and answers 503 `SERVICE_BUSY` if it cannot, so one deadlock in the log is normal and a stream of them is a defect to report with its graph.
 
 Row versions live in `tempdb`. Watch them if a transaction stays open for a long time:
 
@@ -302,4 +284,4 @@ The TLS terminator in front of this nginx must send `X-Forwarded-Proto: https`; 
 
 Tag with SemVer, build the images with the same tag, and keep `info.version` in the OpenAPI document aligned. Rollbacks are forward-only: ship a compensating migration.
 
-Deploy `edge` with the backends, for example with `docker compose up -d --build`. The nginx routes live in its image, so a new backend behind an old edge answers `404` to every route that moved from Express to .NET.
+Deploy `edge` with the .NET API, for example with `docker compose up -d --build`. The nginx routes live in its image, so a new backend behind an old edge does not receive the routes that the old edge sends elsewhere.

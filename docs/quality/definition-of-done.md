@@ -5,7 +5,7 @@ A change is done when every applicable item below is true.
 ## For every change
 
 - [ ] `npm run lint` passes (ESLint, Prettier, cspell en-GB, British spelling, README sync, SQL file names).
-- [ ] `npm run typecheck`, `npm run api:check`, `npm test` and `npm run arch:check` pass; for .NET, `dotnet format --verify-no-changes` and `dotnet test`.
+- [ ] `npm run typecheck`, `npm run api:check` and `npm test` pass; for .NET, `dotnet format --verify-no-changes` and `dotnet test`.
 - [ ] British English everywhere except code comments, which are Spanish and explain the why.
 - [ ] No secrets, no `.env`, no uploaded files in the commit; `gitleaks` is clean.
 - [ ] Conventional Commit message in English; small, readable commits.

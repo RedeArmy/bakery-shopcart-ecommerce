@@ -12,11 +12,9 @@ All of them run on every pull request, on `main` and weekly, and all are require
 | `typecheck` | `tsc` and `npm run api:check` (the generated client matches the contract) |
 | `unit` | Vitest suites |
 | `dotnet` | Build, format and every .NET test, with SQL Server |
-| `architecture` | `npm run arch:check`, including the deliberate-violation self-test |
 | `sql-lint`, `sql-tests` | SQL names and versions; migrate from scratch, `db:verify`, tSQLt, concurrency, coverage |
-| `integration` | Express HTTP flows against SQL Server |
 | `e2e` | The whole stack and the Playwright suite |
-| `compose-validate`, `images` | Compose configuration; build and Trivy scan of the five images |
+| `compose-validate`, `images` | Compose configuration; build and Trivy scan of the four images |
 | `secrets`, `audit` | `gitleaks` over the history; dependency audit |
 | `sonarcloud` | Analysis and quality gate |
 | `windows-smoke` | Install, unit tests and `sql:lint` on Windows |
@@ -35,5 +33,4 @@ npm run lint
 npm run typecheck
 npm run api:check
 npm test
-npm run arch:check
 ```

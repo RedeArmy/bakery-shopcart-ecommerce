@@ -6,9 +6,9 @@ export default defineConfig({
     environment: 'node',
     coverage: {
       provider: 'v8',
-      // Solo el código propio: los fixtures de arquitectura violan las reglas a propósito y no se miden
+      // Solo el código propio
       include: ['*.ts', 'lib/**/*.ts'],
-      exclude: ['arch-fixtures/**', 'tests/**', 'vitest.config.ts'],
+      exclude: ['tests/**', 'vitest.config.ts'],
     },
   },
 });

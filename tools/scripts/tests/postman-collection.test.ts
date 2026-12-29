@@ -34,7 +34,7 @@ const spec = parse(
 };
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
-/** "METHOD /ruta/:parámetro" de cada operación del contrato, igual que en openapi.test.ts. */
+/** "METHOD /ruta/:parámetro" de cada operación del contrato, igual que en openapi-contract.test.ts. */
 const specOperations = new Set(
   Object.entries(spec.paths).flatMap(([path, operations]) =>
     Object.keys(operations)
