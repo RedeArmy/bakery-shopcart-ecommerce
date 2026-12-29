@@ -15,7 +15,7 @@ namespace ShopCart.Orders;
 public static class OrdersModule
 {
     /// <summary>El rastreo es público: 10 por minuto por dirección, el límite que aplicaba Express (ADR-0030).</summary>
-    internal static readonly RateLimitPolicy TrackingPolicy = new("order-tracking", 10, TimeSpan.FromMinutes(1));
+    internal static readonly RateLimitPolicy TrackingPolicy = new("order-tracking", 10, TimeSpan.FromMinutes(1), Shared: true);
 
     public static IServiceCollection AddOrders(this IServiceCollection services, Func<IServiceProvider, string> connectionString)
     {

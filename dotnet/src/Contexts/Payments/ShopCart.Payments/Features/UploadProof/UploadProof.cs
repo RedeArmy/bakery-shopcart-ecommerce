@@ -70,7 +70,7 @@ internal static partial class UploadProofEndpoint
     private const string Field = "file";
 
     /// <summary>Cinco comprobantes por minuto y cuenta: cada uno escribe en disco.</summary>
-    private static readonly RateLimitPolicy Limit = new("proof-upload", 5, TimeSpan.FromMinutes(1), PerAccount: true);
+    private static readonly RateLimitPolicy Limit = new("proof-upload", 5, TimeSpan.FromMinutes(1), PerAccount: true, Shared: true);
 
     // Importe de la API: texto decimal con exactamente dos decimales (ADR-0020)
     [GeneratedRegex(@"^\d{1,16}\.\d{2}$", RegexOptions.ECMAScript)]

@@ -35,14 +35,18 @@ internal sealed class SharedHosts(string connectionString) : IAsyncDisposable
         new DatabaseApiFactory(connectionString, staffSecondFactor).WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<IRateLimitStore, FirstHitRateLimitStore>());
+            services.Replace(ServiceDescriptor.Singleton<ISharedRateLimitStore, FirstHitRateLimitStore>());
             if (now is { } instant)
             {
                 services.AddSingleton<IClock>(new FixedClock(instant));
             }
         }));
 
-    private sealed class FirstHitRateLimitStore : IRateLimitStore
+    private sealed class FirstHitRateLimitStore : IRateLimitStore, ISharedRateLimitStore
     {
         public RateLimitHit Hit(string key, TimeSpan window, DateTimeOffset now) => new(1, now + window);
+
+        public Task<RateLimitHit> HitAsync(string key, TimeSpan window, DateTimeOffset now, CancellationToken cancellationToken) =>
+            Task.FromResult(Hit(key, window, now));
     }
 }

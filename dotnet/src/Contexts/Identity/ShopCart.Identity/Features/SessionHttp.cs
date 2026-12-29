@@ -20,7 +20,7 @@ public sealed record SessionResponse(string AccessToken, string RefreshToken, in
 internal static class AuthenticationLimits
 {
     /// <summary>El inicio de sesión y el alta comparten el contador: quien prueba contraseñas no gana intentos registrándose.</summary>
-    public static readonly RateLimitPolicy Attempts = new("authentication", 5, TimeSpan.FromMinutes(1));
+    public static readonly RateLimitPolicy Attempts = new("authentication", 5, TimeSpan.FromMinutes(1), Shared: true);
 
     public static readonly RateLimitPolicy Refresh = new("refresh", 20, TimeSpan.FromMinutes(1));
 }

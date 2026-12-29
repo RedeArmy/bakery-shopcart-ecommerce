@@ -97,7 +97,7 @@ internal sealed partial class CreateCardCheckoutHandler(
 internal static class CreateCardCheckoutEndpoint
 {
     /// <summary>Cada solicitud sin cobro guardado llama al proveedor.</summary>
-    private static readonly RateLimitPolicy Limit = new("card-checkout", 10, TimeSpan.FromMinutes(1), PerAccount: true);
+    private static readonly RateLimitPolicy Limit = new("card-checkout", 10, TimeSpan.FromMinutes(1), PerAccount: true, Shared: true);
 
     public static void Map(RouteGroupBuilder group) =>
         group.MapPost("/orders/{id}/payment/checkout", async (
