@@ -1385,26 +1385,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/system/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * State of the background jobs in the instance that answers
-         * @description Each job takes a database lock, so only one replica runs it at a time; this reports what THIS instance did (runs, skipped turns, failures, last counts).
-         */
-        get: operations["adminGetJobs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/system/reconciliation": {
         parameters: {
             query?: never;
@@ -2346,25 +2326,6 @@ export interface components {
             userName?: string | null;
             /** Format: date-time */
             createdAt?: string;
-        };
-        JobStatus: {
-            /** @example reconcileAmounts */
-            name: string;
-            intervalMs: number;
-            running: boolean;
-            runs: number;
-            skipped: number;
-            failures: number;
-            consecutiveFailures: number;
-            /** Format: date-time */
-            lastStartedAt?: string | null;
-            /** Format: date-time */
-            lastFinishedAt?: string | null;
-            lastDurationMs?: number | null;
-            /** @enum {string|null} */
-            lastOutcome?: "Ran" | "Skipped" | "Failed" | null;
-            lastCounts?: Record<string, never> | null;
-            lastError?: string | null;
         };
         ReconciliationRow: {
             /** @enum {string} */
@@ -5377,29 +5338,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemVersion"];
-                };
-            };
-            401: components["responses"]["Unauthorised"];
-            403: components["responses"]["Forbidden"];
-            429: components["responses"]["TooManyRequests"];
-        };
-    };
-    adminGetJobs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStatus"][];
                 };
             };
             401: components["responses"]["Unauthorised"];
