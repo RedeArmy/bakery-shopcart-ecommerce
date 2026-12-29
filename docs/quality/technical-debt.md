@@ -12,11 +12,11 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 420 tests |
-| Express API | The dashboard export, the `admin/system` routes and the reconciliation job |
+| .NET API | Every write and every payment route. 1 424 tests |
+| Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 73 migrations, 15 procedures, 8 functions |
-| Jobs | Expiry of unpaid orders and reservations, card reconciliation, data purges and proof sweep in .NET; amount reconciliation in Node |
+| Database | SQL Server, 74 migrations, 14 procedures, 8 functions |
+| Jobs | All of them in .NET |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
 
@@ -39,7 +39,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
 | TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
 | TD-29 | **A password hash is slow.** About 300 ms each with little load and about 10 sign-ins a second on 4 CPUs, with and without the cap of SEC-10. The cause was not investigated. | M | `Argon2idPasswordHasher`, the load test of PR 180 | Profile it; compare another Argon2id library with the same parameters. |
-| TD-30 | **The .NET jobs have no state to read.** `/admin/system/jobs` lists only the Express reconciliation; the rest report in the log and have no metric. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
+| TD-30 | **The .NET jobs have no state to read.** They report in the log and have no metric; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 
 ## 3. Debt the next phases will create
@@ -47,7 +47,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Id | Future debt | Risk if ignored | Phase that settles it |
 |---|---|---|---|
 | FD-03 | **No outbox.** Notifications need to be atomic with the change that causes them. | Lost or double messages once there is a consumer. | Build it with the first consumer. |
-| FD-04 | **One job still runs in Node:** the reconciliation of amounts and inventory. | It stops the day Express is switched off and nobody learns that the figures do not match. | **7**, before **8**. |
 | FD-05 | **Retiring procedures retires their tests.** | Edge cases that only tSQLt covered disappear without notice. | A test file is deleted only when its equivalent passes. |
 | FD-10 | **Invariants held by the database.** Closing the move removes the last programs. | A rule enforced today by a procedure is silently lost. | **8.** List each one and give it a constraint, an index or a tested rule. |
 | FD-11 | **Two replicas need more than the job lock:** the rate limit (TD-04) and the proof volume, which is local to one host. | A second instance behaves differently from the first. | **7.** Object storage for proofs, shared limit. |
@@ -128,7 +127,7 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | **7 · Platform and scale**: the last Node job, shared limit, object storage | TD-04, TD-06, FD-04, FD-11 |
+| 1 | **7 · Platform and scale**: shared limit, object storage | TD-04, TD-06, FD-11 |
 | 2 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
 | 3 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
@@ -169,7 +168,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | TD-25, TD-26 (staff search) | Order lines and reservations take a constant number of round trips, and the staff search counts and pages in one pass, comparing in upper case byte by byte. p50 on 50 000 orders: starting the checkout of 50 lines from about 240 to 90 ms, confirming it from about 300 to 145 ms, the search from about 150 to between 65 and 95 ms with one pass; the comparison then took its query from about 100 to between 34 and 54 ms in SQL Server. With eight buyers of 20 lines at once, starting went from about 590 to 225 ms. | `OrderPlacer`, `ReservationWriter`, `ListOrders` |
 | SEC-02 | The edge sends `Strict-Transport-Security` when the TLS terminator in front says the request came over HTTPS. | `nginx.conf`, `csp.spec.ts` |
 | SEC-10 | At most one Argon2id hash per processor runs at a time (19 MiB each); a sign-in or a registration that waits five seconds for its turn is answered 503 `SERVICE_BUSY` with `Retry-After`. | `HashingGate`, `HashingGateTests` |
-| FD-04 (purges and sweep) | The data purges and the sweep of orphan proofs run in .NET; Express no longer mounts the proofs volume. The amount reconciliation is still open. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), `V0072`, `V0073` |
+| FD-04 | Every background job runs in .NET: the data purges, the sweep of orphan proofs and the reconciliation of amounts and inventory. `/admin/system/jobs` and the Express job runner are gone. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), `V0072`, `V0073`, `V0074` |
 
 Worked without an id, after the phases:
 

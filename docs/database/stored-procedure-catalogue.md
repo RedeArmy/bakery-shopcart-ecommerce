@@ -19,7 +19,7 @@ The objects of the database, grouped by module, with what was retired and why. E
 | Orders (RF-07) | No procedures left: every order operation is served by the .NET backend (V0050, V0052, V0054 and V0070) |
 | Dashboard (RF-08) | **Built:** `SP_Dashboard_Summary`, `SP_Dashboard_SalesByPeriod`, `SP_Dashboard_SalesByCategory`, `SP_Dashboard_TopProducts` (the draft called it `TopTenProducts`; it takes a limit), `SP_Dashboard_DataVersion` (one cheap row, a text that changes when the orders, payments, returns, products or categories change; the backend uses it to know whether a cached report is still valid). The abandoned carts are served only by the .NET backend (V0060) |
 | Audit (RF-09) | `SP_Audit_Record` (built, internal use); the log is read by the .NET backend (V0024 retired `SP_Audit_Query`) |
-| Jobs | **Built:** `SP_Jobs_ReconcileAmounts`, `SP_Reconciliation_List`. The expiry of unpaid orders and abandoned holds and the data purges run in the .NET backend (V0073) |
+| Jobs | **Built:** `SP_Reconciliation_List`. Every background job runs in the .NET backend (V0074 retired `SP_Jobs_ReconcileAmounts`) |
 | System | `SP_System_GetSchemaVersion` (built, `R0100`), `SP_System_ListObjectVersions` (built), `SP_System_WarmUp` (built, `R0102`; the backend calls it once at start-up so that the first time zone conversion, which takes seconds, is not paid by the first checkout) |
 
 ## Views and functions
