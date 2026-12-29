@@ -37,6 +37,7 @@ internal sealed partial class RefreshTokenPurge(
             """, cancellationToken));
         if (purged > 0)
         {
+            ShopCartMetrics.PurgedRows.Add(purged, new KeyValuePair<string, object?>("data", "refresh_tokens"));
             Purged(log, purged);
         }
     }

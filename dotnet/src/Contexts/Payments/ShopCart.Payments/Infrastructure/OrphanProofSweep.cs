@@ -53,6 +53,7 @@ internal sealed partial class OrphanProofSweep(
 
         if (orphans.Count > MaximumOrphans)
         {
+            ShopCartMetrics.FailedJobItems.Add(orphans.Count, new KeyValuePair<string, object?>("job", nameof(OrphanProofSweep)));
             TooMany(log, orphans.Count);
             return;
         }
@@ -64,6 +65,7 @@ internal sealed partial class OrphanProofSweep(
 
         if (orphans.Count > 0)
         {
+            ShopCartMetrics.PurgedRows.Add(orphans.Count, new KeyValuePair<string, object?>("data", "orphan_proofs"));
             Removed(log, orphans.Count);
         }
     }

@@ -12,7 +12,7 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 440 tests |
+| .NET API | Every write and every payment route. 1 441 tests |
 | Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 76 migrations, 14 procedures, 8 functions |
@@ -36,7 +36,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
 | TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
-| TD-30 | **The .NET jobs have no state to read.** Only the cart purge publishes a metric and the rest only report in the log; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 
 ## 3. Debt the next phases will create
@@ -177,6 +176,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | SEC-11 | The application account no longer deletes from the six tables the purges clean: it deletes through views that hold only the expired rows, with the periods of `Configuration`, which it cannot write, and the clock of the database. Refresh tokens and webhooks are fully covered. For idempotency keys, carts and reservations the account can still change the columns that decide the expiry and delete afterwards, so it protects against a wrong statement and not against whoever controls the account. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `V0076`, `PurgeJobTests` |
 | TD-29 | Argon2id runs in `libsodium` through `NSec.Cryptography` instead of the managed `Konscious`, with the same parameters and format; the hashes that Express stored still verify. On 4 CPUs a hash outside the application takes 28 ms instead of 89, and the production image answers about 45 to 53 sign-ins a second instead of 19 to 21 (one run of 25 seconds a level, load generator on the same machine, so indicative). A stored hash with more than one lane or a salt other than 16 bytes no longer verifies; neither backend ever wrote one. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `Argon2idPasswordHasher`, `SignInTests` |
 | TD-33 | The retention rules are written once: the purge jobs delete what the `VW_Purge_*` views hold, and no longer read the periods from `Configuration` themselves. The cart purge locks by key the rows the view names and asks the view again with them locked. | `CartRetentionPurge`, `PurgeJobTests` |
+| TD-30 | Every background job publishes its runs by outcome and how long they took, the items a run could not handle, and every purge what it removed. | `RecurringJob`, `ShopCartMetrics`, `JobMetricsTests` |
 
 Worked without an id, after the phases:
 

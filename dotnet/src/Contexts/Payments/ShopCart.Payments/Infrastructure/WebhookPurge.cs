@@ -29,6 +29,7 @@ internal sealed partial class WebhookPurge(
             $"DELETE TOP ({batches.Size}) FROM dbo.VW_Purge_ReceivedWebhooks", cancellationToken));
         if (purged > 0)
         {
+            ShopCartMetrics.PurgedRows.Add(purged, new KeyValuePair<string, object?>("data", "webhooks"));
             Purged(log, purged);
         }
     }

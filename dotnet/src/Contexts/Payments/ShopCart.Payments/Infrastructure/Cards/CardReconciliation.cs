@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using ShopCart.Payments.Domain;
 using ShopCart.PersistenceKernel;
 using ShopCart.SharedKernel;
+using ShopCart.WebKernel;
 
 namespace ShopCart.Payments.Infrastructure.Cards;
 
@@ -31,14 +33,17 @@ internal sealed partial class CardReconciliation(
         using var timer = new PeriodicTimer(every);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
+            var started = Stopwatch.GetTimestamp();
             try
             {
                 await RunAsync(stoppingToken);
+                ShopCartMetrics.RecordRun(nameof(CardReconciliation), succeeded: true, started);
             }
 #pragma warning disable CA1031 // un fallo de una vuelta se registra y la siguiente lo vuelve a intentar
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
 #pragma warning restore CA1031
             {
+                ShopCartMetrics.RecordRun(nameof(CardReconciliation), succeeded: false, started);
                 Failed(log, exception);
             }
         }
@@ -88,6 +93,7 @@ internal sealed partial class CardReconciliation(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
 #pragma warning restore CA1031
         {
+            ShopCartMetrics.FailedJobItems.Add(1, new KeyValuePair<string, object?>("job", nameof(CardReconciliation)));
             NotReconciled(log, charge.PaymentId, exception);
         }
     }

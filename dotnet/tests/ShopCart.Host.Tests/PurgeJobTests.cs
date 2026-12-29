@@ -136,11 +136,13 @@ public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IAsyncLife
         await KeyAsync($"{mark}-old", expiresInHours: -1);
         await KeyAsync($"{mark}-new", expiresInHours: 1);
         using var host = new DatabaseApiFactory(database.ConnectionString);
+        using var measurements = new Measurements("shopcart.purge.deleted", "data", "idempotency_keys");
 
         await host.Services.GetRequiredService<IdempotencyPurge>().RunAsync(TestContext.Current.CancellationToken);
 
         (await CountAsync($"dbo.IdempotentRequests WHERE IdempotencyKey = N'{mark}-old'")).ShouldBe(0);
         (await CountAsync($"dbo.IdempotentRequests WHERE IdempotencyKey = N'{mark}-new'")).ShouldBe(1);
+        measurements.Total.ShouldBeGreaterThanOrEqualTo(1);
     }
 
     [Theory]
