@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Fixed
+
+- No log copies a query string any more: the .NET API writes the route template of each request, and the nginx of the edge and of the frontend drop query strings, so customer emails from order tracking and panel searches stay out of the logs ([ADR-0038](docs/adr/0038-log-redaction-in-the-dotnet-backend.md)).
+
 ### Changed
 
 - The backend moves from Express and stored procedures to .NET 10 and EF Core, slice by slice ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)). The current state is in [STATUS](docs/progress/STATUS.md).

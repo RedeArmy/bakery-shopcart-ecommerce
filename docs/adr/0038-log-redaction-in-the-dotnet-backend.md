@@ -27,6 +27,15 @@ The Express logger has a list of fields it never writes: the authorization heade
 - Each log line costs a few regular expressions. The service logs one line per request at most and the expressions are linear with a timeout, which the volume does not notice.
 - Anything that writes outside the console (an OpenTelemetry log exporter, if one is added) has to go through the same redactor; today there is none.
 
+## Personal data in addresses (added 2026-12-29)
+
+Order tracking (`GET /orders/track?orderNumber=&email=`) and the searches of the panel carry customer emails in the query string. The framework's `Request starting/finished` lines, the access and error logs of the edge and the access log of the frontend server all wrote them. The list above covers credentials, not personal data, so these are kept out at the source instead:
+
+- `Microsoft.AspNetCore.Hosting.Diagnostics` is raised to `Warning` and `AccessLogMiddleware` writes one line per request with the route template, as Express did.
+- Both nginx servers log the path and the referrer without their query strings, and keep only critical failures in the error log, whose format cannot be changed. The price is that upstream errors are read from the status and upstream fields of the access log.
+
+Masking the `email` name in `LogRedactor` was discarded: it leaves `search=` and any future parameter exposed, and hides addresses in messages where they are wanted.
+
 ## Alternatives considered
 
 - **`Microsoft.Extensions.Compliance.Redaction`:** the official approach, based on marking properties with attributes at the call site. It protects only what someone marked, which is the case that is already easy; the exposure here is what nobody marked.
