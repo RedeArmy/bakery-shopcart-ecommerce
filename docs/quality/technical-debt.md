@@ -12,7 +12,7 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 433 tests |
+| .NET API | Every write and every payment route. 1 437 tests |
 | Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 75 migrations, 14 procedures, 8 functions |
@@ -30,7 +30,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|---|
 | TD-26 | **The catalogue costs the whole set.** It counts and pages in two queries, `%text%` scans and the category tree is loaded on each filtered request. Measured: 11 to 14 ms with 120 products, 44 to 71 ms with 5 000. | L | `SearchProductsHandler` | Nothing while the catalogue is in the hundreds. Past that: one pass, and full-text or a prefix search. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
-| TD-06 | **Anonymous writes create rows.** Each new visitor token that sets a line creates a cart. The purge runs in .NET and logs what it deletes, but there is no metric. | M | `CartLinesWriter.CreateCart`, `CartRetentionPurge` | Cap creations per address per hour; publish the purge counts as metrics. |
 | TD-10 | **The .NET tests share one database** and clean up by hand, so they cannot run in parallel and a missed table breaks a later class. | M | `[Collection(SharedDatabase.Name)]` | A database per collection or `Respawn`, then parallel collections. |
 | TD-18 | **The card has never met the provider.** Built end to end and off; the shape of the webhook comes from documentation, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys, then SEC-08. |
 | TD-11 | **Secret scanner noise** from dummy literals in tests, answered by a growing allowlist. | L | `.gitleaks.toml` | Build such values at run time. |
@@ -38,7 +37,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
 | TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
 | TD-29 | **A password hash is slow.** About 300 ms each with little load and about 10 sign-ins a second on 4 CPUs, with and without the cap of SEC-10. The cause was not investigated. | M | `Argon2idPasswordHasher`, the load test of PR 180 | Profile it; compare another Argon2id library with the same parameters. |
-| TD-30 | **The .NET jobs have no state to read.** They report in the log and have no metric; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
+| TD-30 | **The .NET jobs have no state to read.** Only the cart purge publishes a metric and the rest only report in the log; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 
 ## 3. Debt the next phases will create
@@ -126,7 +125,7 @@ Done: the coarse limit stays in nginx, the in-process store is a `ConcurrentDict
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | **7 · Platform and scale**: object storage | TD-06, FD-11 |
+| 1 | **7 · Platform and scale**: object storage | FD-11 |
 | 2 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
 | 3 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
@@ -169,6 +168,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | SEC-10 | At most one Argon2id hash per processor runs at a time (19 MiB each); a sign-in or a registration that waits five seconds for its turn is answered 503 `SERVICE_BUSY` with `Retry-After`. | `HashingGate`, `HashingGateTests` |
 | FD-04 | Every background job runs in .NET: the data purges, the sweep of orphan proofs and the reconciliation of amounts and inventory. `/admin/system/jobs` and the Express job runner are gone. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), `V0072`, `V0073`, `V0074` |
 | TD-04 | The sensitive routes are limited by one count in the database for every replica, and the in-memory store no longer takes a lock or sweeps on every caller. The other routes are still counted by each replica. | `V0075`, `SharedRateLimitTests` |
+| TD-06 | A visitor without a cart counts against its address, 60 times an hour across the replicas, before a row can be created. The cart purge publishes what it deletes and the refusals are counted, as metrics of the `ShopCart` meter. | `CartCreationCap`, `CartCreationCapTests` |
 
 Worked without an id, after the phases:
 
