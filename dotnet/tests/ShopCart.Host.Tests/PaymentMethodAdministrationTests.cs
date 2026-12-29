@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// <c>SP_PaymentMethods_*</c> que reemplazan (bitácora incluida), con los códigos de error y la idempotencia de Express.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class PaymentMethodAdministrationTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class PaymentMethodAdministrationTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/payment-methods";
 

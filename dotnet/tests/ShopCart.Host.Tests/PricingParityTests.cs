@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// carritos y cupones al azar de una semilla fija. Mientras la creación del pedido siga en SQL las funciones son la referencia.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class PricingParityTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class PricingParityTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const int Scenarios = 400;
     private const string Clock = "2030-06-01T12:00:00";

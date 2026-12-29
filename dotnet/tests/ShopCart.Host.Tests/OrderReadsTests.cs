@@ -10,8 +10,7 @@ namespace ShopCart.Host.Tests;
 /// pruebas conserva como referencia) y SP_Orders_GetDetail).
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class OrderReadsTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class OrderReadsTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     // cspell:disable
     private const string Cleanup = """

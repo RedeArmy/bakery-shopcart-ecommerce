@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// que el inicio de sesión de Express puede verificar.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class RegisterUserTests(ShopCartDatabaseFixture database)
+public sealed class RegisterUserTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private const string Path = "/api/v1/auth/register";
     private const string Password = "una-clave-larga";

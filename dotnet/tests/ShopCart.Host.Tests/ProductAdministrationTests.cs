@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// reemplazan (bitácora incluida), con sus códigos de error.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class ProductAdministrationTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class ProductAdministrationTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/products";
 

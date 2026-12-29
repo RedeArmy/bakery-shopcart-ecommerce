@@ -11,8 +11,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>La purga de datos (antes <c>SP_Jobs_PurgeExpired</c>), ejecutada con la cadena de conexión del Host.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     // cspell:disable
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;

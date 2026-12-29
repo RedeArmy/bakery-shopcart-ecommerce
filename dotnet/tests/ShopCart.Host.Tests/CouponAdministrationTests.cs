@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// procedimientos <c>SP_Coupons_*</c> que reemplazan (bitácora incluida), con sus códigos de error.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class CouponAdministrationTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class CouponAdministrationTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/coupons";
 

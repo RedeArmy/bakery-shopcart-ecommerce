@@ -8,8 +8,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>Contrato de <c>GET /api/v1/products/{id}</c>: la ficha de un producto con sus imágenes y variantes.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class GetProductTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class GetProductTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private readonly CatalogueData _data = new(database);
 

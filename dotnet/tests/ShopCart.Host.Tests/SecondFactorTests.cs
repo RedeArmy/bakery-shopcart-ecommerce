@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// segundo paso del inicio de sesión, los códigos de recuperación y cada caso que debe negarse, sobre la base de datos real.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class SecondFactorTests(ShopCartDatabaseFixture database)
+public sealed class SecondFactorTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private const string Password = "una-clave-larga";
     private const string LoginPath = "/api/v1/auth/login";

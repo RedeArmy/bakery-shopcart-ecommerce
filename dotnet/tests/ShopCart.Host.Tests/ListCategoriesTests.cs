@@ -8,8 +8,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>Contrato de <c>GET /api/v1/categories</c>: el árbol de categorías activas.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class ListCategoriesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class ListCategoriesTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/categories";
 

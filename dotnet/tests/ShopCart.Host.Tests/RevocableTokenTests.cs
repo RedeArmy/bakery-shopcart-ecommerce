@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// comprueba en las peticiones del personal y en las escrituras; las lecturas de un cliente siguen sin consultar la cuenta.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class RevocableTokenTests(ShopCartDatabaseFixture database)
+public sealed class RevocableTokenTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private const string StaffRead = "/api/v1/admin/branches";
     private const string Write = "/api/v1/addresses";

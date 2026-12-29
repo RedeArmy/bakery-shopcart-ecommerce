@@ -7,8 +7,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>Los contadores que comparten las réplicas, en <c>dbo.RateLimitWindows</c>.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class SharedRateLimitTests(ShopCartDatabaseFixture database)
+public sealed class SharedRateLimitTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
     private static readonly DateTimeOffset Start = new(2031, 1, 1, 12, 0, 0, TimeSpan.Zero);

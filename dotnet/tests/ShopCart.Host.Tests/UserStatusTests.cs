@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// reemplaza (sesiones revocadas, bloqueo limpio y bitácora incluidos), con los códigos de error de Express.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class UserStatusTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class UserStatusTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/users";
 

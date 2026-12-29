@@ -8,8 +8,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>El tope de carritos de visitante que una dirección puede abrir por hora.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class CartCreationCapTests(ShopCartDatabaseFixture database)
+public sealed class CartCreationCapTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     [Fact]
     public async Task A_new_visitor_over_the_cap_is_refused_and_counted()

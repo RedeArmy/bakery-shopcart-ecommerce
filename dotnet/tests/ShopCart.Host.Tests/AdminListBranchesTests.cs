@@ -14,8 +14,7 @@ namespace ShopCart.Host.Tests;
 /// reglas que Express (HS256, emisor, caducidad sin holgura, rol) y que la lectura devuelve lo mismo que el procedimiento que reemplaza.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class AdminListBranchesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class AdminListBranchesTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/branches";
 

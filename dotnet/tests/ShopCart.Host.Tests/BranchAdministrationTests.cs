@@ -11,8 +11,7 @@ namespace ShopCart.Host.Tests;
 /// reemplazan (bitácora incluida), con los códigos de error de Express.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class BranchAdministrationTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class BranchAdministrationTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/branches";
 

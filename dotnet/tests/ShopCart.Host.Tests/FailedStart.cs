@@ -24,7 +24,7 @@ internal static class FailedStart
             ("JWT_REFRESH_PEPPER", TestTokens.Pepper),
             ("MFA_ENCRYPTION_KEY", TestTokens.MfaKey),
             ("BREACHED_PASSWORD_CHECK", "off"),
-            ("PAYMENT_PROOFS_DIR", DatabaseApiFactory.ProofsDirectory),
+            ("PAYMENT_PROOFS_DIR", Path.Combine(Path.GetTempPath(), "shopcart-proofs-tests", "startup")),
             ("JOBS_ENABLED", "false"),
         ];
         string[] arguments = [.. valid.Concat(settings).Select(setting => $"--{setting.Key}={setting.Value}")];

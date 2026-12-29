@@ -15,8 +15,7 @@ namespace ShopCart.Host.Tests;
 /// <c>SP_Users_*</c> y <c>SP_Tokens_*</c>. Responde y deja la base como ellos, con los mismos códigos de error.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class SignInTests(ShopCartDatabaseFixture database)
+public sealed class SignInTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private const string Path = "/api/v1/auth/login";
     private const string Password = "una-clave-larga";

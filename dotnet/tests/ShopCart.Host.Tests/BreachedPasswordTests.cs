@@ -15,8 +15,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>El alta rechaza las contraseñas filtradas (ADR-0040). El servicio de Have I Been Pwned se simula: aquí no se sale a internet.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class BreachedPasswordTests(ShopCartDatabaseFixture database)
+public sealed class BreachedPasswordTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private const string Password = "una-clave-filtrada";
 

@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// público no ve, aparece aquí.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class AdminCatalogueReadsTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class AdminCatalogueReadsTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private readonly CatalogueData _data = new(database);
 

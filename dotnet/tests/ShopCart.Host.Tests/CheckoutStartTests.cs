@@ -11,8 +11,7 @@ namespace ShopCart.Host.Tests;
 /// SP_Inventory_ReserveStock, que la base de pruebas conserva como referencia, y se prueba con solicitudes simultáneas.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class CheckoutStartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class CheckoutStartTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/checkout/start";
 

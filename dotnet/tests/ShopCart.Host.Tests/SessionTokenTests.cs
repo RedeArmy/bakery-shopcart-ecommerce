@@ -15,8 +15,7 @@ namespace ShopCart.Host.Tests;
 /// y el cierre de sesión, que antes eran <c>SP_Tokens_Rotate</c> y <c>SP_Tokens_RevokeFamily</c>.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class SessionTokenTests(ShopCartDatabaseFixture database)
+public sealed class SessionTokenTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private const string Refresh = "/api/v1/auth/refresh";
     private const string Logout = "/api/v1/auth/logout";
