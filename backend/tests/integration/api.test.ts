@@ -159,14 +159,7 @@ describe.skipIf(!configured)('API against a real SQL Server', () => {
     expect(list(version.body, 'objects').length).toBeGreaterThan(20);
   });
 
-  it('runs the jobs against the database and reports their state', async () => {
-    expect((await container.jobs.runNow('reconcileAmounts')).lastOutcome).toBe('Ran');
-
-    expect((await get(customer, '/admin/system/jobs')).status).toBe(403);
-    const jobs = await get(administrator, '/admin/system/jobs');
-    const names = (jobs.body as Json[]).map((job) => job['name']);
-    expect(names).toEqual(['reconcileAmounts']);
-    expect(num((jobs.body as Json[])[0], 'runs')).toBeGreaterThanOrEqual(1);
+  it('lists the reconciliation discrepancies', async () => {
     const reconciliation = await get(administrator, '/admin/system/reconciliation');
     expect(reconciliation.status).toBe(200);
     expect((reconciliation.body as Json[]).filter((row) => row['source'] === 'Amounts')).toEqual(

@@ -39,10 +39,10 @@ The body is always `{ "error": { "code", "message", "details", "requestId" } }`,
 | `CardReconciliation` | .NET | `CARD_RECONCILE_SECONDS` | `Job:ReconcileCards` | Asks the provider about card payments that are not confirmed, four at a time; the failure of one does not stop the rest |
 | `RefreshTokenPurge`, `CartRetentionPurge`, `WebhookPurge` | .NET | `JOB_PURGE_HOURS` | `Job:PurgeRefreshTokens`, `Job:PurgeCarts`, `Job:PurgeWebhooks` | Delete what is past its retention, in batches |
 | `IdempotencyPurge` | .NET | `JOB_PURGE_HOURS` | none | Deletes the expired idempotency keys |
-| `reconcileAmounts` | Express | `JOB_RECONCILE_HOURS` | `Job:ReconcileAmounts` | `SP_Jobs_ReconcileAmounts`: any discrepancy writes an audit entry and logs an error |
+| `AmountReconciliation` | .NET | `JOB_RECONCILE_HOURS` | `Job:ReconcileAmounts` | Any discrepancy of amounts or inventory writes an audit entry and logs an error |
 | `OrphanProofSweep` | .NET | `JOB_PURGE_HOURS` | `Job:SweepProofs` | Removes stored proofs that no payment uses |
 
-A locked job runs under a session `sp_getapplock` with no wait: a second replica skips its turn. It is a session lock, not a transaction lock, so that one failing order does not undo the rest; if the process dies, SQL Server releases it. `JOBS_ENABLED=false` turns the jobs off ([configuration reference](../operations/configuration-reference.md)). `GET /admin/system/jobs` lists only the Express job; the .NET jobs report what they did in the log.
+A locked job runs under a session `sp_getapplock` with no wait: a second replica skips its turn. It is a session lock, not a transaction lock, so that one failing order does not undo the rest; if the process dies, SQL Server releases it. `JOBS_ENABLED=false` turns the jobs off ([configuration reference](../operations/configuration-reference.md)). The jobs report what they did in the log.
 
 ## Idempotency
 

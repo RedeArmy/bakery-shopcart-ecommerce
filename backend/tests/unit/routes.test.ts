@@ -163,7 +163,7 @@ describe('administration routes', () => {
     const { repository } = fake({
       systemVersion: { schemaVersion: 11, objects: [] },
     });
-    const app = appWith(createAuditRouter(kit, repository, '0.1.0', () => []));
+    const app = appWith(createAuditRouter(kit, repository, '0.1.0'));
     expect((await request(app).get('/admin/system/version').set(as('2:Operator'))).status).toBe(
       403,
     );
@@ -172,16 +172,11 @@ describe('administration routes', () => {
     ).toEqual({ app: '0.1.0', schemaVersion: 11, objects: [] });
   });
 
-  it('shows the state of the jobs and the current reconciliation discrepancies to an administrator only', async () => {
-    const status = [{ name: 'reconcileAmounts', runs: 3, lastOutcome: 'Ran' }] as never;
+  it('shows the current reconciliation discrepancies to an administrator only', async () => {
     const { repository, calls } = fake({
       reconciliation: [{ source: 'Amounts', check: 'RefundsExceedPayment', entityKey: '9' }],
     });
-    const app = appWith(createAuditRouter(kit, repository, '0.1.0', () => status));
-    expect((await request(app).get('/admin/system/jobs').set(as('2:Operator'))).status).toBe(403);
-    expect((await request(app).get('/admin/system/jobs').set(as('1:Administrator'))).body).toEqual(
-      status,
-    );
+    const app = appWith(createAuditRouter(kit, repository, '0.1.0'));
     expect((await request(app).get('/admin/system/reconciliation')).status).toBe(401);
     const found = await request(app)
       .get('/admin/system/reconciliation?limit=5')

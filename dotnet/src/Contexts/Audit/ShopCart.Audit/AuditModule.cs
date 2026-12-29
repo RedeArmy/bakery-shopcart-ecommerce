@@ -17,12 +17,16 @@ public static class AuditModule
     /// <summary>Consultar la bitácora: 30 por minuto por cuenta, el límite que antes aplicaba Express (docs/api/conventions.md).</summary>
     internal static readonly RateLimitPolicy QueryPolicy = new("audit", 30, TimeSpan.FromMinutes(1), PerAccount: true);
 
-    /// <param name="connectionString">Cadena de la base de ShopCart, resuelta al primer uso; la cuenta de la aplicación solo lee <c>AuditLog</c> y el nombre de <c>Users</c>.</param>
+    /// <param name="connectionString">Cadena de la base de ShopCart, resuelta al primer uso; la consulta solo lee <c>AuditLog</c> y el nombre de <c>Users</c>.</param>
     public static IServiceCollection AddAudit(this IServiceCollection services, Func<IServiceProvider, string> connectionString)
     {
         services.AddDbContext<AuditDbContext>((provider, options) => options
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddDbContext<ReconciliationDbContext>((provider, options) => options
+            .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
+        services.AddSingleton<AmountReconciliation>();
+        services.AddHostedService(provider => provider.GetRequiredService<AmountReconciliation>());
         return services.AddScoped<IQueryHandler<QueryAuditLogQuery, PagedResult<AuditEntryResponse>>, QueryAuditLogHandler>();
     }
 

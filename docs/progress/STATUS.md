@@ -12,9 +12,9 @@ The move is slice by slice: both backends run side by side and nginx sends each 
 
 | Served by .NET | Still in Express |
 |---|---|
-| Sign-in, second factor, accounts, addresses | `GET /admin/system/version`, `/jobs` and `/reconciliation` |
+| Sign-in, second factor, accounts, addresses | `GET /admin/system/version` and `/reconciliation` |
 | Catalogue, branches, inventory, coupons | `GET /admin/dashboard/export` (Excel and PDF) |
-| Cart, checkout, orders, returns | The jobs that purge, reconcile and sweep orphan proofs |
+| Cart, checkout, orders, returns | |
 | Every payment: deposit, cash, card, refunds, expiry | |
 | Dashboard reports and the audit log | |
 

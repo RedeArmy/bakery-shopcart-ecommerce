@@ -30,13 +30,6 @@ const envSchema = z
     JWT_ACCESS_SECRET: z.string().min(24),
     // En una rotación, la llave que se retira: sigue verificando los tokens ya emitidos y se quita al pasar su vida (15 minutos)
     JWT_ACCESS_SECRET_PREVIOUS: z.preprocess(blankToUndefined, z.string().min(24).optional()),
-
-    // Trabajo de fondo (conciliación). Un valor vacío del .env significa "el predeterminado"
-    JOBS_ENABLED: z.preprocess(blankToUndefined, z.stringbool().default(true)),
-    JOB_RECONCILE_HOURS: z.preprocess(
-      blankToUndefined,
-      z.coerce.number().int().min(1).max(168).default(24),
-    ),
   })
   .refine((env) => env.JWT_ACCESS_SECRET_PREVIOUS !== env.JWT_ACCESS_SECRET, {
     path: ['JWT_ACCESS_SECRET_PREVIOUS'],

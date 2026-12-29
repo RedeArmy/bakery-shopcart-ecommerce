@@ -95,8 +95,8 @@ The expiry jobs, the data purges and the proof sweep run inside the .NET API; th
 |---|---|
 | `unpaid orders expired` or `abandoned reservations released` at `info` (.NET) | Normal: unpaid orders were cancelled and stock returned |
 | `The order ... could not be expired` or `The job ... failed` at `error` (.NET), repeated | That order, or the database, needs attention. The job tries again at its next turn |
-| `Job failed` at `error`, repeated | Express jobs: the procedure raised an error (usually the database was unreachable). The job stays scheduled; read `GET /admin/system/jobs` for `lastError` and `consecutiveFailures` |
-| `Reconciliation found discrepancies` at `error` | Money or stock does not add up. Read `GET /admin/system/reconciliation` and the audit log entry of module `Reconciliation` before anything else |
+| `A background job failed; it runs again on the next turn` at `error`, repeated | A job raised an error (usually the database was unreachable). The job stays scheduled; the exception is in the same entry |
+| `Reconciliation found` money or inventory discrepancies at `error` | Money or stock does not add up. Read `GET /admin/system/reconciliation` and the audit log entry of module `Reconciliation` before anything else |
 | Reservations never expire | `JOBS_ENABLED=false`, or the process cannot reach the database. Restart the .NET API with the jobs on: it runs them 5 seconds after starting |
 
 To stop the jobs of one instance (for example while restoring a backup) set `JOBS_ENABLED=false` and restart it; the other replicas keep running them.

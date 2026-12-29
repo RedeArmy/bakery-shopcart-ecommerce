@@ -27,16 +27,6 @@ describe('environment validation', () => {
     ).toBe(true);
   });
 
-  it('configures the jobs: enabled by default, blank means default and the limits are enforced', () => {
-    const defaults = loadEnv(baseEnv);
-    expect([defaults.JOBS_ENABLED, defaults.JOB_RECONCILE_HOURS]).toEqual([true, 24]);
-    const blank = loadEnv({ ...baseEnv, JOBS_ENABLED: '', JOB_RECONCILE_HOURS: ' ' });
-    expect([blank.JOBS_ENABLED, blank.JOB_RECONCILE_HOURS]).toEqual([true, 24]);
-    expect(loadEnv({ ...baseEnv, JOBS_ENABLED: 'false' }).JOBS_ENABLED).toBe(false);
-    expect(loadEnv({ ...baseEnv, JOB_RECONCILE_HOURS: '30' }).JOB_RECONCILE_HOURS).toBe(30);
-    expect(() => loadEnv({ ...baseEnv, JOB_RECONCILE_HOURS: '0' })).toThrow(/JOB_RECONCILE_HOURS/);
-  });
-
   it('fails fast when a required variable is missing', () => {
     expect(() => loadEnv({})).toThrow(/DB_APP_USER/);
   });

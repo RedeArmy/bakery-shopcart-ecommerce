@@ -175,7 +175,6 @@ Responses answer **429** with the standard error, `Retry-After` and `RateLimit-L
 | `GET/POST /admin/bank-accounts`, `PUT /admin/bank-accounts/{id}` | Administrator | 1 | The seed provides them |
 | `GET /admin/refunds?status=Pending`, `PATCH /admin/refunds/{id}` | Administrator | 1 | Orphan payments and returns to refund |
 | `GET /admin/system/version` | Administrator | 1 | App, schema and procedure versions |
-| `GET /admin/system/jobs` | Administrator | 1 | State of each background job **in the instance that answers** |
 | `GET /admin/system/reconciliation` | Administrator | 1 | Current money and inventory discrepancies; empty when everything adds up |
 | `GET /health/live`, `/health/ready` | Public | 1 | `ready` checks the database and schema version |
 

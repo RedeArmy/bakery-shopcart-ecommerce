@@ -117,6 +117,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0071 | `V0071__grant_the_deposit_account_to_the_dotnet_role.sql` | Grant the deposit account to the .NET role | Security | Low | Draft |
 | V0072 | `V0072__grant_the_purges_to_the_dotnet_role.sql` | Grant the data purges to the .NET role | Security | Medium | Draft |
 | V0073 | `V0073__retire_the_purge_procedures.sql` | Retire the purge procedures | Objects | Medium | Draft |
+| V0074 | `V0074__retire_the_reconciliation_job_procedure.sql` | Retire the reconciliation job procedure | Objects | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1476,6 +1477,21 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Compatibility | Deploy both backends of the same version |
 | Rollback | Recreate the objects from the git history |
 
+### V0074: Retire the reconciliation job procedure
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0074__retire_the_reconciliation_job_procedure.sql` |
+| SHA-256 | `30a4a4dcad0024ebe68aeb24d0008a325537013399ef43e04ce7356f6dd8f70f` |
+| Description | The reconciliation of amounts and inventory runs in the .NET backend |
+| Objects created, altered or dropped | Drops `SP_Jobs_ReconcileAmounts`. `R0061` and `R0062` grant `SELECT` on the two reconciliation views to `shopcart_reader` |
+| Key rules | No other caller of the procedure is left |
+| Depends on | V0073 |
+| Data migration | None |
+| Online impact | An Express instance of the previous version would fail its reconciliation job |
+| Compatibility | Deploy both backends of the same version |
+| Rollback | Recreate the object from the git history |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1586,4 +1602,5 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
 | 27 December 2026 | V0071 added: the .NET role records the account of a deposit | Eder Yafeth Garcia Quiroa |
+| 28 December 2026 | V0074 added: the reconciliation in .NET, its procedure retired | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0072 and V0073 added: the data purges and the proof sweep for the .NET role, and their procedures retired | Eder Yafeth Garcia Quiroa |

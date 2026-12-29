@@ -39,7 +39,7 @@ The nine modules of the brief are built end to end: the database, the backend an
 | RF-08 Dashboard and reports | Complete, with its charts in the frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Audit log | Complete | [Data model](docs/database/er-diagram.md) |
 
-The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 174 for the database (tSQLt), 4 concurrency scenarios with real connections, 5 HTTP flows against SQL Server and more than 550 unit tests.
+The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 170 for the database (tSQLt), 4 concurrency scenarios with real connections, 5 HTTP flows against SQL Server and more than 550 unit tests.
 
 ## 3. Architecture
 
@@ -61,7 +61,7 @@ flowchart LR
 
 Example, `POST /api/v1/orders/{id}/payment/attempts`: the `Features/CreateDepositAttempt` slice of the Payments context takes the user from the token and hashes their idempotency key, and `Infrastructure/DepositAttempts` opens the new payment attempt in a single transaction. The rules that protect the data also stay in `CHECK` constraints, unique indexes and triggers.
 
-The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **97 operations**:
+The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **96 operations**:
 
 | Module | Operations | Module | Operations |
 |---|---|---|---|
@@ -70,7 +70,7 @@ The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml
 | Cart | 6 | Inventory | 3 |
 | Addresses | 3 | Coupons | 4 |
 | Checkout | 3 | Users | 2 |
-| Audit log and system | 4 | Dashboard | 5 |
+| Audit log and system | 3 | Dashboard | 5 |
 | Health | 2 | Branches | 5 |
 | Payment methods | 4 | | |
 
@@ -114,7 +114,7 @@ The brief leaves some decisions open on purpose. These are the positions taken; 
 
 ## 6. Data model and lifecycle
 
-The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 41 tables, 15 stored procedures, 8 table functions, 6 views and 11 triggers. Summary of the main relationships:
+The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 41 tables, 14 stored procedures, 8 table functions, 6 views and 11 triggers. Summary of the main relationships:
 
 ```mermaid
 erDiagram
@@ -260,17 +260,17 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 
 ## 8. How to verify the delivery
 
-**With the Postman collection.** Its 38 requests are the fewest that prove the delivery, and the first folder that matters is **authentication**: it registers a customer, signs in, reads the profile, rejects a missing token and a wrong password, and checks the rotation of the refresh token. The others go through the catalogue, the cart, the coupons, the checkout with its idempotency, the ownership of data, the order lifecycle and the audit log. The table of what each folder proves is in the [Postman README](docs/api/postman/README.md) and the map of each criterion to its test in the [acceptance criteria map](docs/quality/acceptance-criteria-map.md). To explore the 97 operations, import `docs/api/openapi/openapi.yaml` in Postman: it generates one request per operation.
+**With the Postman collection.** Its 38 requests are the fewest that prove the delivery, and the first folder that matters is **authentication**: it registers a customer, signs in, reads the profile, rejects a missing token and a wrong password, and checks the rotation of the refresh token. The others go through the catalogue, the cart, the coupons, the checkout with its idempotency, the ownership of data, the order lifecycle and the audit log. The table of what each folder proves is in the [Postman README](docs/api/postman/README.md) and the map of each criterion to its test in the [acceptance criteria map](docs/quality/acceptance-criteria-map.md). To explore the 96 operations, import `docs/api/openapi/openapi.yaml` in Postman: it generates one request per operation.
 
 **With the automated tests.** The database and concurrency tests run against a throwaway SQL Server:
 
 | What is tested | Command |
 |---|---|
 | Unit tests of the backend, the runner and the scripts | `npm test` |
-| 174 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
+| 170 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
 | 4 concurrency scenarios with real connections | `npm run sql:concurrency` |
 | HTTP flows against SQL Server (5) | `npm run test:integration -w backend`, with the test server migrated ([commands](docs/quality/sql-testing-tsqlt.md#concurrency-http-and-performance-suites)) |
-| Procedure coverage by tests (15 of 15) | `npm run sql:coverage` |
+| Procedure coverage by tests (14 of 14) | `npm run sql:coverage` |
 | Timings of lists and reports with 50,000 orders | `npm run sql:bench` |
 
 ## 9. Commands
@@ -332,7 +332,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Project status
 
-**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 73 migrations.
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 74 migrations.
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 
