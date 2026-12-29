@@ -2,6 +2,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using ShopCart.Platform.Domain;
+using ShopCart.WebKernel;
 
 namespace ShopCart.Host.Infrastructure;
 
@@ -29,7 +30,7 @@ internal static class TelemetryConfiguration
             })
             .WithMetrics(metrics =>
             {
-                metrics.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation();
+                metrics.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddMeter(ShopCartMetrics.MeterName);
                 if (exportToCollector)
                 {
                     metrics.AddOtlpExporter();

@@ -31,7 +31,7 @@ internal sealed class SetItemHandler(CartLinesWriter writer, CartReader reader, 
 
 internal static class SetItemEndpoint
 {
-    public static void Map(RouteGroupBuilder group, RateLimitPolicy limit) =>
+    public static void Map(RouteGroupBuilder group, RateLimitPolicy limit, int cartsPerHour) =>
         group.MapPut("/cart/items/{variantId}", async (
                 HttpContext context,
                 string variantId,
@@ -72,6 +72,7 @@ internal static class SetItemEndpoint
             })
             .AllowAnonymousButValidateTheToken()
             .RequireRateLimit(limit)
+            .CapCartCreation(cartsPerHour)
             .RequireIdempotency(required: false)
             .WithName("setCartItem")
             .WithTags("Cart")
@@ -80,5 +81,6 @@ internal static class SetItemEndpoint
             .Produces<ApiErrorBody>(StatusCodes.Status400BadRequest)
             .Produces<ApiErrorBody>(StatusCodes.Status404NotFound)
             .Produces<ApiErrorBody>(StatusCodes.Status409Conflict)
-            .Produces<ApiErrorBody>(StatusCodes.Status422UnprocessableEntity);
+            .Produces<ApiErrorBody>(StatusCodes.Status422UnprocessableEntity)
+            .Produces<ApiErrorBody>(StatusCodes.Status429TooManyRequests);
 }
