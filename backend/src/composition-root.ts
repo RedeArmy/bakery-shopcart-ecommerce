@@ -5,7 +5,6 @@ import type { Env } from './platform/config/env.js';
 import { createExecutor } from './platform/db/executor.js';
 import { createSqlAccountState } from './platform/db/account-state.js';
 import { createSqlIdempotencyStore } from './platform/db/idempotency-store.js';
-import { createSqlJobs } from './platform/db/jobs-store.js';
 import { createDatabase } from './platform/db/pool.js';
 import type { Database } from './platform/db/pool.js';
 import { createWarmUp } from './platform/db/warm-up.js';
@@ -19,9 +18,6 @@ import { createReadiness } from './platform/http/readiness.js';
 import type { ReadinessReport } from './platform/http/readiness.js';
 import type { RouteKit } from './platform/http/route-kit.js';
 import { createIdempotency } from './platform/idempotency/idempotency.js';
-import { buildJobs } from './platform/jobs/job-definitions.js';
-import { createJobRunner } from './platform/jobs/job-runner.js';
-import type { JobRunner } from './platform/jobs/job-runner.js';
 import { createLogger } from './platform/logging/logger.js';
 import type { Logger } from './platform/logging/logger.js';
 import {
@@ -40,8 +36,6 @@ export interface Container {
   checkReadiness: () => Promise<ReadinessReport>;
   /** Calienta la base de datos; no falla nunca. La llama el gancho de conexión y main.ts la repite cada minuto */
   warmUp: () => Promise<void>;
-  /** Trabajos de fondo; main.ts los arranca y los detiene en el apagado */
-  jobs: JobRunner;
 }
 
 export interface ContainerOptions {
@@ -98,16 +92,9 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     role: requireRole,
   };
 
-  const jobs = createJobRunner({
-    jobs: buildJobs(createSqlJobs(execute), { reconcileEveryHours: env.JOB_RECONCILE_HOURS }),
-    logger,
-    clock,
-  });
-
   const routers = [
     createDashboardModule(kit).router,
-    createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown', () => jobs.status())
-      .router,
+    createAuditModule(kit, process.env['npm_package_version'] ?? 'unknown').router,
   ];
 
   const app = createApp({
@@ -116,5 +103,5 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     health: { checkReadiness },
     api: { routers, globalLimit: rateLimit(POLICIES.global) },
   });
-  return { app, logger, database, checkReadiness, warmUp, jobs };
+  return { app, logger, database, checkReadiness, warmUp };
 }

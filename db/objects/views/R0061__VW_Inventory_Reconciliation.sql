@@ -1,7 +1,8 @@
 /* =====================================================================
    Objeto   : dbo.VW_Inventory_Reconciliation
-   Version  : 1.1.0
-   Cambio   : 1.1.0: lo reservado se compara por variante que guarda la existencia y en unidades (cantidad de paquetes por unidades por paquete)
+   Version  : 1.2.0
+   Cambio   : 1.2.0: la lee el trabajo de conciliación del backend .NET con la cuenta de la aplicación
+              Antes: 1.1.0: lo reservado se compara por variante que guarda la existencia y en unidades (cantidad de paquetes por unidades por paquete)
               Antes: Primera versión: variantes cuyos contadores no cuadran con su libro o con sus reservas
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Nueva. Debe devolver CERO filas; cada fila es una discrepancia con su causa en Issue.
@@ -32,4 +33,7 @@ AS
     GROUP BY sv.IDStockHolder
   ) AS r ON r.IDStockHolder = v.IDVariant
   WHERE v.ReservedStock <> ISNULL(r.Held, 0);
+GO
+
+GRANT SELECT ON dbo.VW_Inventory_Reconciliation TO shopcart_reader;
 GO

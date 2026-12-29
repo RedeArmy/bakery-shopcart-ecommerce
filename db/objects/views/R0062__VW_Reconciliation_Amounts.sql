@@ -1,7 +1,8 @@
 /* =====================================================================
    Objeto   : dbo.VW_Reconciliation_Amounts
-   Version  : 1.1.0
-   Cambio   : 1.1.0: el reembolso de un cobro con otro importe devuelve lo recibido, que puede superar el pago
+   Version  : 1.2.0
+   Cambio   : 1.2.0: la lee el trabajo de conciliación del backend .NET con la cuenta de la aplicación
+              Antes: 1.1.0: el reembolso de un cobro con otro importe devuelve lo recibido, que puede superar el pago
               Antes: Primera versión: los controles de dinero de money-handling.md en una sola vista
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Nueva. Debe devolver CERO filas; cada fila es una discrepancia con su control en Check, la entidad en EntityKey y los
@@ -101,4 +102,7 @@ AS
   FROM dbo.Coupons AS c
   LEFT JOIN (SELECT IDCoupon, Used = COUNT(*) FROM dbo.CouponUsages WHERE IsVoided = 0 GROUP BY IDCoupon) AS u ON u.IDCoupon = c.IDCoupon
   WHERE c.UsageCount <> ISNULL(u.Used, 0);
+GO
+
+GRANT SELECT ON dbo.VW_Reconciliation_Amounts TO shopcart_reader;
 GO

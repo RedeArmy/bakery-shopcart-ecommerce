@@ -5,7 +5,6 @@
 // Códigos de salida: 0 todas las garantías se cumplen, 1 alguna falla, 2 error de la herramienta.
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import sql from 'mssql';
 
@@ -18,8 +17,6 @@ const MAX_CONNECTIONS = 110;
 const EMAIL_PATTERN = 'race-%@shopcart.test';
 const SKU_PATTERN = 'RACE-%';
 const CATEGORY_NAME = 'Concurrency fixture';
-const LOCK_RELEASE_TIMEOUT_MS = 10_000;
-const LOCK_RETRY_MS = 100;
 
 const failures: string[] = [];
 
@@ -336,58 +333,6 @@ async function scalar(pool: sql.ConnectionPool, query: string): Promise<number> 
   return result.recordset[0]?.Value ?? -1;
 }
 
-// Resultado de una ejecución del job de conciliación: 'error N' si falló, que en esta prueba nunca debe ocurrir
-async function runJob(pool: sql.ConnectionPool): Promise<string> {
-  try {
-    const result = await pool
-      .request()
-      .output('Outcome', sql.VarChar(10))
-      .execute('dbo.SP_Jobs_ReconcileAmounts');
-    return String(result.output['Outcome']);
-  } catch (error) {
-    return `error ${(error as { number?: number }).number ?? '?'}`;
-  }
-}
-
-// SQL Server libera el bloqueo de una conexión cerrada de forma asíncrona: durante un instante el job aún puede responder
-// Skipped. Solo ese resultado se reintenta, y hasta un plazo: si el bloqueo nunca se libera, la comprobación sigue fallando
-async function runJobOnceFree(pool: sql.ConnectionPool, deadline: number): Promise<string> {
-  const outcome = await runJob(pool);
-  if (outcome !== 'Skipped' || Date.now() >= deadline) return outcome;
-  await sleep(LOCK_RETRY_MS);
-  return runJobOnceFree(pool, deadline);
-}
-
-// El bloqueo de ejecución única: mientras otra conexión sostiene el del job, la llamada responde Skipped sin esperar; y si la conexión que lo sostenía muere sin soltarlo, SQL Server lo libera
-async function jobLock(pool: sql.ConnectionPool, settings: sql.config): Promise<void> {
-  console.log('\nthe job lock is held by another connection');
-  const take =
-    "DECLARE @r INT; EXEC @r = sys.sp_getapplock @Resource = N'Job:ReconcileAmounts', @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; IF @r < 0 THROW 50000, 'The test could not take the lock', 1;";
-  const holder = await new sql.ConnectionPool({ ...settings, pool: { min: 1, max: 1 } }).connect();
-  try {
-    await holder.request().batch(take);
-    check('a run while the lock is held is skipped without waiting', await runJob(pool), 'Skipped');
-
-    await holder
-      .request()
-      .batch(
-        "EXEC sys.sp_releaseapplock @Resource = N'Job:ReconcileAmounts', @LockOwner = N'Session';",
-      );
-    check('once the lock is released the job runs', await runJob(pool), 'Ran');
-
-    await holder.request().batch(take);
-    check('the lock is taken again', await runJob(pool), 'Skipped');
-  } finally {
-    // Cerrar la conexión SIN soltar el bloqueo: es lo que hace un proceso que muere
-    await holder.close();
-  }
-  check(
-    'the lock of a connection that died is released by SQL Server',
-    await runJobOnceFree(pool, Date.now() + LOCK_RELEASE_TIMEOUT_MS),
-    'Ran',
-  );
-}
-
 // Un escritor con una fila bloqueada no hace esperar a quien lee. Con READ_COMMITTED_SNAPSHOT el lector ve la última versión
 // confirmada; con el aislamiento por bloqueos esperaría a que el escritor termine, y un panel de control o el catálogo se
 // quedarían colgados detrás de cualquier transacción larga. El lector tiene un tiempo límite corto para que la falla sea clara.
@@ -467,7 +412,6 @@ async function main(): Promise<number> {
       () => ledgerEntries(pool),
       () => idempotencyRace(pool),
 
-      () => jobLock(pool, settings),
       () => readersDoNotWaitForWriters(pool, settings),
     ];
     await inSequence(scenarios, (scenario) => scenario());
