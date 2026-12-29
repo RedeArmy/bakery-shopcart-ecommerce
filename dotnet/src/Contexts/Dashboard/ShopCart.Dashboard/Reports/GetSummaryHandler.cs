@@ -4,7 +4,7 @@ using ShopCart.Dashboard.Infrastructure;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 
-namespace ShopCart.Dashboard.Features.GetSummary;
+namespace ShopCart.Dashboard.Reports;
 
 /// <summary>Lo mismo que <c>SP_Dashboard_Summary</c>: ventas del rango (pagadas y no canceladas, menos devoluciones) y tres contadores de hoy.</summary>
 internal sealed class GetSummaryHandler(DashboardDbContext database)

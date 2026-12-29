@@ -4,12 +4,15 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ShopCart.Dashboard.Domain;
+using ShopCart.Dashboard.Features.ExportReport;
 using ShopCart.Dashboard.Features.GetSalesByCategory;
 using ShopCart.Dashboard.Features.GetSalesByPeriod;
 using ShopCart.Dashboard.Features.GetSummary;
 using ShopCart.Dashboard.Features.GetTopProducts;
 using ShopCart.Dashboard.Features.ListAbandonedCarts;
 using ShopCart.Dashboard.Infrastructure;
+using ShopCart.Dashboard.Reports;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel.RateLimiting;
 
@@ -28,6 +31,7 @@ public static class DashboardModule
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         return services
+            .AddScoped<IQueryHandler<ExportReportQuery, Report>, ExportReportHandler>()
             .AddScoped<IQueryHandler<GetSummaryQuery, SummaryResponse>, GetSummaryHandler>()
             .AddScoped<IQueryHandler<GetSalesByPeriodQuery, IReadOnlyList<SalesPointResponse>>, GetSalesByPeriodHandler>()
             .AddScoped<IQueryHandler<GetSalesByCategoryQuery, IReadOnlyList<CategorySalesResponse>>, GetSalesByCategoryHandler>()
@@ -48,6 +52,7 @@ public static class DashboardModule
         GetSalesByCategoryEndpoint.Map(administration);
         GetTopProductsEndpoint.Map(administration);
         ListAbandonedCartsEndpoint.Map(administration);
+        ExportReportEndpoint.Map(administration);
         return routes;
     }
 }

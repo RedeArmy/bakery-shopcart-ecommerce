@@ -94,6 +94,6 @@ The 120 requests a minute per IP of the public catalogue are enforced in .NET, t
 
 - Warnings are errors, nullable references are on, and every package version lives in `Directory.Packages.props` with lock files.
 - A domain project never references a framework; the architecture tests and the compiler enforce it.
-- A feature slice never depends on another slice. Contexts talk through public contracts and domain events.
+- A feature slice never depends on another slice. A computation that two slices need lives beside `Features`, as the four reports of `Dashboard/Reports` that the screen reads and the export writes to a file. Contexts talk through public contracts and domain events.
 - Write the test first.
 - Adding a package means adding it to `Directory.Packages.props` and committing the regenerated `packages.lock.json` files.

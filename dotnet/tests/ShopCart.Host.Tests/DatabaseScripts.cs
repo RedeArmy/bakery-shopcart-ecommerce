@@ -31,6 +31,9 @@ internal static partial class DatabaseScripts
         return source[start..end];
     }
 
+    public static IEnumerable<int> MigrationNumbers() =>
+        Directory.GetFiles(Path.Combine(Root, "db", "migrations"), "V*.sql").Select(Number);
+
     public static string RepositoryFile(params string[] segments) => Path.Combine([Root, .. segments]);
 
     /// <summary>Parte un script en lotes por las líneas que solo dicen GO: CREATE PROCEDURE debe ser la primera sentencia de su lote.</summary>

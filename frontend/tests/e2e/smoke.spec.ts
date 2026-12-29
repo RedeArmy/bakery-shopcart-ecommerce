@@ -155,10 +155,15 @@ test('the accounts and the audit log of the administrator ask for a token', asyn
   expect(changeBody.error.requestId).toBe(change.headers()['x-request-id']);
 });
 
-test('the reports of the dashboard ask for a token and the export stays in Express', async ({
-  request,
-}) => {
-  const reports = ['summary', 'sales', 'sales-by-category', 'top-products', 'abandoned-carts'];
+test('the reports of the dashboard and their export ask for a token', async ({ request }) => {
+  const reports = [
+    'summary',
+    'sales',
+    'sales-by-category',
+    'top-products',
+    'abandoned-carts',
+    'export?format=pdf',
+  ];
   for (const report of reports) {
     const path = `/api/v1/admin/dashboard/${report}`;
     const response = await request.get(path);
@@ -167,11 +172,6 @@ test('the reports of the dashboard ask for a token and the export stays in Expre
     expect(body.error.code, path).toBe('UNAUTHENTICATED');
     expect(body.error.requestId, path).toBe(response.headers()['x-request-id']);
   }
-
-  // La exportación comparte la caché de los reportes en Express: su 401 no lleva la cabecera de versiones de .NET
-  const exported = await request.get('/api/v1/admin/dashboard/export?format=pdf');
-  expect(exported.status()).toBe(401);
-  expect(exported.headers()['api-supported-versions']).toBeUndefined();
 });
 
 // Express ya no tiene esta ruta: un 400 de validación en lugar de un 404 demuestra que el borde la envía al .NET

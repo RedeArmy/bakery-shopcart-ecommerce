@@ -3,7 +3,7 @@ using ShopCart.Dashboard.Domain;
 using ShopCart.Dashboard.Infrastructure;
 using ShopCart.SharedKernel;
 
-namespace ShopCart.Dashboard.Features.GetSalesByCategory;
+namespace ShopCart.Dashboard.Reports;
 
 /// <summary>
 /// Lo mismo que <c>SP_Dashboard_SalesByCategory</c>: la categoría es la congelada en la línea, así que un producto movido de categoría no

@@ -3,7 +3,7 @@ using ShopCart.Dashboard.Domain;
 using ShopCart.Dashboard.Infrastructure;
 using ShopCart.SharedKernel;
 
-namespace ShopCart.Dashboard.Features.GetTopProducts;
+namespace ShopCart.Dashboard.Reports;
 
 /// <summary>
 /// Lo mismo que <c>SP_Dashboard_TopProducts</c>: por producto, ordenado por unidades vendidas menos devueltas, luego por importe neto y
