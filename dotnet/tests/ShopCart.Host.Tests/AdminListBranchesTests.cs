@@ -150,13 +150,12 @@ public sealed class AdminListBranchesTests(ShopCartDatabaseFixture database) : I
     [InlineData(null)]
     [InlineData("")]
     [InlineData("too-short-secret")]
-    public void Refuses_to_start_without_a_secret_of_at_least_24_characters(string? secret)
+    public async Task Refuses_to_start_without_a_secret_of_at_least_24_characters(string? secret)
     {
-        using var factory = new DatabaseApiFactory(database.ConnectionString).WithWebHostBuilder(host => host
-            .UseSetting("JWT_ACCESS_SECRET", secret ?? string.Empty)
-            .UseSetting("Jwt:AccessSecret", string.Empty));
+        var failure = await Should.ThrowAsync<OptionsValidationException>(() =>
+            FailedStart.RunAsync(("JWT_ACCESS_SECRET", secret ?? string.Empty), ("Jwt:AccessSecret", string.Empty)));
 
-        Should.Throw<OptionsValidationException>(() => factory.CreateClient());
+        failure.Message.ShouldContain("JWT_ACCESS_SECRET must be set");
     }
 
     private static string Bearer(string token) => $"Bearer {token}";

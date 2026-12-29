@@ -145,8 +145,10 @@ public sealed class AccessKeyTests
     [Theory]
     [InlineData("too-short")]
     [InlineData(Current)]
-    public void A_previous_key_that_is_short_or_equal_to_the_current_one_stops_the_start(string previous)
+    public async Task A_previous_key_that_is_short_or_equal_to_the_current_one_stops_the_start(string previous)
     {
-        Should.Throw<OptionsValidationException>(() => ClientWith(previous)).Message.ShouldContain("JWT_ACCESS_SECRET_PREVIOUS");
+        var failure = await Should.ThrowAsync<OptionsValidationException>(() => FailedStart.RunAsync(("JWT_ACCESS_SECRET_PREVIOUS", previous)));
+
+        failure.Message.ShouldContain("JWT_ACCESS_SECRET_PREVIOUS");
     }
 }

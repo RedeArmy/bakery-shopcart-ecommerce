@@ -39,7 +39,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-29 | **A password hash is slow.** About 300 ms each with little load and about 10 sign-ins a second on 4 CPUs, with and without the cap of SEC-10. The cause was not investigated. | M | `Argon2idPasswordHasher`, the load test of PR 180 | Profile it; compare another Argon2id library with the same parameters. |
 | TD-30 | **The .NET jobs have no state to read.** Only the cart purge publishes a metric and the rest only report in the log; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
-| TD-32 | **A start-up test failed once.** `AccessKeyTests.A_previous_key_that_is_short_or_equal_to_the_current_one_stops_the_start` got an `ObjectDisposedException` from the test host instead of the validation error, in one full run of 28 December 2026. It passed ten times in a row afterwards; the cause was not investigated. | L | `AccessKeyTests`, the test host of `WebApplicationFactory` | Reproduce it under load; if it returns, assert on the start of the host without the factory. |
 
 ## 3. Debt the next phases will create
 
@@ -174,6 +173,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | FD-04 | Every background job runs in .NET: the data purges, the sweep of orphan proofs and the reconciliation of amounts and inventory. `/admin/system/jobs` and the Express job runner are gone. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), [PR 182](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/182), `V0072`, `V0073`, `V0074` |
 | TD-04 | The sensitive routes are limited by one count in the database for every replica, and the in-memory store no longer takes a lock or sweeps on every caller. The other routes are still counted by each replica. | [PR 183](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/183), `V0075` |
 | TD-06 | A visitor without a cart counts against its address, 60 times an hour across the replicas, before a row can be created. The cart purge publishes what it deletes and the refusals are counted, as metrics of the `ShopCart` meter. | [PR 184](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/184), `CartCreationCap` |
+| TD-32 | The tests that expect a failed start run the entry point of the application. With `WebApplicationFactory` it was a race: in 67 of 600 failed starts the test got `ObjectDisposedException` instead of the validation error, and in none of 600 with the entry point. | `FailedStart`, `AccessKeyTests`, `AdminListBranchesTests` |
 
 Worked without an id, after the phases:
 
