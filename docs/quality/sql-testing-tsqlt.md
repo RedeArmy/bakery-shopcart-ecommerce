@@ -32,7 +32,7 @@ db/tests/
 
 1. **tSQLt never ships in the delivered database.** The CI job creates `ShopCart_CI`, migrates from scratch, runs `db:verify` and **only then** installs tSQLt. A guard test (`070_Test_Permissions`) and a step of the image job verify the `docker compose up` database has no `tSQLt` schema and `clr enabled = 0`.
 2. **`FakeTable` only isolates logic.** It removes constraints and triggers, so tests of `CHECK`, `UNIQUE`, `FOREIGN KEY` and triggers (`TR_*`) use the **real tables** with `SetUp` data and rely on tSQLt rollback. When a trigger is needed on a faked table, use `tSQLt.ApplyTrigger`.
-3. **One test class per module** (`Test_Money`, `Test_Inventory`, …) with behaviour-describing names: `[test SP_Jobs_PurgeExpired is skipped while the lock is held]`.
+3. **One test class per module** (`Test_Money`, `Test_Inventory`, …) with behaviour-describing names: `[test SP_Jobs_ReconcileAmounts is skipped while the lock is held]`.
 4. **Controlled clock.** Time-dependent procedures take `@Now` as a parameter (or use `tSQLt.FakeFunction` over the clock function), so reservation expiry and the deposit window are tested without waiting.
 5. **Each test owns its data:** `SetUp` creates product, variant, user and minimal stock; it does not depend on the `S####` seed.
 6. **Procedure coverage:** `npm run sql:coverage` (`sp-coverage.ts`) compares the procedures in `db/objects/procedures` with the names that appear, outside comments, in the tSQLt scripts. It is a static check because tSQLt is uninstalled when `sql:test` ends. Critical procedures (the ones the [catalogue](../database/stored-procedure-catalogue.md) marks in bold) **break CI** without a test; the rest only warn. Critical procedures that are not built yet are listed and do not fail.

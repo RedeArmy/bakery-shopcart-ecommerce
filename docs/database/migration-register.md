@@ -115,6 +115,8 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0069 | Grant the order cancellation to the .NET role | Security | Low | Draft |
 | V0070 | Retire the payment, cancellation and expiry procedures | Objects | Medium | Draft |
 | V0071 | `V0071__grant_the_deposit_account_to_the_dotnet_role.sql` | Grant the deposit account to the .NET role | Security | Low | Draft |
+| V0072 | `V0072__grant_the_purges_to_the_dotnet_role.sql` | Grant the data purges to the .NET role | Security | Medium | Draft |
+| V0073 | `V0073__retire_the_purge_procedures.sql` | Retire the purge procedures | Objects | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1444,6 +1446,36 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Pull request | Pending |
 | Reviewer | Repository owner |
 
+### V0072: Grant the data purges to the .NET role
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0072__grant_the_purges_to_the_dotnet_role.sql` |
+| SHA-256 | `37aee248f9b2bf4259299ea5fb0fb4dc46e8af992b1651d499f190b213b82e1d` |
+| Description | Lets the .NET backend delete what is past its retention |
+| Objects created, altered or dropped | Grants DELETE on `IdempotentRequests`, `RefreshTokens`, `ReceivedWebhooks`, `Carts`, `Reservations` and `ReservationLines`, and SELECT on `ReceivedWebhooks.ReceivedAt`, to `shopcart_writer` |
+| Key rules | The application account can now delete rows of these tables, not only the old ones. `DdlHistory` is not granted |
+| Depends on | V0071 |
+| Data migration | None |
+| Online impact | None. The purge jobs fail until this runs |
+| Compatibility | Backwards compatible |
+| Rollback | Revoke the grants |
+
+### V0073: Retire the purge procedures
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0073__retire_the_purge_procedures.sql` |
+| SHA-256 | `643836d40a7a14ad1d03d55ed36368b06bc4871d1ff965af8df8440048114164` |
+| Description | The data purges and the sweep of orphan proofs run in the .NET backend |
+| Objects created, altered or dropped | Drops `SP_Jobs_PurgeExpired`, `SP_Retention_Purge`, `SP_Idempotency_PurgeExpired`, `SP_Payments_ListUnreferencedProofKeys` and `FU_Configuration_PositiveInteger` |
+| Key rules | No other caller of these objects is left |
+| Depends on | V0072 |
+| Data migration | None |
+| Online impact | An Express instance of the previous version would fail its purge jobs |
+| Compatibility | Deploy both backends of the same version |
+| Rollback | Recreate the objects from the git history |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1554,3 +1586,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
 | 27 December 2026 | V0071 added: the .NET role records the account of a deposit | Eder Yafeth Garcia Quiroa |
+| 28 December 2026 | V0072 and V0073 added: the data purges and the proof sweep for the .NET role, and their procedures retired | Eder Yafeth Garcia Quiroa |

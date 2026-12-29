@@ -5701,7 +5701,7 @@ components:
       properties:
         name:
           type: string
-          example: purgeExpired
+          example: reconcileAmounts
         intervalMs:
           type: integer
         running:

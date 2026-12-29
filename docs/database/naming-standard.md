@@ -6,7 +6,7 @@ The prefixes `SP_`, `VW_`, `FU_` and `ID` come from the challenge brief and are 
 |---|---|---|
 | Table | Plural `PascalCase` | `Orders`, `OrderLines`, `PaymentProofs` |
 | Primary and foreign key column | `ID<Entity>` (singular) | `IDOrder`, `IDProduct`, `IDUser` |
-| Stored procedure | `SP_<Module>_<Process>` | `SP_Jobs_PurgeExpired`, `SP_Dashboard_Summary` |
+| Stored procedure | `SP_<Module>_<Process>` | `SP_Jobs_ReconcileAmounts`, `SP_Dashboard_Summary` |
 | View | `VW_<Module>_<Name>` | `VW_Reconciliation_Amounts` |
 | Function (always table-valued, inline when possible) | `FU_<Module>_<Name>` | `FU_Money_HalfEvenDivision` |
 | Trigger | `TR_<Table>_<Purpose>` | `TR_Orders_AmountsImmutable` |
