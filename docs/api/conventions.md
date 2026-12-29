@@ -123,7 +123,8 @@ Responses answer **429** with the standard error, `Retry-After` and `RateLimit-L
 | `refresh` | IP | 20 / min |
 | Public catalogue | IP | 120 / min (applied by the .NET backend, same headers as the rest) |
 | `GET /checkout/payment-methods` | IP | 120 / min |
-| Guest cart | Guest token | 30 / min |
+| Cart | Account or guest token, and three times that for the address of guest tokens | 60 / min |
+| Carts opened by visitors (`PUT /cart/items/{variantId}` without a cart) | IP, shared by every replica | 60 / hour (`CART_CREATIONS_PER_HOUR`) |
 | Authenticated writes | IDUser | 60 / min |
 | `checkout/confirm` | IDUser | 5 / min |
 | Proof upload | IDUser | 5 / min |

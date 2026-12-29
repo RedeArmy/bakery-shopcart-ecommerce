@@ -42,6 +42,7 @@ All configuration comes from environment variables, validated with zod at start-
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry in the .NET API (10 to 3600) |
 | `JOB_PURGE_HOURS` | `24` | Hours between runs of the data purges and of the orphan proof sweep in the .NET API (1 to 168) |
 | `JOB_RECONCILE_HOURS` | `24` | Hours between reconciliations of amounts and inventory (1 to 168) |
+| `CART_CREATIONS_PER_HOUR` | `60` | Carts that visitors of one address may open per hour, shared by the replicas of the .NET API (1 to 10 000) |
 | `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores, serves and sweeps them |
 | `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB), read by the .NET backend; it can only lower the 5 MB of the column |
 | `CARD_PAYMENTS_ENABLED` | `false` | Offers the card (ADR-0042). The .NET backend does not start if it is `true` without a complete provider |

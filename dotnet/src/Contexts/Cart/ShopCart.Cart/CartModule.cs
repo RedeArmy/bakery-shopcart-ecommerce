@@ -3,6 +3,7 @@ using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Cart.Domain;
 using ShopCart.Cart.Features;
@@ -68,7 +69,7 @@ public static class CartModule
         GetCartEndpoint.Map(cart, Policy);
         ApplyCouponEndpoint.Map(cart, Policy);
         RemoveCouponEndpoint.Map(cart, Policy);
-        SetItemEndpoint.Map(cart, Policy);
+        SetItemEndpoint.Map(cart, Policy, CartCreationCap.LimitOf(routes.ServiceProvider.GetRequiredService<IConfiguration>()));
         RemoveItemEndpoint.Map(cart, Policy);
         MergeCartEndpoint.Map(cart, Policy);
         StartCheckoutEndpoint.Map(cart);

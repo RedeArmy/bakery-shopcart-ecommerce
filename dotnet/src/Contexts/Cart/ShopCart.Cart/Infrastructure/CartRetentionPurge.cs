@@ -68,6 +68,8 @@ internal sealed partial class CartRetentionPurge(
 
         if (carts + reservations > 0)
         {
+            ShopCartMetrics.PurgedRows.Add(carts, new KeyValuePair<string, object?>("data", "guest_carts"));
+            ShopCartMetrics.PurgedRows.Add(reservations, new KeyValuePair<string, object?>("data", "reservations"));
             Purged(log, carts, reservations);
         }
     }
