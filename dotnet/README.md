@@ -1,6 +1,6 @@
 # ShopCart · .NET backend
 
-The new backend, built module by module while the Express backend in `backend/` keeps serving the rest. The decisions are in [ADR-0032](../docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md), [ADR-0033](../docs/adr/0033-dotnet-backend-architecture.md) and [ADR-0034](../docs/adr/0034-api-versioning-and-openapi-documents.md).
+The backend of ShopCart, moved here module by module from Express. The decisions are in [ADR-0032](../docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md), [ADR-0033](../docs/adr/0033-dotnet-backend-architecture.md) and [ADR-0034](../docs/adr/0034-api-versioning-and-openapi-documents.md).
 
 ## Layout
 
@@ -56,7 +56,7 @@ The tests that start SQL Server need Docker running. Start the API with `dotnet 
 
 `dotnet/Dockerfile` builds from the repository root. The runtime image is a chiseled Ubuntu image (no shell, non-root user, with ICU), and the Compose service `dotnet-api` runs it with a read-only file system. The container has no curl, so its health check is the executable itself: `dotnet ShopCart.Host.dll --healthcheck` asks `/health/live` and exits 0 or 1.
 
-nginx sends each migrated route, and `/webhooks/`, to `dotnet-api`, and the rest of `/api/` to the Express backend; [STATUS](../docs/progress/STATUS.md) lists what each one serves. A route that is only partly migrated gets an exact `location`, not a prefix.
+nginx sends `/api/`, `/webhooks/` and `/health/` to `dotnet-api`; [STATUS](../docs/progress/STATUS.md) lists what each one serves. A route that is only partly migrated gets an exact `location`, not a prefix.
 
 ## Database access
 
@@ -70,7 +70,7 @@ A context that writes gets its permissions on the role `shopcart_writer` (V0025)
 
 Errors on a migrated route keep the body of the contract, `{ "error": { "code", "message", "requestId", "details" } }` (`ShopCart.WebKernel`), because the frontend reads `error.code`; Problem Details stay for what the contract does not document (an unexpected 500).
 
-The connection comes from the same `DB_*` variables as the Express backend, or from `ConnectionStrings:ShopCart` when it is set.
+The connection comes from the `DB_*` variables, or from `ConnectionStrings:ShopCart` when it is set.
 
 ## Pricing
 

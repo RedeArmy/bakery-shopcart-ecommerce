@@ -30,10 +30,8 @@ Husky installs the Git hooks on `npm install`: `pre-commit` runs Prettier and ES
 
 ## Architecture rules
 
-- New backend work goes in `dotnet/`: vertical slices with EF Core, one transaction per write ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)). The schema is owned by the `V*` scripts; there are no EF migrations.
-- What is still in `backend/` (Express) reaches the database only through stored procedures.
+- The backend is in `dotnet/`: vertical slices with EF Core, one transaction per write ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)). The schema is owned by the `V*` scripts; there are no EF migrations.
 - Money is never floating point: `DECIMAL(18,2)`, `BIGINT` cents, half-even rounding, decimal strings in the API.
-- Express modules are imported only through their `index.ts` (`npm run arch:check`); .NET contexts are checked by the architecture tests.
 - Contract first: change `docs/api/openapi/openapi.yaml` before the code.
 - Applied migrations (`V####`) are immutable; a changed object (`R####`) raises its header version.
 
@@ -45,7 +43,7 @@ Husky installs the Git hooks on `npm install`: `pre-commit` runs Prettier and ES
 
 1. Read the ADR that governs the area and the README of the folder you are changing.
 2. Write or update the tests first when you can (unit, integration, concurrency, tSQLt).
-3. Run `npm run lint`, `npm run typecheck`, `npm run api:check`, `npm test` and `npm run arch:check`; for .NET, `dotnet format` and `dotnet test` from `dotnet/`.
+3. Run `npm run lint`, `npm run typecheck`, `npm run api:check` and `npm test`; for .NET, `dotnet format` and `dotnet test` from `dotnet/`.
 4. Update the documents that the change makes false. `docs/progress/STATUS.md` and the roadmap change when a phase or an open point changes.
 5. Record architectural decisions as an ADR (copy `docs/adr/0000-template.md`) and a line in `docs/progress/decision-log.md`.
 

@@ -7,5 +7,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
   }
 }

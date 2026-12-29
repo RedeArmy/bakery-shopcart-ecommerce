@@ -1,6 +1,6 @@
 # Contrato de la API de ShopCart (fuente de verdad, ADR-0011).
-# Las rutas de negocio se añaden primero aquí (contract first); backend/tests/unit/openapi.test.ts comprueba que este archivo
-# y las rutas de Express describen exactamente las mismas operaciones.
+# Las rutas de negocio se añaden primero aquí (contract first); la prueba ContractRoutesTests de .NET comprueba que este archivo
+# y las rutas que se sirven describen las mismas operaciones.
 openapi: 3.0.3
 info:
   title: ShopCart API

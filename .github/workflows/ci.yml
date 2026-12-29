@@ -59,7 +59,7 @@ jobs:
       # El cliente del frontend se genera del contrato: si alguien cambia el OpenAPI sin regenerar, falla aquí
       - run: npm run api:check
 
-  # Nuevo backend en .NET (ADR-0032): compila con advertencias como errores, verifica el formato, corre las pruebas de
+  # El backend (ADR-0032): compila con advertencias como errores, verifica el formato, corre las pruebas de
   # dominio, de arquitectura y de aceptación, y arranca un SQL Server real en contenedor para el arnés de base de datos.
   dotnet:
     runs-on: ubuntu-latest
@@ -87,18 +87,6 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run test:unit
-
-  architecture:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci --ignore-scripts
-      # Incluye la autoprueba: un fixture viola la regla a propósito y debe ser detectado
-      - run: npm run arch:check
 
   secrets:
     runs-on: ubuntu-latest
@@ -162,8 +150,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: backend
-            dockerfile: backend/Dockerfile
           - name: frontend
             dockerfile: frontend/Dockerfile
           - name: db-runner
@@ -230,53 +216,6 @@ jobs:
           path: test-results/tsqlt-junit.xml
       - run: npm run sql:coverage
 
-  # Los flujos HTTP de la API completa contra un SQL Server real, con el login de la aplicación (solo EXECUTE) como en producción
-  integration:
-    runs-on: ubuntu-latest
-    needs: [unit]
-    timeout-minutes: 20
-    services:
-      mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        ports: ['1433:1433']
-        env:
-          ACCEPT_EULA: 'Y'
-          MSSQL_SA_PASSWORD: ${{ secrets.CI_SA_PASSWORD }}
-          # Mismo collation que la base de datos del proyecto (ADR-0025)
-          MSSQL_COLLATION: Latin1_General_100_CI_AS_SC
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm ci --ignore-scripts
-      # Credenciales de usar y tirar: nacen en esta ejecución, se enmascaran en el registro y no hace falta ningún secreto más
-      - name: Generate the credentials of this run
-        run: |
-          app_password="Ci-$(openssl rand -hex 16)"
-          access_secret="$(openssl rand -hex 32)"
-          for value in "$app_password" "$access_secret"; do echo "::add-mask::$value"; done
-          {
-            echo "DB_APP_PASSWORD=$app_password"
-            echo "JWT_ACCESS_SECRET=$access_secret"
-          } >> "$GITHUB_ENV"
-      # Con DB_APP_PASSWORD el runner crea el login de la aplicación, que la suite usa para llamar a los procedimientos
-      - run: npm run db:migrate
-        env:
-          MIGRATION_HOST: localhost
-          MIGRATION_PORT: '1433'
-          MIGRATION_PASSWORD: ${{ secrets.CI_SA_PASSWORD }}
-          DB_NAME: ShopCart_CI
-          DB_APP_USER: shopcart_app
-      - run: npm run test:integration
-        env:
-          SQL_TEST_HOST: localhost
-          SQL_TEST_PORT: '1433'
-          SQL_TEST_PASSWORD: ${{ secrets.CI_SA_PASSWORD }}
-          DB_NAME: ShopCart_CI
-          DB_APP_USER: shopcart_app
-
   # Recorre la aplicación completa como lo hace quien la revisa: el stack de docker compose y un navegador real. No es una
   # comprobación obligatoria (tarda y depende de un navegador), pero deja a la vista si el flujo de compra funciona de punta a punta
   e2e:
@@ -319,7 +258,7 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
-  # Humo en Windows: dependencias nativas (argon2) y checksum con fin de línea CRLF
+  # Humo en Windows: dependencias nativas (argon2 del ejecutor) y checksum con fin de línea CRLF
   windows-smoke:
     runs-on: windows-latest
     steps:

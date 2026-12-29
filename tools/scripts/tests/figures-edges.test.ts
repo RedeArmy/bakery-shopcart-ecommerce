@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import {
-  countIntegrationFlows,
-  countOperations,
-  countPostman,
-  countTsqltTests,
-} from '../lib/figures.js';
+import { countOperations, countPostman, countTsqltTests } from '../lib/figures.js';
 
 describe('counting sources that have nothing to count', () => {
   it('answers zero, not an error, when a source has no match at all', () => {
     expect(countTsqltTests('SELECT 1;')).toBe(0);
     expect(countOperations('openapi: 3.0.3')).toBe(0);
-    expect(countIntegrationFlows('const x = 1;')).toBe(0);
   });
 
   it('skips entries that are neither a folder nor a request, and requests without events', () => {

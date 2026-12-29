@@ -11,7 +11,7 @@
 
 ## Definition of done
 
-- [ ] `npm run lint`, `npm run typecheck`, `npm run api:check`, `npm test`, `npm run arch:check` and, for .NET, `dotnet test` pass
+- [ ] `npm run lint`, `npm run typecheck`, `npm run api:check`, `npm test` and, for .NET, `dotnet test` pass
 - [ ] British English everywhere except code comments, which are written in Spanish
 - [ ] No floating-point money; a new database permission has its migration and is stated above
 - [ ] Applied migrations (`V####`) were not edited; changed objects (`R####`) bumped their header version

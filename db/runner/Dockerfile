@@ -5,7 +5,6 @@
 FROM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-COPY backend/package.json backend/
 COPY frontend/package.json frontend/
 COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/
@@ -21,7 +20,6 @@ FROM node:26-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
-COPY backend/package.json backend/
 COPY frontend/package.json frontend/
 COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/
@@ -35,5 +33,5 @@ COPY db/migrations db/migrations
 COPY db/objects db/objects
 COPY db/seed db/seed
 USER node
-# Aplica lo pendiente y termina: compose espera a que acabe antes de arrancar el backend (es idempotente)
+# Aplica lo pendiente y termina: compose espera a que acabe antes de arrancar la API (es idempotente)
 CMD ["node", "db/runner/dist/cli.js", "migrate"]

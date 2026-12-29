@@ -12,7 +12,7 @@ This is a challenge project under active development; only the latest commit of 
 
 - Passwords are hashed with argon2id; access tokens live 15 minutes; refresh tokens are opaque, stored as SHA-256 hashes, rotated on every use and revoked as a family on reuse.
 - A customer can never read or change another customer's data (the response is 404), including payment proofs.
-- Every query takes typed parameters. The application login reads and writes only the tables and columns that a migration grants; what Express still serves goes through stored procedures.
+- Every query takes typed parameters. The application login reads and writes only the tables and columns that a migration grants.
 - Uploads are validated by magic bytes, stored privately and downloaded only through the authenticated API.
 - Webhook signatures are verified in constant time with a replay tolerance.
 - No secrets are committed; `gitleaks` runs in CI and `.env.example` has empty values.

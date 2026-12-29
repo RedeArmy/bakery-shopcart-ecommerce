@@ -161,7 +161,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | Theme | Status | Evidence |
 |---|---|---|
 | Documented architecture and trust boundaries | Met | This folder, the C4 diagrams and the ADRs |
-| Dependencies between layers are controlled | Met | `arch:check` and the architecture tests |
+| Dependencies between layers are controlled | Met | The architecture tests |
 | Static analysis in CI | Met | SonarCloud with a quality gate, ESLint, the .NET analysers with warnings as errors |
 | Threat model reviewed on a schedule | Partial | Written now; the review at each phase end is a rule here, not yet a checked step in the definition of done |
 

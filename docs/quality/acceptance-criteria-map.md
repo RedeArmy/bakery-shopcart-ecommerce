@@ -1,5 +1,7 @@
 # Acceptance criteria map
 
+> **Historical record.** It says how the delivery of November 2026 met the brief. Since then the backend moved to .NET and Express was removed ([ADR-0032](../adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): the Express files and tests it cites are in the git history, not in the repository.
+
 The brief lists 21 acceptance criteria in RF-01 to RF-09 and says they will be verified in the evaluation. This page takes each one and says **where the system enforces it** and **which test proves it**, so that a reviewer can run the proof instead of reading the code.
 
 How to read the evidence column:

@@ -66,7 +66,7 @@ RETURNS TABLE AS RETURN
 ```
 
 ```ts
-// shared-kernel/rounding.ts — misma política en TypeScript (oráculo de pruebas y validaciones)
+// La misma política en TypeScript
 export function divRoundHalfEven(n: bigint, d: bigint): bigint {
   if (n < 0n || d <= 0n) throw new RangeError('Domain: n >= 0 and d > 0');
   const quotient = n / d;
