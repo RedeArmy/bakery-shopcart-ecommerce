@@ -28,7 +28,7 @@ internal sealed partial class WebhookPurge(
         var database = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
         var cutoff = await database.RetentionCutoffAsync("RetentionWebhookDays", 90, clock.UtcNow.UtcDateTime, cancellationToken);
         var purged = await batches.RunAsync(() => database.Database.ExecuteSqlAsync(
-            $"DELETE TOP ({batches.Size}) FROM dbo.ReceivedWebhooks WHERE ReceivedAt < {cutoff}", cancellationToken));
+            $"DELETE TOP ({batches.Size}) FROM dbo.VW_Purge_ReceivedWebhooks WHERE ReceivedAt < {cutoff}", cancellationToken));
         if (purged > 0)
         {
             Purged(log, purged);

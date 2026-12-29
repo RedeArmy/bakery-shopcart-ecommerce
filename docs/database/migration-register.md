@@ -119,6 +119,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0073 | `V0073__retire_the_purge_procedures.sql` | Retire the purge procedures | Objects | Medium | Draft |
 | V0074 | `V0074__retire_the_reconciliation_job_procedure.sql` | Retire the reconciliation job procedure | Objects | Low | Draft |
 | V0075 | `V0075__create_the_shared_rate_limit_windows.sql` | Create the shared rate limit windows | Tables | Low | Draft |
+| V0076 | `V0076__limit_the_purges_to_expired_rows.sql` | Limit the purges to expired rows | Permissions | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1508,6 +1509,21 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Compatibility | A previous version ignores the table |
 | Rollback | `DROP TABLE dbo.RateLimitWindows;` |
 
+### V0076: Limit the purges to expired rows
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0076__limit_the_purges_to_expired_rows.sql` |
+| SHA-256 | `7c600bccf1fa9598e1965f3366aa2e987fe3b7e04f95f07c5ab1c5887bf87c65` |
+| Description | The application account deletes the rows to purge only through views that hold the expired ones |
+| Objects created, altered or dropped | Creates the views `VW_Purge_IdempotentRequests`, `VW_Purge_RefreshTokens`, `VW_Purge_ReceivedWebhooks`, `VW_Purge_Carts`, `VW_Purge_Reservations` and `VW_Purge_ReservationLines`; revokes `DELETE` on the six tables and grants `SELECT` and `DELETE` on the views to `shopcart_writer` |
+| Key rules | The periods come from `Configuration` and the clock is the one of the database |
+| Depends on | V0075 |
+| Data migration | None |
+| Online impact | The purges of an instance of the previous version would be refused |
+| Compatibility | Deploy the .NET backend of the same version |
+| Rollback | Grant `DELETE` on the tables again and drop the views |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1618,6 +1634,7 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
 | 27 December 2026 | V0071 added: the .NET role records the account of a deposit | Eder Yafeth Garcia Quiroa |
+| 28 December 2026 | V0076 added: the purges limited to expired rows | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0075 added: the rate limit counters shared by the replicas | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0074 added: the reconciliation in .NET, its procedure retired | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0072 and V0073 added: the data purges and the proof sweep for the .NET role, and their procedures retired | Eder Yafeth Garcia Quiroa |

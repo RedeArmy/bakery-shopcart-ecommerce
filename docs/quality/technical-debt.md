@@ -12,10 +12,10 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 437 tests |
+| .NET API | Every write and every payment route. 1 438 tests |
 | Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 75 migrations, 14 procedures, 8 functions |
+| Database | SQL Server, 76 migrations, 14 procedures, 8 functions |
 | Jobs | All of them in .NET |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
@@ -71,7 +71,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-04 | One HMAC secret is shared by both backends. | L | Asymmetric keys once Express stops verifying. |
-| SEC-11 | The application account can delete any row of the idempotency keys, the refresh tokens, the webhooks, the carts and the reservations with their lines: the purges need it, and a grant cannot be limited to expired rows. Accepted on 28 December 2026. | M | A separate account for the jobs, or views that expose only what can be deleted. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
 
 ## 5. Edge cases
@@ -174,6 +173,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | TD-04 | The sensitive routes are limited by one count in the database for every replica, and the in-memory store no longer takes a lock or sweeps on every caller. The other routes are still counted by each replica. | [PR 183](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/183), `V0075` |
 | TD-06 | A visitor without a cart counts against its address, 60 times an hour across the replicas, before a row can be created. The cart purge publishes what it deletes and the refusals are counted, as metrics of the `ShopCart` meter. | [PR 184](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/184), `CartCreationCap` |
 | TD-32 | The tests that expect a failed start run the entry point of the application. With `WebApplicationFactory` it was a race: in 67 of 600 failed starts the test got `ObjectDisposedException` instead of the validation error, and in none of 600 with the entry point. | `FailedStart`, `AccessKeyTests`, `AdminListBranchesTests` |
+| SEC-11 | The application account no longer deletes from the six tables the purges clean: it deletes through views that hold only the expired rows, with the periods of `Configuration`, which it cannot write, and the clock of the database. Refresh tokens and webhooks are fully covered. For idempotency keys, carts and reservations the account can still change the columns that decide the expiry and delete afterwards, so it protects against a wrong statement and not against whoever controls the account. | `V0076`, `PurgeJobTests` |
 
 Worked without an id, after the phases:
 

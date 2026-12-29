@@ -44,7 +44,7 @@ internal sealed partial class CartRetentionPurge(
             SELECT TOP ({batches.Size}) IDCart FROM dbo.Carts WITH (UPDLOCK, READPAST, ROWLOCK)
             WHERE IDUser IS NULL AND LastActivityAt < {idleSince} ORDER BY LastActivityAt;
             DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT Id FROM @Ids);
-            DELETE FROM dbo.Carts WHERE IDCart IN (SELECT Id FROM @Ids);
+            DELETE FROM dbo.VW_Purge_Carts WHERE IDCart IN (SELECT Id FROM @Ids);
             SET @Deleted = @@ROWCOUNT;
             COMMIT TRANSACTION;
             SELECT @Deleted AS Value;
@@ -59,8 +59,8 @@ internal sealed partial class CartRetentionPurge(
             INSERT INTO @Ids (Id)
             SELECT TOP ({batches.Size}) IDReservation FROM dbo.Reservations WITH (UPDLOCK, READPAST, ROWLOCK)
             WHERE Status IN (N'Released', N'Expired') AND IDOrder IS NULL AND ExpiresAt < {expiredBefore} ORDER BY ExpiresAt;
-            DELETE FROM dbo.ReservationLines WHERE IDReservation IN (SELECT Id FROM @Ids);
-            DELETE FROM dbo.Reservations WHERE IDReservation IN (SELECT Id FROM @Ids);
+            DELETE FROM dbo.VW_Purge_ReservationLines WHERE IDReservation IN (SELECT Id FROM @Ids);
+            DELETE FROM dbo.VW_Purge_Reservations WHERE IDReservation IN (SELECT Id FROM @Ids);
             SET @Deleted = @@ROWCOUNT;
             COMMIT TRANSACTION;
             SELECT @Deleted AS Value;
