@@ -1,6 +1,6 @@
 # Technical debt review
 
-<!-- cspell:ignore navideno navideño -->
+<!-- cspell:ignore navideno navideño libsodium -->
 
 Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
 
@@ -12,7 +12,7 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 438 tests |
+| .NET API | Every write and every payment route. 1 440 tests |
 | Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 76 migrations, 14 procedures, 8 functions |
@@ -36,7 +36,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
 | TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
-| TD-29 | **A password hash is slow.** About 300 ms each with little load and about 10 sign-ins a second on 4 CPUs, with and without the cap of SEC-10. The cause was not investigated. | M | `Argon2idPasswordHasher`, the load test of PR 180 | Profile it; compare another Argon2id library with the same parameters. |
 | TD-30 | **The .NET jobs have no state to read.** Only the cart purge publishes a metric and the rest only report in the log; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 
@@ -174,6 +173,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | TD-06 | A visitor without a cart counts against its address, 60 times an hour across the replicas, before a row can be created. The cart purge publishes what it deletes and the refusals are counted, as metrics of the `ShopCart` meter. | [PR 184](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/184), `CartCreationCap` |
 | TD-32 | The tests that expect a failed start run the entry point of the application. With `WebApplicationFactory` it was a race: in 67 of 600 failed starts the test got `ObjectDisposedException` instead of the validation error, and in none of 600 with the entry point. | `FailedStart`, `AccessKeyTests`, `AdminListBranchesTests` |
 | SEC-11 | The application account no longer deletes from the six tables the purges clean: it deletes through views that hold only the expired rows, with the periods of `Configuration`, which it cannot write, and the clock of the database. Refresh tokens and webhooks are fully covered. For idempotency keys, carts and reservations the account can still change the columns that decide the expiry and delete afterwards, so it protects against a wrong statement and not against whoever controls the account. | `V0076`, `PurgeJobTests` |
+| TD-29 | Argon2id runs in `libsodium` through `NSec.Cryptography` instead of the managed `Konscious`, with the same parameters and format; the hashes that Express stored still verify. On 4 CPUs a hash outside the application takes 28 ms instead of 89, and the production image answers about 45 to 53 sign-ins a second instead of 19 to 21 (one run of 25 seconds a level, load generator on the same machine, so indicative). A stored hash with more than one lane or a salt other than 16 bytes no longer verifies; neither backend ever wrote one. | `Argon2idPasswordHasher`, `SignInTests` |
 
 Worked without an id, after the phases:
 

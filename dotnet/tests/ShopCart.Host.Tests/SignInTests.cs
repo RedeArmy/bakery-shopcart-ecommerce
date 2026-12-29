@@ -63,6 +63,8 @@ public sealed class SignInTests(ShopCartDatabaseFixture database)
     [InlineData("$argon2i$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$69I7qCjDTsQwhQqFvpQJiqEI0lGQvxC84fXE0Ktxca4")]
     [InlineData("$argon2id$v=19$m=999999999,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$69I7qCjDTsQwhQqFvpQJiqEI0lGQvxC84fXE0Ktxca4")]
     [InlineData("$argon2id$v=19$m=19456,t=2,p=1$%%%$69I7qCjDTsQwhQqFvpQJiqEI0lGQvxC84fXE0Ktxca4")]
+    [InlineData("$argon2id$v=19$m=19456,t=2,p=2$MDEyMzQ1Njc4OWFiY2RlZg$69I7qCjDTsQwhQqFvpQJiqEI0lGQvxC84fXE0Ktxca4")]
+    [InlineData("$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc$69I7qCjDTsQwhQqFvpQJiqEI0lGQvxC84fXE0Ktxca4")]
     public async Task A_hash_that_is_not_one_never_lets_anyone_in(string hash) =>
         (await Argon2idPasswordHasher.VerifyAsync(hash, "correct horse battery")).ShouldBeFalse();
 
