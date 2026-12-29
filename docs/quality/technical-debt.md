@@ -12,10 +12,10 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 424 tests |
+| .NET API | Every write and every payment route. 1 433 tests |
 | Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 74 migrations, 14 procedures, 8 functions |
+| Database | SQL Server, 75 migrations, 14 procedures, 8 functions |
 | Jobs | All of them in .NET |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
@@ -30,7 +30,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|---|
 | TD-26 | **The catalogue costs the whole set.** It counts and pages in two queries, `%text%` scans and the category tree is loaded on each filtered request. Measured: 11 to 14 ms with 120 products, 44 to 71 ms with 5 000. | L | `SearchProductsHandler` | Nothing while the catalogue is in the hundreds. Past that: one pass, and full-text or a prefix search. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
-| TD-04 | **Rate limiting is per process.** A dictionary behind one `lock`, swept in O(n) inside it. Two replicas double every limit and a restart resets them. | M | `MemoryRateLimitStore` | Phase 7 (section 6.3). |
 | TD-06 | **Anonymous writes create rows.** Each new visitor token that sets a line creates a cart. The purge runs in .NET and logs what it deletes, but there is no metric. | M | `CartLinesWriter.CreateCart`, `CartRetentionPurge` | Cap creations per address per hour; publish the purge counts as metrics. |
 | TD-10 | **The .NET tests share one database** and clean up by hand, so they cannot run in parallel and a missed table breaks a later class. | M | `[Collection(SharedDatabase.Name)]` | A database per collection or `Respawn`, then parallel collections. |
 | TD-18 | **The card has never met the provider.** Built end to end and off; the shape of the webhook comes from documentation, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys, then SEC-08. |
@@ -49,7 +48,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | FD-03 | **No outbox.** Notifications need to be atomic with the change that causes them. | Lost or double messages once there is a consumer. | Build it with the first consumer. |
 | FD-05 | **Retiring procedures retires their tests.** | Edge cases that only tSQLt covered disappear without notice. | A test file is deleted only when its equivalent passes. |
 | FD-10 | **Invariants held by the database.** Closing the move removes the last programs. | A rule enforced today by a procedure is silently lost. | **8.** List each one and give it a constraint, an index or a tested rule. |
-| FD-11 | **Two replicas need more than the job lock:** the rate limit (TD-04) and the proof volume, which is local to one host. | A second instance behaves differently from the first. | **7.** Object storage for proofs, shared limit. |
+| FD-11 | **Two replicas need more than the job lock:** the proof volume is local to one host. | A second instance on another host does not see the proofs. | **7.** Object storage for proofs. |
 | FD-06 | **Pickup slots add a second counter** next to stock. | Deadlocks or overbooked slots. | **9.** One documented lock order: slot, then stock in ascending id. |
 | FD-07 | **A public storefront changes the traffic.** Every catalogue request reaches SQL today and nothing sends an `ETag` or a cache header for it. | Anonymous reads compete with checkout. | **10.** Short cache with `ETag`, CDN for images. |
 | FD-08 | **Drops concentrate writers on few `Variants` rows.** | One row lock serialises everyone. | **11.** Load test first; stock buckets only if it shows the need. |
@@ -107,7 +106,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 ### 6.3 Rate limiting across replicas
 
-Keep the coarse limit in nginx. In the process, replace the global lock by a `ConcurrentDictionary` with `Interlocked` counters. For the few sensitive routes (sign-in, checkout, upload) use a shared counter when there is a second replica: a SQL row updated in one statement needs no new infrastructure.
+Done: the coarse limit stays in nginx, the in-process store is a `ConcurrentDictionary` and the sensitive routes share a SQL counter ([ADR-0010](../adr/0010-layered-rate-limiting.md)).
 
 ### 6.4 Time and space
 
@@ -127,7 +126,7 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | **7 · Platform and scale**: shared limit, object storage | TD-04, TD-06, FD-11 |
+| 1 | **7 · Platform and scale**: object storage | TD-06, FD-11 |
 | 2 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
 | 3 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
@@ -169,6 +168,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | SEC-02 | The edge sends `Strict-Transport-Security` when the TLS terminator in front says the request came over HTTPS. | `nginx.conf`, `csp.spec.ts` |
 | SEC-10 | At most one Argon2id hash per processor runs at a time (19 MiB each); a sign-in or a registration that waits five seconds for its turn is answered 503 `SERVICE_BUSY` with `Retry-After`. | `HashingGate`, `HashingGateTests` |
 | FD-04 | Every background job runs in .NET: the data purges, the sweep of orphan proofs and the reconciliation of amounts and inventory. `/admin/system/jobs` and the Express job runner are gone. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), `V0072`, `V0073`, `V0074` |
+| TD-04 | The sensitive routes are limited by one count in the database for every replica, and the in-memory store no longer takes a lock or sweeps on every caller. The other routes are still counted by each replica. | `V0075`, `SharedRateLimitTests` |
 
 Worked without an id, after the phases:
 

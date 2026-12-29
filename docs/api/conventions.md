@@ -114,7 +114,7 @@ Server-side only: `page` (from 1), `size` (default 20, maximum 100), `sort` (`fi
 
 ## Rate limiting
 
-Responses answer **429** with the standard error, `Retry-After` and `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. The key is the `IDUser` when authenticated, else the IP. `/health/*` is exempt.
+Responses answer **429** with the standard error, `Retry-After` and `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. The key is the `IDUser` when authenticated, else the IP. `/health/*` is exempt. The limits of `login`, `register`, the guest session, order tracking, `checkout/confirm`, proof upload and card checkout are shared by every replica; the rest are counted by each one ([ADR-0010](../adr/0010-layered-rate-limiting.md)).
 
 | Group | Key | Limit |
 |---|---|---|

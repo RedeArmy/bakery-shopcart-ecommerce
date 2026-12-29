@@ -118,6 +118,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0072 | `V0072__grant_the_purges_to_the_dotnet_role.sql` | Grant the data purges to the .NET role | Security | Medium | Draft |
 | V0073 | `V0073__retire_the_purge_procedures.sql` | Retire the purge procedures | Objects | Medium | Draft |
 | V0074 | `V0074__retire_the_reconciliation_job_procedure.sql` | Retire the reconciliation job procedure | Objects | Low | Draft |
+| V0075 | `V0075__create_the_shared_rate_limit_windows.sql` | Create the shared rate limit windows | Tables | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1492,6 +1493,21 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Compatibility | Deploy both backends of the same version |
 | Rollback | Recreate the object from the git history |
 
+### V0075: Create the shared rate limit windows
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0075__create_the_shared_rate_limit_windows.sql` |
+| SHA-256 | `8f34f267dba861c06b89c4a27dcb95e12533fc501bdd565edd1f389ff32c2a17` |
+| Description | The replicas of the .NET backend share the counters of the sensitive routes |
+| Objects created, altered or dropped | Creates `RateLimitWindows`; grants `SELECT`, `INSERT`, `UPDATE` and `DELETE` on it to `shopcart_writer` |
+| Key rules | One row per client and policy, keyed by the SHA-256 of both |
+| Depends on | V0074 |
+| Data migration | None |
+| Online impact | None |
+| Compatibility | A previous version ignores the table |
+| Rollback | `DROP TABLE dbo.RateLimitWindows;` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1602,5 +1618,6 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
 | 27 December 2026 | V0071 added: the .NET role records the account of a deposit | Eder Yafeth Garcia Quiroa |
+| 28 December 2026 | V0075 added: the rate limit counters shared by the replicas | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0074 added: the reconciliation in .NET, its procedure retired | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0072 and V0073 added: the data purges and the proof sweep for the .NET role, and their procedures retired | Eder Yafeth Garcia Quiroa |

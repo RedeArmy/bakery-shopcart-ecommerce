@@ -38,7 +38,7 @@ The body is always `{ "error": { "code", "message", "details", "requestId" } }`,
 | `AbandonedReservationExpiry` | .NET | `JOB_EXPIRE_SECONDS` | `Job:ReleaseReservations` | Releases the holds of carts that never confirmed |
 | `CardReconciliation` | .NET | `CARD_RECONCILE_SECONDS` | `Job:ReconcileCards` | Asks the provider about card payments that are not confirmed, four at a time; the failure of one does not stop the rest |
 | `RefreshTokenPurge`, `CartRetentionPurge`, `WebhookPurge` | .NET | `JOB_PURGE_HOURS` | `Job:PurgeRefreshTokens`, `Job:PurgeCarts`, `Job:PurgeWebhooks` | Delete what is past its retention, in batches |
-| `IdempotencyPurge` | .NET | `JOB_PURGE_HOURS` | none | Deletes the expired idempotency keys |
+| `IdempotencyPurge`, `RateLimitPurge` | .NET | `JOB_PURGE_HOURS` | none | Delete the expired idempotency keys and the ended rate limit windows |
 | `AmountReconciliation` | .NET | `JOB_RECONCILE_HOURS` | `Job:ReconcileAmounts` | Any discrepancy of amounts or inventory writes an audit entry and logs an error |
 | `OrphanProofSweep` | .NET | `JOB_PURGE_HOURS` | `Job:SweepProofs` | Removes stored proofs that no payment uses |
 
