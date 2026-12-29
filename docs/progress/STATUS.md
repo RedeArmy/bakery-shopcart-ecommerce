@@ -34,7 +34,7 @@ The order is in the [roadmap](ROADMAP.md): platform and scale (phase 7), then cl
 
 - The Recurrente adapter has never been run against the provider. It needs test keys, and the processor of the account has to be confirmed, because it decides whether partial refunds are possible. The card stays off.
 - The card provider is one for the whole deployment. A second one needs the changes listed in [ADR-0044](../adr/0044-payment-kinds-as-strategies.md) first; none is chosen.
-- Rate limits are kept in the memory of each process (risk 10 in the [risk register](risk-register.md)).
+- Rate limits of the sensitive routes are shared by the replicas; the rest are kept in the memory of each process (risk 10 in the [risk register](risk-register.md)).
 - The full list of debt, with severity, is in the [technical debt register](../quality/technical-debt.md).
 
 ## Blockers

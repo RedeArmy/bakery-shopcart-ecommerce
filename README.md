@@ -114,7 +114,7 @@ El enunciado deja algunas decisiones a propósito. Estas son las posturas tomada
 
 ## 6. Modelo de datos y ciclo de vida
 
-El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 41 tablas, 14 procedimientos almacenados, 8 funciones de tabla, 6 vistas y 11 triggers. Resumen de las relaciones principales:
+El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 42 tablas, 14 procedimientos almacenados, 8 funciones de tabla, 6 vistas y 11 triggers. Resumen de las relaciones principales:
 
 ```mermaid
 erDiagram
@@ -332,7 +332,7 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 
 ## 14. Estado del proyecto
 
-**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración a .NET** ya cubre la identidad, el catálogo, el carrito, el checkout, los pedidos, todos los pagos y las lecturas del tablero; en Express quedan la exportación del tablero, el estado del sistema y tres trabajos. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 74 migraciones.
+**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración a .NET** ya cubre la identidad, el catálogo, el carrito, el checkout, los pedidos, todos los pagos y las lecturas del tablero; en Express quedan la exportación del tablero, el estado del sistema y tres trabajos. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 75 migraciones.
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)).
 

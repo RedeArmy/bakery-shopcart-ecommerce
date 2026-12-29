@@ -97,7 +97,7 @@ internal sealed class PlaceOrderHandler(CheckoutReader reader, OrderPlacer place
 internal static class PlaceOrderEndpoint
 {
     /// <summary>Cinco confirmaciones por minuto y cuenta: crear pedidos no es algo que se repita deprisa.</summary>
-    private static readonly RateLimitPolicy Limit = new("checkout-confirm", 5, TimeSpan.FromMinutes(1), PerAccount: true);
+    private static readonly RateLimitPolicy Limit = new("checkout-confirm", 5, TimeSpan.FromMinutes(1), PerAccount: true, Shared: true);
 
     private static readonly string[] Fulfilments = ["Delivery", "Pickup"];
 

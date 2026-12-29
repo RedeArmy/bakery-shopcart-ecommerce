@@ -67,6 +67,7 @@ erDiagram
 | `R*` | Functions, views and procedures with a version header |
 | `S*` | Idempotent seeds |
 | `V0019` | `Variants`: `UnitsPerPack`, `IDStockVariant`, `IDStockHolder` (packagings share one stock in units) |
+| `V0075` | `RateLimitWindows`: the rate limit counters that the replicas share |
 
 ## Key tables
 

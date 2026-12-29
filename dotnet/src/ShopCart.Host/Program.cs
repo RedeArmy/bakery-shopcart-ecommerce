@@ -84,6 +84,10 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 builder.Services.AddRateLimiting();
+builder.Services.AddSingleton<SqlRateLimitStore>();
+builder.Services.AddSingleton<ISharedRateLimitStore>(provider => provider.GetRequiredService<SqlRateLimitStore>());
+builder.Services.AddSingleton<RateLimitPurge>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<RateLimitPurge>());
 builder.Services.AddSingleton<IIdempotencyStore, SqlIdempotencyStore>();
 builder.Services.AddSingleton<IdempotencyPurge>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<IdempotencyPurge>());

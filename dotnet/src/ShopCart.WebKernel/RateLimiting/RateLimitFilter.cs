@@ -1,7 +1,9 @@
+using System.Data.Common;
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ShopCart.SharedKernel;
 
 namespace ShopCart.WebKernel.RateLimiting;
@@ -25,6 +27,12 @@ public static class RateLimitFilter
             var store = context.RequestServices.GetRequiredService<IRateLimitStore>();
             var client = ClientKey(context, policy);
             var hit = store.Hit($"{policy.Name}:{client}", policy.Window, now);
+
+            // Lo que este proceso ya rechaza no llega a la base: su cuenta nunca es mayor que la de todas las réplicas juntas
+            if (policy.Shared && hit.Count <= policy.Limit)
+            {
+                hit = await SharedHitAsync(context, $"{policy.Name}:{client}", policy.Window, now) ?? hit;
+            }
 
             // El token del visitante lo elige el cliente: con uno nuevo en cada solicitud tendría un cupo nuevo cada vez. Por eso
             // además cuenta su dirección, con un margen para que varios visitantes tras una misma red no se estorben entre sí
@@ -52,6 +60,25 @@ public static class RateLimitFilter
             context.Response.Headers.RetryAfter = resetSeconds.ToString(CultureInfo.InvariantCulture);
             return ApiResults.TooManyRequests(context);
         });
+
+    // Si el contador compartido no responde, queda el de este proceso: el inicio de sesión no depende de él para rechazar
+    private static async Task<RateLimitHit?> SharedHitAsync(HttpContext context, string key, TimeSpan window, DateTimeOffset now)
+    {
+        try
+        {
+            return await context.RequestServices.GetRequiredService<ISharedRateLimitStore>()
+                .HitAsync(key, window, now, context.RequestAborted);
+        }
+        catch (DbException failure)
+        {
+            var log = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(RateLimitFilter));
+            SharedUnavailable(log, failure);
+            return null;
+        }
+    }
+
+    private static readonly Action<ILogger, Exception?> SharedUnavailable = LoggerMessage.Define(
+        LogLevel.Warning, new EventId(1, nameof(SharedUnavailable)), "The shared rate limit is unavailable; this instance counts on its own");
 
     // La cuenta que presentó el token (su sub) si la política cuenta por cuenta y hay sesión; en cualquier otro caso, la dirección del cliente
     private static string ClientKey(HttpContext context, RateLimitPolicy policy)

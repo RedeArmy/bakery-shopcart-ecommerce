@@ -114,7 +114,7 @@ The brief leaves some decisions open on purpose. These are the positions taken; 
 
 ## 6. Data model and lifecycle
 
-The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 41 tables, 14 stored procedures, 8 table functions, 6 views and 11 triggers. Summary of the main relationships:
+The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 42 tables, 14 stored procedures, 8 table functions, 6 views and 11 triggers. Summary of the main relationships:
 
 ```mermaid
 erDiagram
@@ -332,7 +332,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Project status
 
-**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 74 migrations.
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 75 migrations.
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 
