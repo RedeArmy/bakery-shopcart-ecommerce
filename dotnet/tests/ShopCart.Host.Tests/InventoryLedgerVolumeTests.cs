@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// que vuelva a unir los renglones antes de paginar hace fallar la prueba.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class InventoryLedgerVolumeTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class InventoryLedgerVolumeTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const int Movements = 60_000;
 
@@ -59,7 +58,10 @@ public sealed class InventoryLedgerVolumeTests(ShopCartDatabaseFixture database)
         var statements = await database.QueryAsync("""
             SELECT s.total_logical_reads AS Reads, s.total_elapsed_time AS Microseconds
             FROM sys.dm_exec_query_stats AS s CROSS APPLY sys.dm_exec_sql_text(s.sql_handle) AS t
+              CROSS APPLY sys.dm_exec_plan_attributes(s.plan_handle) AS a
             WHERE t.text LIKE N'%InventoryMovements%' AND t.text NOT LIKE N'%dm_exec_query_stats%'
+              -- El servidor es de todas las clases: solo las sentencias de esta base
+              AND a.attribute = N'dbid' AND CAST(a.value AS INT) = DB_ID()
             """);
         return (statements.Sum(statement => (long)statement["Reads"]!), statements.Sum(statement => (long)statement["Microseconds"]!) / 1000);
     }

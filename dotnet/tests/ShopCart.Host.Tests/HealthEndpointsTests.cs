@@ -5,8 +5,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>«live» responde sin tocar la base; «ready» solo responde 200 si la base contesta, y nunca cuenta lo que falla.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class HealthEndpointsTests(ShopCartDatabaseFixture database)
+public sealed class HealthEndpointsTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     // Nadie escucha en el puerto 1: la conexión se rechaza al instante, sin esperar el tiempo de la sonda
     private const string DeadDatabase = "Server=127.0.0.1,1;Database=ShopCart;User Id=x;Password=x;Connect Timeout=1;TrustServerCertificate=true";

@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ShopCart.PersistenceKernel;
-using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 
 namespace ShopCart.Identity.Infrastructure;
@@ -13,7 +12,7 @@ namespace ShopCart.Identity.Infrastructure;
 /// entera o no se toca: así no se pierde la detección de reutilización de un token todavía válido.
 /// </summary>
 internal sealed partial class RefreshTokenPurge(
-    IServiceScopeFactory scopes, IClock clock, IConfiguration configuration, ILogger<RefreshTokenPurge> log)
+    IServiceScopeFactory scopes, IConfiguration configuration, ILogger<RefreshTokenPurge> log)
     : PurgeJob(configuration, log)
 {
     public override Task RunAsync(CancellationToken cancellationToken) => RunAsync(PurgeBatches.Default, cancellationToken);
@@ -29,20 +28,16 @@ internal sealed partial class RefreshTokenPurge(
     {
         await using var scope = scopes.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<SessionDbContext>();
-        var cutoff = await database.RetentionCutoffAsync("RetentionRefreshTokenDays", 30, clock.UtcNow.UtcDateTime, cancellationToken);
-
         // IDReplacedBy apunta de cada token al que lo reemplazó, que siempre tiene un identificador mayor: borrando en ese orden se va
         // primero quien referencia, también cuando una familia se reparte en varios lotes
         var purged = await batches.RunAsync(() => database.Database.ExecuteSqlAsync($"""
             DELETE FROM dbo.VW_Purge_RefreshTokens
             WHERE IDRefreshToken IN (
-              SELECT TOP ({batches.Size}) t.IDRefreshToken
-              FROM dbo.RefreshTokens AS t
-              WHERE NOT EXISTS (SELECT 1 FROM dbo.RefreshTokens AS u WHERE u.IDFamily = t.IDFamily AND u.ExpiresAt >= {cutoff})
-              ORDER BY t.IDRefreshToken)
+              SELECT TOP ({batches.Size}) IDRefreshToken FROM dbo.VW_Purge_RefreshTokens ORDER BY IDRefreshToken)
             """, cancellationToken));
         if (purged > 0)
         {
+            ShopCartMetrics.PurgedRows.Add(purged, new KeyValuePair<string, object?>("data", "refresh_tokens"));
             Purged(log, purged);
         }
     }

@@ -8,8 +8,7 @@ namespace ShopCart.Host.Tests;
 /// cuenta de la aplicación, no como el administrador de la base.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class UsersReadPermissionTests(ShopCartDatabaseFixture database)
+public sealed class UsersReadPermissionTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     [Theory]
     [InlineData("SELECT IDUser, IDRole, Email, FullName, Phone, IsActive, LockedUntil, CreatedAt, IsGuest FROM dbo.Users")]

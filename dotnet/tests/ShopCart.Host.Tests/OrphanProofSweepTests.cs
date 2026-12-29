@@ -8,8 +8,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>La limpieza de comprobantes sin registro (antes <c>sweepOrphanProofs</c> en Express), sobre una carpeta propia.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class OrphanProofSweepTests(ShopCartDatabaseFixture database) : IDisposable
+public sealed class OrphanProofSweepTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("shopcart-sweep-").FullName;
 

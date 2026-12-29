@@ -11,8 +11,7 @@ namespace ShopCart.Host.Tests;
 /// como texto y los valores como el JSON guardado, y limita las consultas a 30 por minuto y por cuenta.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class QueryAuditLogTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class QueryAuditLogTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/audit-log";
 

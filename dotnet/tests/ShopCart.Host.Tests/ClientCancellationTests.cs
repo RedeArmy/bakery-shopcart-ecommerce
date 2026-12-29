@@ -14,8 +14,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>Cuando el cliente abandona la solicitud (499 en nginx), la consulta cancelada no es un error del servicio.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class ClientCancellationTests(ShopCartDatabaseFixture database)
+public sealed class ClientCancellationTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 

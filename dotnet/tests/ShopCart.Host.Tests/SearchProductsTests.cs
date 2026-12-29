@@ -9,8 +9,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>Contrato de <c>GET /api/v1/products</c>: la búsqueda pública con filtros, orden y paginación.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class SearchProductsTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class SearchProductsTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/products";
 

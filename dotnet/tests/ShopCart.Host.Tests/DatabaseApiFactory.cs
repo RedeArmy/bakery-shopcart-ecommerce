@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ShopCart.Host.Infrastructure;
@@ -17,7 +18,8 @@ public sealed class DatabaseApiFactory(string connectionString, string? staffSec
 {
     private readonly string _rateLimitScope = rateLimitScope ?? Guid.NewGuid().ToString("N");
 
-    public static string ProofsDirectory { get; } = Path.Combine(Path.GetTempPath(), "shopcart-proofs-tests");
+    public static string ProofsDirectoryFor(string connectionString) =>
+        Path.Combine(Path.GetTempPath(), "shopcart-proofs-tests", new SqlConnectionStringBuilder(connectionString).InitialCatalog);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
@@ -29,7 +31,7 @@ public sealed class DatabaseApiFactory(string connectionString, string? staffSec
             .UseSetting("BREACHED_PASSWORD_CHECK", "off")
             .UseSetting("STAFF_SECOND_FACTOR", staffSecondFactor ?? "required")
             // Los comprobantes van a una carpeta temporal y no al volumen de la imagen
-            .UseSetting("PAYMENT_PROOFS_DIR", ProofsDirectory)
+            .UseSetting("PAYMENT_PROOFS_DIR", ProofsDirectoryFor(connectionString))
             // Los trabajos se ejecutan a mano: un reloj de fondo vencería lo que otra prueba acaba de preparar
             .UseSetting("JOBS_ENABLED", "false")
             .ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<ISharedRateLimitStore>(

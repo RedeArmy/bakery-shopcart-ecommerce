@@ -15,8 +15,7 @@ namespace ShopCart.Host.Tests;
 /// <c>SP_Users_CreateGuest</c> y <c>SP_Users_SetGuestContact</c>.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed partial class GuestAccountTests(ShopCartDatabaseFixture database)
+public sealed partial class GuestAccountTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private const string Start = "/api/v1/auth/guest";
     private const string Contact = "/api/v1/auth/guest/contact";

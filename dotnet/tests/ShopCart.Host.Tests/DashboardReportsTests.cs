@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// <see cref="DashboardData"/>, para que un error que comparten el procedimiento y el código no pase desapercibido.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class DashboardReportsTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class DashboardReportsTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Root = "/api/v1/admin/dashboard";
 

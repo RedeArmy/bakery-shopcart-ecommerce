@@ -80,4 +80,4 @@ Rate-limit variables per policy group are added with the rate-limit module (Stag
 | `RetentionReservationDays` | `90` | Days a released or expired reservation without an order is kept |
 | `RetentionDdlHistoryDays` | `365` | Days the DDL history is kept |
 
-The retention keys are read by the .NET purge jobs: a missing, non-numeric, zero or negative value uses the default. They are inserted by the seed `S0006` and never overwritten, so changing one in the table survives a new run. `RetentionDdlHistoryDays` is still seeded and no longer read: the history of schema changes is kept.
+The retention keys are read by the `VW_Purge_*` views, which the .NET purge jobs delete from, against the clock of the database: a missing, non-numeric, zero or negative value uses the default. They are inserted by the seed `S0006` and never overwritten, so changing one in the table survives a new run. `RetentionDdlHistoryDays` is still seeded and no longer read: the history of schema changes is kept.

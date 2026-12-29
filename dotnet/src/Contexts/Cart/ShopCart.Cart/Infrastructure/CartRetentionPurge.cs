@@ -3,17 +3,17 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ShopCart.PersistenceKernel;
-using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 
 namespace ShopCart.Cart.Infrastructure;
 
 /// <summary>
 /// Borra los carritos de visitante sin actividad y las reservas liberadas o vencidas que nunca fueron un pedido (antes parte de
-/// <c>SP_Retention_Purge</c>). Los carritos de cuenta no se purgan: tienen reservas y pedidos que los referencian.
+/// <c>SP_Retention_Purge</c>). Qué se borra y desde cuándo lo dicen solo las vistas <c>VW_Purge_*</c> (V0076); los carritos de cuenta no
+/// entran, porque tienen reservas y pedidos que los referencian.
 /// </summary>
 internal sealed partial class CartRetentionPurge(
-    IServiceScopeFactory scopes, IClock clock, IConfiguration configuration, ILogger<CartRetentionPurge> log)
+    IServiceScopeFactory scopes, IConfiguration configuration, ILogger<CartRetentionPurge> log)
     : PurgeJob(configuration, log)
 {
     public override Task RunAsync(CancellationToken cancellationToken) => RunAsync(PurgeBatches.Default, cancellationToken);
@@ -29,20 +29,19 @@ internal sealed partial class CartRetentionPurge(
     {
         await using var scope = scopes.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<CartDbContext>();
-        var now = clock.UtcNow.UtcDateTime;
-        var idleSince = await database.RetentionCutoffAsync("RetentionGuestCartDays", 30, now, cancellationToken);
-        var expiredBefore = await database.RetentionCutoffAsync("RetentionReservationDays", 90, now, cancellationToken);
-
         // Las filas se toman con UPDLOCK dentro de la transacción: un visitante que vuelve espera a que termine, en vez de escribir en un
-        // carrito a medio borrar; las que alguien está usando se dejan para la vuelta siguiente
+        // carrito a medio borrar; las que alguien está usando se dejan para la vuelta siguiente. Los bloqueos van en la tabla y no en la
+        // vista, para que no alcancen a Configuration; LOOP hace que solo se toquen las filas que la vista nombra, y ya bloqueadas se le
+        // vuelve a preguntar, porque pudieron cambiar mientras tanto
         var carts = await batches.RunAsync(() => DeleteAsync(database, $"""
             SET NOCOUNT ON; SET XACT_ABORT ON;
             DECLARE @Ids TABLE (Id INT NOT NULL PRIMARY KEY);
             DECLARE @Deleted INT;
             BEGIN TRANSACTION;
             INSERT INTO @Ids (Id)
-            SELECT TOP ({batches.Size}) IDCart FROM dbo.Carts WITH (UPDLOCK, READPAST, ROWLOCK)
-            WHERE IDUser IS NULL AND LastActivityAt < {idleSince} ORDER BY LastActivityAt;
+            SELECT TOP ({batches.Size}) c.IDCart FROM dbo.VW_Purge_Carts AS v
+            INNER LOOP JOIN dbo.Carts AS c WITH (UPDLOCK, READPAST, ROWLOCK) ON c.IDCart = v.IDCart;
+            DELETE FROM @Ids WHERE Id NOT IN (SELECT IDCart FROM dbo.VW_Purge_Carts);
             DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT Id FROM @Ids);
             DELETE FROM dbo.VW_Purge_Carts WHERE IDCart IN (SELECT Id FROM @Ids);
             SET @Deleted = @@ROWCOUNT;
@@ -50,15 +49,15 @@ internal sealed partial class CartRetentionPurge(
             SELECT @Deleted AS Value;
             """, cancellationToken));
 
-        // Las que tienen pedido son parte de su historia y se conservan
         var reservations = await batches.RunAsync(() => DeleteAsync(database, $"""
             SET NOCOUNT ON; SET XACT_ABORT ON;
             DECLARE @Ids TABLE (Id INT NOT NULL PRIMARY KEY);
             DECLARE @Deleted INT;
             BEGIN TRANSACTION;
             INSERT INTO @Ids (Id)
-            SELECT TOP ({batches.Size}) IDReservation FROM dbo.Reservations WITH (UPDLOCK, READPAST, ROWLOCK)
-            WHERE Status IN (N'Released', N'Expired') AND IDOrder IS NULL AND ExpiresAt < {expiredBefore} ORDER BY ExpiresAt;
+            SELECT TOP ({batches.Size}) r.IDReservation FROM dbo.VW_Purge_Reservations AS v
+            INNER LOOP JOIN dbo.Reservations AS r WITH (UPDLOCK, READPAST, ROWLOCK) ON r.IDReservation = v.IDReservation;
+            DELETE FROM @Ids WHERE Id NOT IN (SELECT IDReservation FROM dbo.VW_Purge_Reservations);
             DELETE FROM dbo.VW_Purge_ReservationLines WHERE IDReservation IN (SELECT Id FROM @Ids);
             DELETE FROM dbo.VW_Purge_Reservations WHERE IDReservation IN (SELECT Id FROM @Ids);
             SET @Deleted = @@ROWCOUNT;

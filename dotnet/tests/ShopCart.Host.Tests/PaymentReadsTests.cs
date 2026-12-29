@@ -10,8 +10,7 @@ namespace ShopCart.Host.Tests;
 /// SP_Payments_GetByOrder, SP_Payments_ListPendingDeposits, SP_Payments_ListCash, SP_Refunds_List y SP_BankAccounts_List.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class PaymentReadsTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class PaymentReadsTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private static readonly FixedClock Clock = new(new DateTimeOffset(2026, 3, 2, 9, 5, 0, TimeSpan.Zero));
 

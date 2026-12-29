@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// conserva como referencia), con los importes calculados en C#; aplicar y quitar el cupón responden como los procedimientos que reemplazan.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class CartTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class CartTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/cart";
     private const string Visitor = "7c9e6679-7425-40de-944b-e07fc1f90ae7";

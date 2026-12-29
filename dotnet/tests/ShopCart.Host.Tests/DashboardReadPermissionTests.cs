@@ -9,8 +9,7 @@ namespace ShopCart.Host.Tests;
 /// El cobro del proveedor se lee desde V0065: la ruta del checkout devuelve el ya creado (<c>CardCheckoutTests</c>).
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture database)
+public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     [Theory]
     [InlineData("SELECT IDOrderLine, IDOrder, IDVariant, IDCategory, Quantity, ReturnedQuantity, LineTotal FROM dbo.OrderLines")]

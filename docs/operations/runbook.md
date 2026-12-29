@@ -167,7 +167,7 @@ The job `OrphanProofSweep` removes the stored files that no payment uses (ADR-00
 
 ### Data retention
 
-The purge jobs of the .NET API (daily) delete in batches, so they never hold a lock for long, and log how many rows they removed. The periods are rows of `Configuration` ([reference](configuration-reference.md)); a value that is missing, not a number or below 1 falls back to the default.
+The purge jobs of the .NET API (daily) delete in batches, so they never hold a lock for long, and log how many rows they removed. The periods are rows of `Configuration` ([reference](configuration-reference.md)), applied by the `VW_Purge_*` views with the clock of the database; a value that is missing, not a number or below 1 falls back to the default.
 
 | What is deleted | Default | Rule |
 |---|---|---|
@@ -178,6 +178,19 @@ The purge jobs of the .NET API (daily) delete in batches, so they never hold a l
 | Reservations | 90 days (`RetentionReservationDays`) | Released or expired and never linked to an order |
 
 Not purged, by design: the history of schema changes (the application account cannot delete it), the audit log, the inventory ledger, the financial ledger and the status histories are append-only. Archiving them is a business decision; do it by date range into another database, never with `DELETE` (the triggers refuse it).
+
+### Job metrics
+
+The meter `ShopCart` is exported with the other metrics when a collector is configured.
+
+| Metric | Tags | What it says |
+|---|---|---|
+| `shopcart.job.runs` | `job`, `outcome` | Runs of each background job, `succeeded` or `failed`. A run that did nothing because another replica held the lock counts as succeeded |
+| `shopcart.job.duration` | `job`, `outcome` | Seconds each run took |
+| `shopcart.job.failed_items` | `job` | What a run could not do without failing: an order not cancelled, a charge not reconciled, orphan proofs kept because there were too many |
+| `shopcart.purge.deleted` | `data` | Rows or files the purges removed |
+
+A job with no successful run for longer than its period is the thing to alert on.
 
 ### Isolation, blocking and deadlocks
 

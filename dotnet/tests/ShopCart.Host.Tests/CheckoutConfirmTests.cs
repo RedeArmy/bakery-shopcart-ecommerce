@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// con las funciones de SQL: el proyecto de pruebas conserva ambos en <c>ReferenceProcedures</c>.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string ConfirmPath = "/api/v1/checkout/confirm";
     private const string MethodsPath = "/api/v1/checkout/payment-methods";

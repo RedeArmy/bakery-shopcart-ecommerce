@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// reemplazan, con sus códigos de error.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class InventoryTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class InventoryTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Entries = "/api/v1/admin/inventory/entries";
     private const string Adjustments = "/api/v1/admin/inventory/adjustments";

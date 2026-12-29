@@ -35,6 +35,7 @@ internal abstract partial class ExpiredRowsPurge(IConfiguration configuration, I
 
         if (purged > 0)
         {
+            ShopCartMetrics.PurgedRows.Add(purged, new KeyValuePair<string, object?>("data", what.Replace(' ', '_')));
             Purged(_log, purged, what);
         }
     }

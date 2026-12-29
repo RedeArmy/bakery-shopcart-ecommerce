@@ -12,7 +12,7 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 440 tests |
+| .NET API | Every write and every payment route. 1 441 tests |
 | Express API | The dashboard export and the `admin/system` routes |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 76 migrations, 14 procedures, 8 functions |
@@ -30,15 +30,12 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|---|
 | TD-26 | **The catalogue costs the whole set.** It counts and pages in two queries, `%text%` scans and the category tree is loaded on each filtered request. Measured: 11 to 14 ms with 120 products, 44 to 71 ms with 5 000. | L | `SearchProductsHandler` | Nothing while the catalogue is in the hundreds. Past that: one pass, and full-text or a prefix search. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
-| TD-10 | **The .NET tests share one database** and clean up by hand, so they cannot run in parallel and a missed table breaks a later class. | M | `[Collection(SharedDatabase.Name)]` | A database per collection or `Respawn`, then parallel collections. |
 | TD-18 | **The card has never met the provider.** Built end to end and off; the shape of the webhook comes from documentation, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys, then SEC-08. |
 | TD-11 | **Secret scanner noise** from dummy literals in tests, answered by a growing allowlist. | L | `.gitleaks.toml` | Build such values at run time. |
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
 | TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
-| TD-30 | **The .NET jobs have no state to read.** Only the cart purge publishes a metric and the rest only report in the log; `/admin/system/jobs` went away with the last Node job. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
-| TD-33 | **The retention rules are written twice.** The views of `V0076` repeat the periods, their defaults and the conditions that the purge jobs also apply, with the clock of the database instead of the one of the job. A row goes only when both agree, so changing one side alone can leave rows behind without an error. | L | `VW_Purge_*`, the purge jobs | Keep the condition only in the views and let the jobs delete in batches from them, or a test that fails when they disagree. |
 
 ## 3. Debt the next phases will create
 
@@ -177,6 +174,9 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | TD-32 | The tests that expect a failed start run the entry point of the application. With `WebApplicationFactory` it was a race: in 67 of 600 failed starts the test got `ObjectDisposedException` instead of the validation error, and in none of 600 with the entry point. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `FailedStart`, `AccessKeyTests`, `AdminListBranchesTests` |
 | SEC-11 | The application account no longer deletes from the six tables the purges clean: it deletes through views that hold only the expired rows, with the periods of `Configuration`, which it cannot write, and the clock of the database. Refresh tokens and webhooks are fully covered. For idempotency keys, carts and reservations the account can still change the columns that decide the expiry and delete afterwards, so it protects against a wrong statement and not against whoever controls the account. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `V0076`, `PurgeJobTests` |
 | TD-29 | Argon2id runs in `libsodium` through `NSec.Cryptography` instead of the managed `Konscious`, with the same parameters and format; the hashes that Express stored still verify. On 4 CPUs a hash outside the application takes 28 ms instead of 89, and the production image answers about 45 to 53 sign-ins a second instead of 19 to 21 (one run of 25 seconds a level, load generator on the same machine, so indicative). A stored hash with more than one lane or a salt other than 16 bytes no longer verifies; neither backend ever wrote one. | [PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185), `Argon2idPasswordHasher`, `SignInTests` |
+| TD-33 | The retention rules are written once: the purge jobs delete what the `VW_Purge_*` views hold, and no longer read the periods from `Configuration` themselves. The cart purge locks by key the rows the view names and asks the view again with them locked. | `CartRetentionPurge`, `PurgeJobTests` |
+| TD-30 | Every background job publishes its runs by outcome and how long they took, the items a run could not handle, and every purge what it removed. | `RecurringJob`, `ShopCartMetrics`, `JobMetricsTests` |
+| TD-10 (isolation) | Each test class gets its own copy of the schema, restored from a template on one SQL Server, and the classes run in parallel: the whole suite went from 13 min 53 s to 10 min 36 s on 4 CPUs. The clean-ups by hand stay, now only between the tests of a class. | `DatabaseServer`, `ShopCartDatabaseFixture` |
 
 Worked without an id, after the phases:
 

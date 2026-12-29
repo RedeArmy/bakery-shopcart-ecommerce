@@ -11,8 +11,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>Límite de lecturas públicas del catálogo: 120 por minuto por IP, con las cabeceras y el error del contrato.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class RateLimitTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class RateLimitTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const int Limit = 120;
 

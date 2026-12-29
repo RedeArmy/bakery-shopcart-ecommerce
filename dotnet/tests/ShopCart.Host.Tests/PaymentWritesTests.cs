@@ -9,8 +9,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>Las escrituras del cliente sobre su depósito: el intento, la subida del comprobante y sus descargas.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private static readonly FixedClock Clock = new(new DateTimeOffset(2026, 3, 2, 9, 5, 0, TimeSpan.Zero));
 
@@ -240,7 +239,7 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
         var content = Png();
         (await UploadAsync(_order, content, "DEP-REF-1", user: _other)).Status.ShouldBe(HttpStatusCode.NotFound);
         (await UploadAsync(_order, content, "DEP-REF-1")).Status.ShouldBe(HttpStatusCode.Created);
-        var before = Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Length;
+        var before = Directory.GetFiles(database.ProofsDirectory).Length;
 
         var again = await UploadAsync(_order, Png(), "DEP-REF-9");
         var reference = await UploadAsync(_second, Png(), "DEP-REF-1");
@@ -251,7 +250,7 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
         Code(reference).ShouldBe("REFERENCE_ALREADY_USED");
         file.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
         Code(file).ShouldBe("PAYMENT_PROOF_REUSED");
-        Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Length.ShouldBe(before);
+        Directory.GetFiles(database.ProofsDirectory).Length.ShouldBe(before);
     }
 
     // Un pago que no es de depósito no tiene comprobante que subir
@@ -264,12 +263,12 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
             UPDATE dbo.Payments SET IDPaymentMethod = 201 WHERE IDOrder = {_order};
             DELETE FROM dbo.PaymentDeposits WHERE IDPayment IN (SELECT IDPayment FROM dbo.Payments WHERE IDOrder = {_order});
             """);
-        var before = Directory.Exists(DatabaseApiFactory.ProofsDirectory) ? Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Length : 0;
+        var before = Directory.Exists(database.ProofsDirectory) ? Directory.GetFiles(database.ProofsDirectory).Length : 0;
 
         var reply = await UploadAsync(_order, Png(), "DEP-CARD-1");
 
         Code(reply).ShouldBe("NO_PENDING_DEPOSIT");
-        Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Length.ShouldBe(before);
+        Directory.GetFiles(database.ProofsDirectory).Length.ShouldBe(before);
     }
 
     [Fact]
@@ -401,7 +400,7 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
 
         reply.Status.ShouldBe(HttpStatusCode.InternalServerError);
         (await NumberAsync($"SELECT IDPaymentStatus FROM dbo.Payments WHERE IDPayment = {_payment}")).ShouldBe(1);
-        Directory.GetFiles(DatabaseApiFactory.ProofsDirectory).Count(path => File.ReadAllBytes(path).SequenceEqual(content)).ShouldBe(1);
+        Directory.GetFiles(database.ProofsDirectory).Count(path => File.ReadAllBytes(path).SequenceEqual(content)).ShouldBe(1);
     }
 
     [Theory]
@@ -438,7 +437,7 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IAsyn
     // Cada archivo distinto: la huella se compara entre pagos
     private static byte[] Png() => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. Guid.NewGuid().ToByteArray()];
 
-    private static string Stored(string key) => Path.Combine(DatabaseApiFactory.ProofsDirectory, key);
+    private string Stored(string key) => Path.Combine(database.ProofsDirectory, key);
 
     private static string Token(int user, string role) => TestTokens.Sign(subject: user.ToString(CultureInfo.InvariantCulture), role: role);
 

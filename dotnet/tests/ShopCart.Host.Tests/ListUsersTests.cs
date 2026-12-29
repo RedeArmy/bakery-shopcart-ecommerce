@@ -10,8 +10,7 @@ namespace ShopCart.Host.Tests;
 /// invitados ni el hash de la contraseña, y solo la ve un administrador.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class ListUsersTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class ListUsersTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/users";
 

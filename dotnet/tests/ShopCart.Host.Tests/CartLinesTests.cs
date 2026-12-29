@@ -13,8 +13,7 @@ namespace ShopCart.Host.Tests;
 /// carrito, una cambiada por la API y otra por el procedimiento, tienen que acabar con las mismas líneas.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class CartLinesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class CartLinesTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/cart";
     private const string Visitor = "5b1c7e1a-93a4-4c1f-8f0e-2d6a9b7c3e41";

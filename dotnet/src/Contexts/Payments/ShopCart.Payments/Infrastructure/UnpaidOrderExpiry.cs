@@ -74,6 +74,7 @@ internal sealed partial class UnpaidOrderExpiry(
             catch (Exception exception) when (exception is not OperationCanceledException)
 #pragma warning restore CA1031
             {
+                ShopCartMetrics.FailedJobItems.Add(1, new KeyValuePair<string, object?>("job", nameof(UnpaidOrderExpiry)));
                 NotCancelled(log, order, exception);
             }
         }

@@ -15,8 +15,7 @@ namespace ShopCart.Host.Tests;
 /// solo cobro, lo pida quien lo pida cuantas veces quiera. Recurrente se sustituye por un doble: las pruebas no salen a internet.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class CardCheckoutTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class CardCheckoutTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     // cspell:disable
     private const string Cleanup = """

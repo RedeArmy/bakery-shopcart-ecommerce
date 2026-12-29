@@ -14,8 +14,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>El tope de cálculos de contraseña a la vez: cuántos entran, qué pasa con quien no consigue turno y qué rutas lo usan.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class HashingGateTests(ShopCartDatabaseFixture database)
+public sealed class HashingGateTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 

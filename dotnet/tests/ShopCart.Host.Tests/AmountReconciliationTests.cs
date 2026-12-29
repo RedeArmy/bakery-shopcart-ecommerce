@@ -8,8 +8,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>La conciliación diaria (antes <c>SP_Jobs_ReconcileAmounts</c>).</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class AmountReconciliationTests(ShopCartDatabaseFixture database)
+public sealed class AmountReconciliationTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>
 {
     // cspell:disable
     [Fact]

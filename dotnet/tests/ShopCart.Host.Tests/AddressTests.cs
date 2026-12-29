@@ -11,8 +11,7 @@ namespace ShopCart.Host.Tests;
 /// cuenta puede ver ni cambiar las direcciones de otra.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class AddressTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class AddressTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/addresses";
 

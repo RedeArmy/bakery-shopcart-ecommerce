@@ -10,8 +10,7 @@ namespace ShopCart.Host.Tests;
 /// la base de pruebas conserva como referencia, sobre dos pedidos iguales.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed partial class OrderWritesTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed partial class OrderWritesTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     // cspell:disable
     private const string Cleanup = """

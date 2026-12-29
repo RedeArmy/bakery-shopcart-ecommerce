@@ -12,8 +12,7 @@ namespace ShopCart.Host.Tests;
 /// <c>SP_Variants_*</c> que reemplazan (bitácora incluida), con sus códigos de error.
 /// </summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class VariantAdministrationTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class VariantAdministrationTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/admin/variants";
 

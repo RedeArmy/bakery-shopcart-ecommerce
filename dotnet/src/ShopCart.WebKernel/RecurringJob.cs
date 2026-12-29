@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -14,6 +15,24 @@ public abstract partial class RecurringJob(IConfiguration configuration, ILogger
     protected abstract TimeSpan StartDelay { get; }
 
     public abstract Task RunAsync(CancellationToken cancellationToken);
+
+    /// <summary>Una vuelta como las del reloj: un fallo se registra en el log y en las métricas, y no se propaga.</summary>
+    public async Task RunOnceAsync(CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            await RunAsync(cancellationToken);
+            ShopCartMetrics.RecordRun(GetType().Name, succeeded: true, started);
+        }
+#pragma warning disable CA1031 // una base caída un minuto no debe detener el trabajo para siempre
+        catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            ShopCartMetrics.RecordRun(GetType().Name, succeeded: false, started);
+            Failed(log, GetType().Name, exception);
+        }
+    }
 
     /// <summary>Cada cuánto, según la configuración; un valor fuera de rango detiene el arranque.</summary>
     protected abstract TimeSpan Every(IConfiguration settings);
@@ -43,16 +62,7 @@ public abstract partial class RecurringJob(IConfiguration configuration, ILogger
         await Task.Delay(StartDelay, stoppingToken);
         while (!stoppingToken.IsCancellationRequested)
         {
-            try
-            {
-                await RunAsync(stoppingToken);
-            }
-#pragma warning disable CA1031 // una base caída un minuto no debe detener el trabajo para siempre
-            catch (Exception exception) when (exception is not OperationCanceledException)
-#pragma warning restore CA1031
-            {
-                Failed(log, GetType().Name, exception);
-            }
+            await RunOnceAsync(stoppingToken);
 
             await Task.Delay(every, stoppingToken);
         }

@@ -11,8 +11,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>La purga de datos (antes <c>SP_Jobs_PurgeExpired</c>), ejecutada con la cadena de conexión del Host.</summary>
 [Trait("Category", "Database")]
-[Collection(SharedDatabase.Name)]
-public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IAsyncLifetime
+public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
 {
     // cspell:disable
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
@@ -136,11 +135,13 @@ public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IAsyncLife
         await KeyAsync($"{mark}-old", expiresInHours: -1);
         await KeyAsync($"{mark}-new", expiresInHours: 1);
         using var host = new DatabaseApiFactory(database.ConnectionString);
+        using var measurements = new Measurements("shopcart.purge.deleted", "data", "idempotency_keys");
 
         await host.Services.GetRequiredService<IdempotencyPurge>().RunAsync(TestContext.Current.CancellationToken);
 
         (await CountAsync($"dbo.IdempotentRequests WHERE IdempotencyKey = N'{mark}-old'")).ShouldBe(0);
         (await CountAsync($"dbo.IdempotentRequests WHERE IdempotencyKey = N'{mark}-new'")).ShouldBe(1);
+        measurements.Total.ShouldBeGreaterThanOrEqualTo(1);
     }
 
     [Theory]
