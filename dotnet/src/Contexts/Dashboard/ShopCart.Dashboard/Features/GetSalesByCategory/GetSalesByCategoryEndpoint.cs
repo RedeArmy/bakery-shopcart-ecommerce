@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using ShopCart.Dashboard.Domain;
+using ShopCart.Dashboard.Reports;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 using ShopCart.WebKernel.Authentication;

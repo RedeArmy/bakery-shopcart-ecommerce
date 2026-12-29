@@ -120,6 +120,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0074 | `V0074__retire_the_reconciliation_job_procedure.sql` | Retire the reconciliation job procedure | Objects | Low | Draft |
 | V0075 | `V0075__create_the_shared_rate_limit_windows.sql` | Create the shared rate limit windows | Tables | Low | Draft |
 | V0076 | `V0076__limit_the_purges_to_expired_rows.sql` | Limit the purges to expired rows | Permissions | Medium | Draft |
+| V0077 | `V0077__grant_the_schema_versions_to_the_dotnet_role.sql` | Read access to the schema versions | Permissions | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1524,6 +1525,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Compatibility | Deploy the .NET backend of the same version |
 | Rollback | Grant `DELETE` on the tables again and drop the views |
 
+### V0077: Read access to the schema versions
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0077__grant_the_schema_versions_to_the_dotnet_role.sql` |
+| SHA-256 | `acf1cbd8908c9f6861b6f1d6e68617fc5c7c7d6dc9e981313cd2944fe7cacbf7` |
+| Description | The .NET backend reads the control tables of the runner to answer `/health/ready` and `/admin/system/version`, without the procedures Express used |
+| Objects created, altered or dropped | Grants `SELECT` on `Number`, `Type` and `IsSuccessful` of `SchemaVersion`, and on `ObjectName`, `ObjectType`, `Version`, `Change` and `IsCurrent` of `ObjectVersions`, to `shopcart_reader` |
+| Key rules | Only the columns the two answers need; no write |
+| Depends on | The control tables, which the runner creates before the first migration |
+| Data migration | None |
+| Online impact | None |
+| Compatibility | Additive |
+| Rollback | Revoke the two grants |
+| Tests | `SystemRoutesTests`: the application account reads those columns, and neither another column nor a write |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1634,6 +1651,7 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0069 added: the order cancellation for the .NET role | Eder Yafeth Garcia Quiroa |
 | 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
 | 27 December 2026 | V0071 added: the .NET role records the account of a deposit | Eder Yafeth Garcia Quiroa |
+| 29 December 2026 | V0077 added: read access to the schema versions for the .NET role | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0076 added: the purges limited to expired rows | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0075 added: the rate limit counters shared by the replicas | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0074 added: the reconciliation in .NET, its procedure retired | Eder Yafeth Garcia Quiroa |

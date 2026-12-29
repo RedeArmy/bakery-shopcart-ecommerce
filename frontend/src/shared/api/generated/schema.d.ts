@@ -1494,7 +1494,7 @@ export interface paths {
         };
         /**
          * The sales report as an Excel or PDF file
-         * @description The same four reports as the dashboard (summary, sales per period, sales by category and best sellers) for the range, as a file to download: an Excel workbook with one sheet per report, or a PDF document. It reads through the same cache as the dashboard, so exporting does not calculate again what the screen already calculated.
+         * @description The same four reports as the dashboard (summary, sales per period, sales by category and best sellers) for the range, as a file to download: an Excel workbook with one sheet per report, or a PDF document. It reads through the same queries as the dashboard, so the file and the screen cannot disagree.
          */
         get: operations["adminDashboardExport"];
         put?: never;

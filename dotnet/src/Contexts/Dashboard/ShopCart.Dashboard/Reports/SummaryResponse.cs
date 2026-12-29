@@ -1,4 +1,4 @@
-namespace ShopCart.Dashboard.Features.GetSummary;
+namespace ShopCart.Dashboard.Reports;
 
 /// <summary>Las cifras de cabecera del rango. Los tres últimos contadores describen el momento actual y no dependen del rango.</summary>
 public sealed record SummaryResponse(

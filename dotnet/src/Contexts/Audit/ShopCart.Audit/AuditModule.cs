@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ShopCart.Audit.Features.GetReconciliation;
+using ShopCart.Audit.Features.GetSystemVersion;
 using ShopCart.Audit.Features.QueryAuditLog;
 using ShopCart.Audit.Infrastructure;
 using ShopCart.SharedKernel;
@@ -27,7 +29,10 @@ public static class AuditModule
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure()));
         services.AddSingleton<AmountReconciliation>();
         services.AddHostedService(provider => provider.GetRequiredService<AmountReconciliation>());
-        return services.AddScoped<IQueryHandler<QueryAuditLogQuery, PagedResult<AuditEntryResponse>>, QueryAuditLogHandler>();
+        return services
+            .AddScoped<IQueryHandler<GetSystemVersionQuery, SystemVersionResponse>, GetSystemVersionHandler>()
+            .AddScoped<IQueryHandler<GetReconciliationQuery, IReadOnlyList<ReconciliationRowResponse>>, GetReconciliationHandler>()
+            .AddScoped<IQueryHandler<QueryAuditLogQuery, PagedResult<AuditEntryResponse>>, QueryAuditLogHandler>();
     }
 
     public static IEndpointRouteBuilder MapAudit(this IEndpointRouteBuilder routes)
@@ -39,6 +44,8 @@ public static class AuditModule
             .RequireRateLimit(QueryPolicy);
 
         QueryAuditLogEndpoint.Map(administration);
+        GetSystemVersionEndpoint.Map(administration);
+        GetReconciliationEndpoint.Map(administration);
         return routes;
     }
 }

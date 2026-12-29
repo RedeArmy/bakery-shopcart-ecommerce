@@ -209,8 +209,6 @@ services:
     build:
       context: docker/nginx
     depends_on:
-      backend:
-        condition: service_healthy
       frontend:
         condition: service_healthy
       dotnet-api:

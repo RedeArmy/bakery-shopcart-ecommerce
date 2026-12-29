@@ -4,7 +4,7 @@ using ShopCart.Dashboard.Infrastructure;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 
-namespace ShopCart.Dashboard.Features.GetSalesByPeriod;
+namespace ShopCart.Dashboard.Reports;
 
 /// <summary>
 /// Lo mismo que <c>SP_Dashboard_SalesByPeriod</c>: una fila por día, semana (lunes) o mes de Guatemala, de la más antigua a la más

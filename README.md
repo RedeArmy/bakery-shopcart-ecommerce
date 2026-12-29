@@ -43,21 +43,19 @@ Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](d
 
 ## 3. Arquitectura
 
-Dos monolitos modulares detrás del mismo nginx mientras dura la migración ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): cada ruta migrada va al backend .NET y el resto a Express.
+Dos monolitos modulares detrás del mismo nginx mientras dura la migración ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): el borde envía toda la API, los avisos y las sondas al backend .NET. Express sigue en el repositorio hasta que se retire, pero ya no recibe solicitudes.
 
 ```mermaid
 flowchart LR
   B[Browser<br/>React 18] --> N[nginx<br/>limit_req]
   N --> F[frontend<br/>static files]
-  N -->|migrated routes| D[dotnet-api<br/>ASP.NET Core]
-  N -->|the rest of /api| A[backend<br/>Express TS]
+  N -->|/api, /webhooks, /health| D[dotnet-api<br/>ASP.NET Core]
   D -->|EF Core and SQL| DB[(SQL Server)]
-  A -->|typed procedures| DB
   D --> V[(payment proofs volume)]
   M[db-migrate<br/>V/R/S runner] --> DB
 ```
 
-**Cómo está organizado.** En .NET cada contexto de `dotnet/src/Contexts/` tiene un corte vertical por funcionalidad ([README de .NET](dotnet/README.md)). En Express quedan los módulos `audit` (versión, trabajos y conciliación) y `dashboard` (exportación), con la regla `presentation → application → domain ← infrastructure` que `dependency-cruiser` verifica en CI.
+**Cómo está organizado.** En .NET cada contexto de `dotnet/src/Contexts/` tiene un corte vertical por funcionalidad ([README de .NET](dotnet/README.md)). Express conserva su código, con la regla `presentation → application → domain ← infrastructure` que `dependency-cruiser` verifica en CI, hasta el paso que lo elimina.
 
 Ejemplo, `POST /api/v1/orders/{id}/payment/attempts`: el corte `Features/CreateDepositAttempt` del contexto Payments toma el usuario del token y resume su llave de idempotencia, y `Infrastructure/DepositAttempts` abre el nuevo intento de pago en una sola transacción. Las reglas que protegen los datos siguen además en `CHECK`, índices únicos y triggers.
 
@@ -332,7 +330,7 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 
 ## 14. Estado del proyecto
 
-**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración a .NET** ya cubre la identidad, el catálogo, el carrito, el checkout, los pedidos, todos los pagos y las lecturas del tablero; en Express quedan la exportación del tablero, el estado del sistema y tres trabajos. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 76 migraciones.
+**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración a .NET** ya cubre la identidad, el catálogo, el carrito, el checkout, los pedidos, todos los pagos y las lecturas del tablero; la exportación del tablero y el estado del sistema, lo último que respondía Express, también, y falta retirar su código. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 77 migraciones.
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)).
 

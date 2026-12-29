@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using ShopCart.Host.Infrastructure;
 using Shouldly;
 
 namespace ShopCart.Host.Tests;
@@ -19,8 +21,34 @@ public sealed class HealthEndpointsTests(ShopCartDatabaseFixture database) : ICl
         using var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBe("ok");
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBe("""{"status":"ok","checks":{"database":"up","schema":"ok"}}""");
     }
+
+    [Fact]
+    public async Task Ready_answers_503_while_the_schema_is_behind_the_application()
+    {
+        const string Last = $"UPDATE dbo.SchemaVersion SET IsSuccessful = {{0}} WHERE Type = 'V' AND Number >= {{1}}";
+        await database.ExecuteAsync(string.Format(CultureInfo.InvariantCulture, Last, 0, DatabaseReadyCheck.RequiredSchemaVersion));
+        try
+        {
+            await using var factory = new DatabaseApiFactory(database.ConnectionString);
+            using var client = factory.CreateClient();
+
+            using var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+            (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+                .ShouldBe("""{"status":"unavailable","checks":{"database":"up","schema":"outdated"}}""");
+        }
+        finally
+        {
+            await database.ExecuteAsync(string.Format(CultureInfo.InvariantCulture, Last, 1, DatabaseReadyCheck.RequiredSchemaVersion));
+        }
+    }
+
+    [Fact]
+    public void The_required_schema_version_is_one_that_exists() =>
+        DatabaseReadyCheck.RequiredSchemaVersion.ShouldBeLessThanOrEqualTo(DatabaseScripts.MigrationNumbers().Max());
 
     [Fact]
     public async Task Ready_answers_503_without_details_when_the_database_does_not_answer_but_live_stays_up()
@@ -32,7 +60,7 @@ public sealed class HealthEndpointsTests(ShopCartDatabaseFixture database) : ICl
         using var live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
 
         ready.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
-        (await ready.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBe("unavailable");
+        (await ready.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBe("""{"status":"unavailable","checks":{"database":"down","schema":"unknown"}}""");
         live.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 }

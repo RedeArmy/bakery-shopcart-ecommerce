@@ -1,5 +1,10 @@
 <Project>
   <!-- Reglas comunes a todos los proyectos: el compilador hace cumplir el código limpio -->
+  <PropertyGroup Label="Version">
+    <!-- La que responde /admin/system/version; la imagen se construye sin git, así que no hay otra fuente -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>

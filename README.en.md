@@ -43,21 +43,19 @@ The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/a
 
 ## 3. Architecture
 
-Two modular monoliths behind the same nginx while the move lasts ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): each migrated route goes to the .NET backend and the rest to Express.
+Two modular monoliths behind the same nginx while the move lasts ([ADR-0032](docs/adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)): the edge sends the whole API, the webhooks and the probes to the .NET backend. Express stays in the repository until it is removed, but receives no requests.
 
 ```mermaid
 flowchart LR
   B[Browser<br/>React 18] --> N[nginx<br/>limit_req]
   N --> F[frontend<br/>static files]
-  N -->|migrated routes| D[dotnet-api<br/>ASP.NET Core]
-  N -->|the rest of /api| A[backend<br/>Express TS]
+  N -->|/api, /webhooks, /health| D[dotnet-api<br/>ASP.NET Core]
   D -->|EF Core and SQL| DB[(SQL Server)]
-  A -->|typed procedures| DB
   D --> V[(payment proofs volume)]
   M[db-migrate<br/>V/R/S runner] --> DB
 ```
 
-**How it is organised.** In .NET each context in `dotnet/src/Contexts/` has one vertical slice per feature ([.NET README](dotnet/README.md)). Express keeps the `audit` (version, jobs and reconciliation) and `dashboard` (export) modules, with the rule `presentation → application → domain ← infrastructure` that `dependency-cruiser` checks in CI.
+**How it is organised.** In .NET each context in `dotnet/src/Contexts/` has one vertical slice per feature ([.NET README](dotnet/README.md)). Express keeps its code, with the rule `presentation → application → domain ← infrastructure` that `dependency-cruiser` checks in CI, until the step that removes it.
 
 Example, `POST /api/v1/orders/{id}/payment/attempts`: the `Features/CreateDepositAttempt` slice of the Payments context takes the user from the token and hashes their idempotency key, and `Infrastructure/DepositAttempts` opens the new payment attempt in a single transaction. The rules that protect the data also stay in `CHECK` constraints, unique indexes and triggers.
 
@@ -332,7 +330,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Project status
 
-**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; Express keeps the dashboard export, the system state and three jobs. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 76 migrations.
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move to .NET** already covers identity, catalogue, cart, checkout, orders, every payment and the dashboard reads; the dashboard export and the system state, the last things Express answered, too, and its code is still to be removed. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 77 migrations.
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 

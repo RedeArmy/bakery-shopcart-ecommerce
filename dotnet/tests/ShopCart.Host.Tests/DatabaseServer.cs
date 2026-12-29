@@ -78,12 +78,18 @@ public sealed class DatabaseServer : IAsyncDisposable
                 }
             }
 
+            await RecordMigrationsAsync(connection);
             await ProvisionApplicationAccountAsync(connection);
             await CreateTestTokenAccountsAsync(connection);
         }
 
         await OnMasterAsync($"BACKUP DATABASE [{Template}] TO DISK = N'{Data}/{Template}.bak' WITH INIT");
     }
+
+    // Lo que el ejecutor Node anota al aplicar cada migración: /health/ready exige que el esquema esté al día
+    private static async Task RecordMigrationsAsync(SqlConnection connection) =>
+        await ExecuteAsync(connection, "INSERT INTO dbo.SchemaVersion (Number, Type, Description, FileName, Checksum, DurationMs, IsSuccessful) VALUES "
+            + string.Join(", ", DatabaseScripts.MigrationNumbers().Select(number => $"({number}, 'V', N'test', N'test', REPLICATE('0', 64), 0, 1)")));
 
     // Los tokens de prueba nombran estas cuentas (TestTokens): el personal y las escrituras exigen que la cuenta exista y esté activa
     private static async Task CreateTestTokenAccountsAsync(SqlConnection connection) =>

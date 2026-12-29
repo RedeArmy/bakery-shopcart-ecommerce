@@ -19,6 +19,7 @@ using ShopCart.Payments;
 using ShopCart.Platform;
 using ShopCart.Platform.Domain;
 using ShopCart.SharedKernel;
+using ShopCart.WebKernel;
 using ShopCart.WebKernel.Authentication;
 using ShopCart.WebKernel.Idempotency;
 using ShopCart.WebKernel.RateLimiting;
@@ -96,7 +97,8 @@ builder.Services.AddAccessTokenAuthentication();
 
 // «live» no toca ninguna dependencia (reiniciar el contenedor no arregla una base caída); «ready» sí, y decide si la réplica recibe tráfico
 builder.Services.AddHealthChecks()
-    .Add(new HealthCheckRegistration("database", _ => new DatabaseReadyCheck(DatabaseSettings.ConnectionString(builder.Configuration)), null, ["ready"]));
+    .Add(new HealthCheckRegistration("database", provider => new DatabaseReadyCheck(
+        DatabaseSettings.ConnectionString(builder.Configuration), provider.GetRequiredService<ILogger<DatabaseReadyCheck>>()), null, ["ready"]));
 builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
 builder.Services.AddPlatform();
 builder.Services.AddBranches(_ => DatabaseSettings.ConnectionString(builder.Configuration));
@@ -130,12 +132,20 @@ if (!app.Environment.IsProduction())
     });
 }
 
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+// El mismo cuerpo que daba Express (openapi.yaml). Sin versiones ni motivos: la sonda es pública y eso queda en el registro
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false,
+    ResponseWriter = (context, _) => context.Response.WriteAsJsonAsync(new { status = "ok" }),
+});
 app.MapHealthChecks("/health/ready", new HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("ready"),
-    // Sin cuerpo con detalles: la sonda es pública y el motivo queda en el registro
-    ResponseWriter = (context, report) => context.Response.WriteAsync(report.Status == HealthStatus.Healthy ? "ok" : "unavailable"),
+    ResponseWriter = (context, report) => context.Response.WriteAsJsonAsync(new
+    {
+        status = report.Status == HealthStatus.Healthy ? "ok" : "unavailable",
+        checks = report.Entries.Values.First().Data,
+    }),
 });
 app.MapPlatform();
 app.MapBranches();
@@ -148,6 +158,9 @@ app.MapAudit();
 app.MapDashboard();
 app.MapOrders();
 app.MapPayments();
+// Una ruta de la API que no existe, o un método que una ruta no admite, responde con el formato de error del contrato
+app.MapFallback("/api/{**path}", (HttpContext context) => ApiResults.Failure(context, StatusCodes.Status404NotFound,
+    "ROUTE_NOT_FOUND", $"Route {context.Request.Method} {context.Request.Path} does not exist"));
 
 await app.RunAsync();
 return 0;

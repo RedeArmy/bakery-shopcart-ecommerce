@@ -23,7 +23,7 @@ docker compose --profile observability up -d
 | Probe | Meaning |
 |---|---|
 | `GET /health/live` | The process answers; it does not check dependencies |
-| `GET /health/ready` | The database is reachable (and, from Stage 2, the schema version is current). Answers 503 otherwise |
+| `GET /health/ready` | The database is reachable and the schema is at least the version the .NET API needs. Answers 503 otherwise |
 
 The .NET API answers the same two paths. Its `ready` runs `SELECT 1` with a limit of 2 seconds and answers `ok` or `unavailable` with 200 or 503; it does not check the schema version. Its container health check uses `live`, so a database outage takes the replica out of rotation without restarting it.
 
@@ -48,7 +48,7 @@ This deletes the SQL Server data and the payment proofs volumes.
 | A test account does not accept its password | The account was created with an earlier password: the seed never overwrites an existing account. Run `docker compose down --volumes` and `npm run up` to create the accounts again with the passwords in `.env` |
 | `db:verify` says `does not have READ_COMMITTED_SNAPSHOT on` | The database was created or restored without the option. Run `npm run db:migrate`: it waits up to 30 seconds for the other sessions and applies it |
 | `/health/ready` answers 503 with `schema: outdated` | The database is behind the code. Run `docker compose run --rm db-migrate` (or `npm run db:migrate`); the backend recovers on the next probe without a restart. The log line `Database schema is behind the application` carries the current and required versions |
-| `/health/ready` answers 503 with `schema: unknown` | The version could not be read: the database is down or `SP_System_GetSchemaVersion` does not exist yet. Run the migrations |
+| `/health/ready` answers 503 with `schema: unknown` | The version could not be read: the database is down or does not answer in 2 seconds, or the account lacks the grant of `V0077`. The reason is in the log of `dotnet-api` |
 | The backend cannot log in after `.env` was regenerated | Run `docker compose run --rm db-migrate`: the runner sets the application login to the password in `.env` on every run |
 | `db-migrate` reports `MIGRATION_DRIFT` or `OBJECT_VERSION_NOT_RAISED` | A migration was edited after it was applied, or an object changed without a higher header version. Revert the edit and write a new migration, or raise the version ([versioning](../database/versioning.md)) |
 | `backend` restarts | Check `npm run logs`; an invalid environment variable makes the process stop with the variable name |
@@ -89,7 +89,7 @@ The backend warms the database up with a trivial query when it connects and agai
 
 ## Jobs and locks
 
-The expiry jobs, the data purges and the proof sweep run inside the .NET API; the reconciliation runs inside the Express API. Every job but the purge of idempotency keys takes a session `sp_getapplock`, so running two replicas is safe: the second one skips that turn. A request stuck `InProgress` for more than 60 seconds is considered abandoned.
+The expiry jobs, the data purges, the proof sweep and the reconciliation run inside the .NET API. Every job but the purge of idempotency keys takes a session `sp_getapplock`, so running two replicas is safe: the second one skips that turn. A request stuck `InProgress` for more than 60 seconds is considered abandoned.
 
 | What you see | What it means |
 |---|---|

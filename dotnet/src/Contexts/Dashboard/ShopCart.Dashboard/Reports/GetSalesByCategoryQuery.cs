@@ -1,5 +1,5 @@
 using ShopCart.Dashboard.Domain;
 
-namespace ShopCart.Dashboard.Features.GetSalesByCategory;
+namespace ShopCart.Dashboard.Reports;
 
 internal sealed record GetSalesByCategoryQuery(ReportRange Range);
