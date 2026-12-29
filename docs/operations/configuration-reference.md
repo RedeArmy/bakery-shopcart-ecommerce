@@ -40,9 +40,9 @@ All configuration comes from environment variables, validated with zod at start-
 | `APP_PUBLIC_URL` | `http://localhost:8080` | Public shop URL. The .NET backend marks the session cookie `Secure` when it is `https` |
 | `JOBS_ENABLED` | `true` | `false` stops this instance from running the background jobs (the other replicas keep running them) |
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry in the .NET API (10 to 3600) |
-| `JOB_PURGE_HOURS` | `24` | Hours between purges of expired idempotency keys (1 to 168) |
+| `JOB_PURGE_HOURS` | `24` | Hours between runs of the data purges and of the orphan proof sweep in the .NET API (1 to 168) |
 | `JOB_RECONCILE_HOURS` | `24` | Hours between reconciliations of amounts and inventory (1 to 168) |
-| `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores and serves them, Express sweeps the orphans |
+| `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores, serves and sweeps them |
 | `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB), read by the .NET backend; it can only lower the 5 MB of the column |
 | `CARD_PAYMENTS_ENABLED` | `false` | Offers the card (ADR-0042). The .NET backend does not start if it is `true` without a complete provider |
 | `CARD_PAYMENTS_PROVIDER` | blank | `Simulator` (charges nothing) or `Recurrente` |
@@ -79,4 +79,4 @@ Rate-limit variables per policy group are added with the rate-limit module (Stag
 | `RetentionReservationDays` | `90` | Days a released or expired reservation without an order is kept |
 | `RetentionDdlHistoryDays` | `365` | Days the DDL history is kept |
 
-The retention keys are read by `SP_Retention_Purge` through `FU_Configuration_PositiveInteger`: a missing, non-numeric, zero or negative value uses the default. They are inserted by the seed `S0006` and never overwritten, so changing one in the table survives a new run.
+The retention keys are read by the .NET purge jobs: a missing, non-numeric, zero or negative value uses the default. They are inserted by the seed `S0006` and never overwritten, so changing one in the table survives a new run. `RetentionDdlHistoryDays` is still seeded and no longer read: the history of schema changes is kept.

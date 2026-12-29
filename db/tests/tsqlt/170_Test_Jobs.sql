@@ -1,7 +1,7 @@
 /* =====================================================================
    Objeto   : Test_Jobs (clase de pruebas tSQLt)
    Version  : 1.0.0
-   Cambio   : Procedimientos de los jobs: purga y conciliación, y el bloqueo de ejecución única
+   Cambio   : Procedimientos de los jobs: conciliación, y el bloqueo de ejecución única
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). Que otra instancia ya esté ejecutando el job (Skipped)
               no se puede probar aquí, porque tSQLt usa una sola sesión y el bloqueo es reentrante para ella: lo cubre
@@ -23,47 +23,8 @@ CREATE PROCEDURE Test_Jobs.[test the lock is released after a successful run]
 AS
 BEGIN
     DECLARE @Outcome VARCHAR(10);
-    EXEC dbo.SP_Jobs_PurgeExpired @Outcome = @Outcome OUTPUT;
-    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:PurgeExpired', N'Session');
-    EXEC tSQLt.AssertEqualsString @Expected = N'NoLock', @Actual = @Mode;
-END;
-GO
-
-CREATE PROCEDURE Test_Jobs.[test the lock is released when the job fails]
-AS
-BEGIN
-    DECLARE @Message NVARCHAR(400) = N'', @Outcome VARCHAR(10);
-    -- Lo que el job llama falla después de que tomó el bloqueo
-    EXEC tSQLt.SpyProcedure @ProcedureName = N'dbo.SP_Idempotency_PurgeExpired', @CommandToExecute = N'THROW 50000, ''purge failed'', 1;';
-    BEGIN TRY
-        EXEC dbo.SP_Jobs_PurgeExpired @Outcome = @Outcome OUTPUT;
-    END TRY
-    BEGIN CATCH
-        SET @Message = ERROR_MESSAGE();
-    END CATCH;
-
-    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:PurgeExpired', N'Session');
-    EXEC tSQLt.AssertEqualsString @Expected = N'purge failed', @Actual = @Message;
-    EXEC tSQLt.AssertEqualsString @Expected = N'NoLock', @Actual = @Mode;
-END;
-GO
-
-CREATE PROCEDURE Test_Jobs.[test the purge job deletes the idempotency keys that expired and keeps the others]
-AS
-BEGIN
-    CREATE TABLE #Begun (Outcome VARCHAR(12), HttpStatus SMALLINT, ResponseBody NVARCHAR(MAX), RetryAfterSeconds INT);
-    -- Una llave de hace años (vence al día siguiente) y otra reciente
-    INSERT INTO #Begun EXEC dbo.SP_Idempotency_Begin @Scope = N'U:1', @Method = N'POST', @Route = N'/old', @IdempotencyKey = N'old-key-0001', @RequestHash = '0000000000000000000000000000000000000000000000000000000000000001', @Now = '2000-01-01T00:00:00';
-    INSERT INTO #Begun EXEC dbo.SP_Idempotency_Begin @Scope = N'U:1', @Method = N'POST', @Route = N'/new', @IdempotencyKey = N'new-key-0001', @RequestHash = '0000000000000000000000000000000000000000000000000000000000000002', @Now = '2030-01-01T00:00:00';
-
-    DECLARE @Outcome VARCHAR(10), @Purged INT;
-    EXEC dbo.SP_Jobs_PurgeExpired @Now = '2030-01-01T12:00:00', @Outcome = @Outcome OUTPUT, @PurgedIdempotency = @Purged OUTPUT;
-
-    DECLARE @Left INT = (SELECT COUNT(*) FROM dbo.IdempotentRequests WHERE IdempotencyKey IN (N'old-key-0001', N'new-key-0001'));
-    EXEC tSQLt.AssertEqualsString @Expected = N'Ran', @Actual = @Outcome;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Purged;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Left;
-    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:PurgeExpired', N'Session');
+    EXEC dbo.SP_Jobs_ReconcileAmounts @Outcome = @Outcome OUTPUT;
+    DECLARE @Mode NVARCHAR(32) = APPLOCK_MODE(N'public', N'Job:ReconcileAmounts', N'Session');
     EXEC tSQLt.AssertEqualsString @Expected = N'NoLock', @Actual = @Mode;
 END;
 GO

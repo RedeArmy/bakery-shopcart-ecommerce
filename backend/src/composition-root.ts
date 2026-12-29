@@ -5,7 +5,7 @@ import type { Env } from './platform/config/env.js';
 import { createExecutor } from './platform/db/executor.js';
 import { createSqlAccountState } from './platform/db/account-state.js';
 import { createSqlIdempotencyStore } from './platform/db/idempotency-store.js';
-import { createSqlJobs, createSqlProofKeys } from './platform/db/jobs-store.js';
+import { createSqlJobs } from './platform/db/jobs-store.js';
 import { createDatabase } from './platform/db/pool.js';
 import type { Database } from './platform/db/pool.js';
 import { createWarmUp } from './platform/db/warm-up.js';
@@ -30,8 +30,6 @@ import {
   createRateLimiter,
 } from './platform/rate-limit/rate-limit.js';
 import { createTokenService } from './platform/security/tokens.js';
-import { createLocalDiskStorage } from './platform/storage/local-disk-storage.js';
-import { sweepOrphanFiles } from './platform/storage/orphan-sweep.js';
 import { systemClock } from './platform/system-clock.js';
 
 export interface Container {
@@ -100,19 +98,8 @@ export function buildContainer(env: Env, options: ContainerOptions = {}): Contai
     role: requireRole,
   };
 
-  const proofStorage = createLocalDiskStorage(env.PAYMENT_PROOFS_DIR);
-  const findUnreferenced = createSqlProofKeys(execute);
-  const jobsPort = {
-    ...createSqlJobs(execute),
-    sweepOrphanProofs: () =>
-      sweepOrphanFiles({ storage: proofStorage, findUnreferenced, now: clock.now() }),
-  };
-
   const jobs = createJobRunner({
-    jobs: buildJobs(jobsPort, {
-      purgeEveryHours: env.JOB_PURGE_HOURS,
-      reconcileEveryHours: env.JOB_RECONCILE_HOURS,
-    }),
+    jobs: buildJobs(createSqlJobs(execute), { reconcileEveryHours: env.JOB_RECONCILE_HOURS }),
     logger,
     clock,
   });

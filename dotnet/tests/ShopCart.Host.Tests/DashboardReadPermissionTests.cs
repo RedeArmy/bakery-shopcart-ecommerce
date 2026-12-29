@@ -35,7 +35,7 @@ public sealed class DashboardReadPermissionTests(ShopCartDatabaseFixture databas
     [Theory]
     [InlineData("UPDATE dbo.Configuration SET SettingValue = N'1'")]
     [InlineData("DELETE FROM dbo.Returns")]
-    [InlineData("DELETE FROM dbo.Reservations")]
+    [InlineData("DELETE FROM dbo.Orders")]
     public async Task Cannot_write_any_of_them(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");
 }

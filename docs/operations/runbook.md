@@ -89,7 +89,7 @@ The backend warms the database up with a trivial query when it connects and agai
 
 ## Jobs and locks
 
-The expiry jobs run inside the .NET API; the purge, the reconciliation and the proof sweep run inside the Express API. Each job takes a session `sp_getapplock`, so running two replicas is safe: the second one skips that turn. A request stuck `InProgress` for more than 60 seconds is considered abandoned.
+The expiry jobs, the data purges and the proof sweep run inside the .NET API; the reconciliation runs inside the Express API. Every job but the purge of idempotency keys takes a session `sp_getapplock`, so running two replicas is safe: the second one skips that turn. A request stuck `InProgress` for more than 60 seconds is considered abandoned.
 
 | What you see | What it means |
 |---|---|
@@ -152,7 +152,7 @@ COMMIT;
 
 ### Ownership of the proofs volume
 
-`proofs-init` runs before both backends and gives the volume to the user of the .NET image (1654), including the files stored before the upload moved there. A backup restored into the volume needs the same owner: start the stack again, or run `docker compose run --rm proofs-init`.
+`proofs-init` runs before the .NET backend and gives the volume to the user of the .NET image (1654), including the files stored before the upload moved there. A backup restored into the volume needs the same owner: start the stack again, or run `docker compose run --rm proofs-init`.
 
 The Express image from before the move runs as user 1000 and can neither read nor write a volume in this state. If that change has to be reverted (a revert commit that keeps migration `V0063`), stop both backends and give the volume back while `proofs-init` still exists, before starting the reverted stack:
 
@@ -163,11 +163,11 @@ docker compose run --rm --no-deps proofs-init chown -R 1000:1000 /data/payment-p
 
 ### Orphan payment proofs
 
-The job `sweepOrphanProofs` removes the stored files that no payment uses (ADR-0018). If it logs that there are too many, it has removed nothing: check that the database is the one that matches the proofs volume (for example after restoring a backup) before touching any file.
+The job `OrphanProofSweep` removes the stored files that no payment uses (ADR-0018). If it logs that there are too many, it has removed nothing: check that the database is the one that matches the proofs volume (for example after restoring a backup) before touching any file.
 
 ### Data retention
 
-The job `purgeExpired` (daily) deletes in batches, so it never holds a lock for long. The periods are rows of `Configuration` ([reference](configuration-reference.md)); a value that is missing, not a number or below 1 falls back to the default.
+The purge jobs of the .NET API (daily) delete in batches, so they never hold a lock for long, and log how many rows they removed. The periods are rows of `Configuration` ([reference](configuration-reference.md)); a value that is missing, not a number or below 1 falls back to the default.
 
 | What is deleted | Default | Rule |
 |---|---|---|
@@ -176,9 +176,8 @@ The job `purgeExpired` (daily) deletes in batches, so it never holds a lock for 
 | Received webhooks | 90 days (`RetentionWebhookDays`) | |
 | Guest carts | 30 days (`RetentionGuestCartDays`) | Without activity; the carts of customers are never purged |
 | Reservations | 90 days (`RetentionReservationDays`) | Released or expired and never linked to an order |
-| DDL history | 365 days (`RetentionDdlHistoryDays`) | |
 
-Not purged, by design: the audit log, the inventory ledger, the financial ledger and the status histories are append-only. Archiving them is a business decision; do it by date range into another database, never with `DELETE` (the triggers refuse it).
+Not purged, by design: the history of schema changes (the application account cannot delete it), the audit log, the inventory ledger, the financial ledger and the status histories are append-only. Archiving them is a business decision; do it by date range into another database, never with `DELETE` (the triggers refuse it).
 
 ### Isolation, blocking and deadlocks
 

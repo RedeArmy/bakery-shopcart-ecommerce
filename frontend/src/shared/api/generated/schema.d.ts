@@ -2348,7 +2348,7 @@ export interface components {
             createdAt?: string;
         };
         JobStatus: {
-            /** @example purgeExpired */
+            /** @example reconcileAmounts */
             name: string;
             intervalMs: number;
             running: boolean;

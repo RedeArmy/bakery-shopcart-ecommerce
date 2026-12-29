@@ -59,9 +59,8 @@ services:
     cap_drop:
       - ALL
 
-  # Entrega el volumen de los comprobantes al usuario de la imagen de .NET (1654), que es quien los guarda y los lee. El de Express
-  # entra en su grupo solo para listar y borrar los huérfanos: los archivos siguen siendo 0600. El archivo .owned evita que Docker
-  # vuelva a copiar el dueño de la imagen sobre un volumen vacío
+  # Entrega el volumen de los comprobantes al usuario de la imagen de .NET (1654), el único que los guarda, los lee y los borra.
+  # El archivo .owned evita que Docker vuelva a copiar el dueño de la imagen sobre un volumen vacío
   proofs-init:
     build:
       context: .
@@ -72,7 +71,7 @@ services:
     command:
       - sh
       - -c
-      - chown -R 1654:1654 /data/payment-proofs && chmod 0770 /data/payment-proofs && touch /data/payment-proofs/.owned
+      - chown -R 1654:1654 /data/payment-proofs && chmod 0700 /data/payment-proofs && touch /data/payment-proofs/.owned
     restart: 'no'
     read_only: true
     security_opt:
@@ -93,10 +92,6 @@ services:
     depends_on:
       db-migrate:
         condition: service_completed_successfully
-      proofs-init:
-        condition: service_completed_successfully
-    group_add:
-      - '1654'
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
@@ -112,16 +107,11 @@ services:
       JWT_ACCESS_SECRET_PREVIOUS: ${JWT_ACCESS_SECRET_PREVIOUS:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       JOBS_ENABLED: ${JOBS_ENABLED:-}
-      JOB_PURGE_HOURS: ${JOB_PURGE_HOURS:-}
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
-      PAYMENT_PROOFS_DIR: /data/payment-proofs
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    volumes:
-      # Volumen privado para los comprobantes de pago: fuera de cualquier directorio estático
-      - payment-proofs:/data/payment-proofs
     healthcheck:
       test:
         [
@@ -159,6 +149,7 @@ services:
       Payments__Card__ReconcileSeconds: ${CARD_RECONCILE_SECONDS:-}
       JOBS_ENABLED: ${JOBS_ENABLED:-}
       JOB_EXPIRE_SECONDS: ${JOB_EXPIRE_SECONDS:-}
+      JOB_PURGE_HOURS: ${JOB_PURGE_HOURS:-}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}
@@ -184,6 +175,7 @@ services:
     # El sistema de archivos es de solo lectura: solo escribe en el volumen de los comprobantes
     read_only: true
     volumes:
+      # Volumen privado para los comprobantes de pago: fuera de cualquier directorio estático
       - payment-proofs:/data/payment-proofs
     tmpfs:
       - /tmp

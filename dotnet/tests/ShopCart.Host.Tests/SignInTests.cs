@@ -314,7 +314,6 @@ public sealed class SignInTests(ShopCartDatabaseFixture database)
     [InlineData("UPDATE dbo.Users SET Email = Email WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.RefreshTokens SET TokenHash = TokenHash WHERE IDRefreshToken = 0")]
     [InlineData("UPDATE dbo.RefreshTokens SET ExpiresAt = ExpiresAt WHERE IDRefreshToken = 0")]
-    [InlineData("DELETE FROM dbo.RefreshTokens WHERE IDRefreshToken = 0")]
     [InlineData("INSERT dbo.Users (IDRole, Email, PasswordHash, FullName) VALUES (3, N'root@x.test', N'x', N'Root')")]
     public async Task The_application_account_still_cannot_change_who_an_account_is(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull().ShouldContain("denied");

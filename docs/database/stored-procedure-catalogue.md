@@ -13,13 +13,13 @@ The objects of the database, grouped by module, with what was retired and why. E
 | Coupons (RF-05) | **Administration moved to .NET** (V0043 retired `SP_Coupons_Create/Update/Deactivate/Reactivate/Delete/List`: the list filters by state and the delete only removes a deactivated coupon that no order used, now in code with parity tests against the last version of the procedures). V0038 retired `SP_Coupons_Validate`: nothing called it, the cart applies the coupon (now in .NET) and shows the discount itself |
 | Branches (pickup) | The .NET backend creates, edits and deactivates branches (V0031 and V0032) |
 | Payment methods (maintenance) | No procedures left: the .NET backend maintains and lists the methods (V0031, V0060) and collects the cash payments (V0070) |
-| Checkout (RF-06) | **Built:** `SP_Idempotency_Begin/Complete/Fail/PurgeExpired`. **Moved to .NET:** the payment methods and the order creation (V0058 retired `SP_Orders_CreateOrder` and `SP_Payments_GetMethodsAndWindow`) |
-| Payments | **Built:** `SP_Payments_ListUnreferencedProofKeys`, used by the Express sweep of orphan proofs. Everything else is served by the .NET backend: the lists, the attempts, the proofs, the review, the cash confirmation, the refunds and the expiry; V0070 retired those procedures |
+| Checkout (RF-06) | **Built:** `SP_Idempotency_Begin/Complete/Fail`. **Moved to .NET:** the payment methods and the order creation (V0058 retired `SP_Orders_CreateOrder` and `SP_Payments_GetMethodsAndWindow`) |
+| Payments | No procedures left: the .NET backend serves the lists, the attempts, the proofs, the review, the cash confirmation, the refunds, the expiry and the sweep of orphan proofs (V0070 and V0073 retired those procedures) |
 | Payments, card (Phase 2) | `SP_Payments_RegisterExternalCheckout`, `SP_Payments_RegisterCreationFailure`, `SP_Payments_RegisterWebhookEvent`, `SP_Payments_ListPendingCardsToReconcile`, `SP_Webhooks_Purge` |
 | Orders (RF-07) | No procedures left: every order operation is served by the .NET backend (V0050, V0052, V0054 and V0070) |
 | Dashboard (RF-08) | **Built:** `SP_Dashboard_Summary`, `SP_Dashboard_SalesByPeriod`, `SP_Dashboard_SalesByCategory`, `SP_Dashboard_TopProducts` (the draft called it `TopTenProducts`; it takes a limit), `SP_Dashboard_DataVersion` (one cheap row, a text that changes when the orders, payments, returns, products or categories change; the backend uses it to know whether a cached report is still valid). The abandoned carts are served only by the .NET backend (V0060) |
 | Audit (RF-09) | `SP_Audit_Record` (built, internal use); the log is read by the .NET backend (V0024 retired `SP_Audit_Query`) |
-| Jobs | **Built:** `SP_Jobs_PurgeExpired`, `SP_Jobs_ReconcileAmounts`, `SP_Reconciliation_List`. The expiry of unpaid orders and abandoned holds runs in the .NET backend |
+| Jobs | **Built:** `SP_Jobs_ReconcileAmounts`, `SP_Reconciliation_List`. The expiry of unpaid orders and abandoned holds and the data purges run in the .NET backend (V0073) |
 | System | `SP_System_GetSchemaVersion` (built, `R0100`), `SP_System_ListObjectVersions` (built), `SP_System_WarmUp` (built, `R0102`; the backend calls it once at start-up so that the first time zone conversion, which takes seconds, is not paid by the first checkout) |
 
 ## Views and functions
@@ -72,9 +72,9 @@ Sources: `R0101`, `R0122`, `R0305`, `R0306`, `R0330` to `R0335`. 29 tSQLt tests 
 
 ### Jobs (built)
 
-Sources: `R0340` to `R0343`. 9 tSQLt tests in `Test_Jobs`, plus two scenarios in `npm run sql:concurrency`.
+Sources: `R0340` to `R0343`. 6 tSQLt tests in `Test_Jobs`, plus two scenarios in `npm run sql:concurrency`.
 
-- **One lock per job.** `SP_Jobs_PurgeExpired` and `SP_Jobs_ReconcileAmounts` take `sp_getapplock` (`Job:<Name>`, `Exclusive`, owner `Session`, timeout 0). Whoever does not get it returns `@Outcome = 'Skipped'` without waiting; whoever does returns `'Ran'` with the counts. A failure releases the lock in the `CATCH` and is raised unchanged. The design draft used a *transaction* lock; a session lock was chosen because a job can handle each row in its own transaction (see the [backend design](../architecture/03-backend-lld.md#jobs)).
+- **One lock per job.** `SP_Jobs_ReconcileAmounts` takes `sp_getapplock` (`Job:<Name>`, `Exclusive`, owner `Session`, timeout 0). Whoever does not get it returns `@Outcome = 'Skipped'` without waiting; whoever does returns `'Ran'` with the counts. A failure releases the lock in the `CATCH` and is raised unchanged. The design draft used a *transaction* lock; a session lock was chosen because a job can handle each row in its own transaction (see the [backend design](../architecture/03-backend-lld.md#jobs)).
 - **Reconciliation.** `SP_Jobs_ReconcileAmounts` counts the discrepancies of the money and inventory views. If there is any, it writes an audit entry (module `Reconciliation`) with the counts and the first 20 rows of each view as JSON. `SP_Reconciliation_List` returns the current discrepancies for the administrator panel, because the application login cannot read the views.
 - `SP_Inventory_ReleaseExpiredReservations` 1.1.0 also returns its count in `@Released`, so the job procedure does not have to capture a result set.
 
@@ -94,9 +94,9 @@ Sources: `R0063` to `R0065` (views), `R0066` to `R0068` (functions) and `R0350` 
 
 ### Retention and list performance (built)
 
-Sources: `V0012`, `S0006`, `R0070`, `R0071` and `R0344`; the procedures changed are listed below. 13 tSQLt tests in `Test_Retention`, `npm run sql:bench` and the figures in [performance](../operations/performance.md).
+Sources: `V0012`, `S0006` and `R0070`; the procedures changed are listed below. See `npm run sql:bench` and the figures in [performance](../operations/performance.md).
 
-- **Retention.** `SP_Retention_Purge(@Now, @BatchSize, @MaxBatches, ...)` deletes refresh tokens (whole families, in identifier order so the `IDReplacedBy` key never fails), webhooks, guest carts, released or expired reservations without an order and DDL history, in batches that are their own transactions, and returns what it deleted. `SP_Jobs_PurgeExpired` 1.1.0 calls it after `SP_Idempotency_PurgeExpired` and exposes the counts. The periods come from `Configuration` (`S0006`) through `FU_Configuration_PositiveInteger(@SettingKey, @Default)`.
+- **Retention.** The purge of refresh tokens, webhooks, guest carts, old reservations and idempotency keys moved to the .NET backend; `V0073` retired `SP_Retention_Purge`, `SP_Jobs_PurgeExpired`, `SP_Idempotency_PurgeExpired` and `FU_Configuration_PositiveInteger`. The history of schema changes is no longer purged.
 - **Abandoned carts.** `FU_Carts_AbandonmentCutoff(@Now)` returns the instant before which a cart's last activity makes it abandoned, so the filter is `LastActivityAt <= cutoff` and uses `IX_Carts_LastActivity`. `SP_Dashboard_AbandonedCarts` and `SP_Dashboard_Summary` (both 1.1.0) use it; `VW_Carts_Abandoned` is no longer used by any procedure and stays only to inspect carts by hand.
 - **Paged lists.** `SP_Inventory_GetLedger` (1.1.0) returns the same columns as before. The total is a separate `COUNT(*)` and the page is built from the identifiers, because `COUNT(*) OVER ()` writes every row to `tempdb`. The order list, served by .NET since V0050, keeps one path for the customer (stable plan) and one for the staff (recompiled); the others recompile for their optional filters.
 - **Integrity.** `FK_OrderLines_Categories` makes the frozen category of a line a real category.
@@ -104,7 +104,7 @@ Sources: `V0012`, `S0006`, `R0070`, `R0071` and `R0344`; the procedures changed 
 
 ### Idempotency (built)
 
-Sources: `R0220` to `R0223`. 22 tSQLt tests in `Test_Idempotency`, plus a race in `npm run sql:concurrency`. This is the first level of ADR-0004; the unique indexes of each table are the second.
+Sources: `R0220` to `R0223`. 19 tSQLt tests in `Test_Idempotency`, plus a race in `npm run sql:concurrency`. This is the first level of ADR-0004; the unique indexes of each table are the second.
 
 - **`SP_Idempotency_Begin(@Scope, @Method, @Route, @IdempotencyKey, @RequestHash, @Now, @AbandonedAfterSeconds = 60)`** returns one row with the `Outcome` the middleware acts on:
 
@@ -119,7 +119,6 @@ Sources: `R0220` to `R0223`. 22 tSQLt tests in `Test_Idempotency`, plus a race i
 - **Atomic by lock, not by luck.** The lookup uses `UPDLOCK, HOLDLOCK`, which takes a range lock on the key whether or not the row exists, so two simultaneous requests cannot both see "no row". Without `HOLDLOCK` the second one hits the unique index and fails; the concurrency check (20 keys, 5 simultaneous requests each) catches that.
 - **`SP_Idempotency_Complete`** stores the status and the body of a 2xx or a deterministic 4xx. A 5xx is refused with 50400: it must stay retryable. The body must be valid JSON or absent (a `204`). Completing twice keeps the first response and returns `@Stored = 0`, so a slow instance cannot overwrite the answer another instance already gave. An unknown key is 50404.
 - **`SP_Idempotency_Fail`** marks an in-progress request as `Failed`, so the same key and body can be retried at once instead of waiting 60 seconds. It never touches a completed request and is harmless when repeated or for an unknown key.
-- **`SP_Idempotency_PurgeExpired`** deletes expired keys in batches (default 1000, at most 100 batches per run), each batch its own transaction so requests keep passing between them. It also removes requests that were left in progress: after 24 hours they are abandoned beyond doubt. The daily job that calls it is still pending (D-06).
 - The scope is `U:<IDUser>` or `G:<GuestToken>` and is compared exactly (a lowercase prefix is refused), so one customer's key never collides with another's. Retention comes from the `IdempotencyKeyHours` setting (24 when absent).
 
 ### Cart and coupons (built)

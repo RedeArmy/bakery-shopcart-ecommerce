@@ -256,63 +256,24 @@ describe('job runner', () => {
   });
 });
 
-/** Los seis contadores de la purga, en cero salvo los que una prueba indique. */
-function purged(overrides: Partial<Record<string, number>> = {}) {
-  return {
-    purgedIdempotency: 0,
-    purgedRefreshTokens: 0,
-    purgedWebhooks: 0,
-    purgedGuestCarts: 0,
-    purgedReservations: 0,
-    purgedDdlHistory: 0,
-    ...overrides,
-  };
-}
-
 function fakePort(overrides: Partial<JobsPort> = {}): JobsPort {
   return {
-    purgeExpired: () => Promise.resolve({ outcome: 'Ran', ...purged({ purgedIdempotency: 7 }) }),
     reconcile: () =>
       Promise.resolve({ outcome: 'Ran', amountDiscrepancies: 0, inventoryDiscrepancies: 0 }),
-    sweepOrphanProofs: () => Promise.resolve({ outcome: 'Ran', orphanFiles: 2, removedFiles: 2 }),
     ...overrides,
   };
 }
 
 describe('job definitions', () => {
-  const config = { purgeEveryHours: 24, reconcileEveryHours: 12 };
+  const config = { reconcileEveryHours: 12 };
   const byName = (port: JobsPort) =>
     Object.fromEntries(buildJobs(port, config).map((definition) => [definition.name, definition]));
 
-  it('defines the jobs with the configured intervals', () => {
+  it('defines the reconciliation with the configured interval', () => {
     const jobs = buildJobs(fakePort(), config);
     expect(jobs.map((definition) => [definition.name, definition.intervalMs])).toEqual([
-      ['purgeExpired', 24 * 3600_000],
       ['reconcileAmounts', 12 * 3600_000],
-      ['sweepOrphanProofs', 24 * 3600_000],
     ]);
-  });
-
-  it('counts the orphan proofs it removed and passes on the alert of the ones it would not', async () => {
-    expect(await byName(fakePort())['sweepOrphanProofs']?.run()).toEqual({
-      outcome: 'Ran',
-      counts: { orphanFiles: 2, removedFiles: 2 },
-    });
-    const refused = await byName(
-      fakePort({
-        sweepOrphanProofs: () =>
-          Promise.resolve({ outcome: 'Ran', orphanFiles: 40, removedFiles: 0, alert: 'Too many' }),
-      }),
-    )['sweepOrphanProofs']?.run();
-    expect(refused?.alert).toBe('Too many');
-  });
-
-  it('turns what each procedure did into counts', async () => {
-    const jobs = byName(fakePort());
-    expect(await jobs['purgeExpired']?.run()).toEqual({
-      outcome: 'Ran',
-      counts: purged({ purgedIdempotency: 7 }),
-    });
   });
 
   it('raises an alert only when the reconciliation finds a discrepancy', async () => {
@@ -330,7 +291,7 @@ describe('job definitions', () => {
 });
 
 describe('SQL jobs adapter', () => {
-  it('calls the two job procedures and reads their outcomes', async () => {
+  it('calls the reconciliation procedure and reads its outcome', async () => {
     const calls: { procedure: string; inputs: string[]; outputs: string[] }[] = [];
     const execute = ((
       procedure: string,
@@ -344,28 +305,13 @@ describe('SQL jobs adapter', () => {
       });
       return Promise.resolve({ rows: [], output: { Outcome: 'Skipped' } });
     }) as unknown as ProcedureExecutor;
-    const jobs = createSqlJobs(execute);
 
-    expect(await jobs.purgeExpired()).toEqual({ outcome: 'Skipped', ...purged() });
-    expect(await jobs.reconcile()).toEqual({
+    expect(await createSqlJobs(execute).reconcile()).toEqual({
       outcome: 'Skipped',
       amountDiscrepancies: 0,
       inventoryDiscrepancies: 0,
     });
     expect(calls).toEqual([
-      {
-        procedure: 'dbo.SP_Jobs_PurgeExpired',
-        inputs: [],
-        outputs: [
-          'Outcome',
-          'PurgedIdempotency',
-          'PurgedRefreshTokens',
-          'PurgedWebhooks',
-          'PurgedGuestCarts',
-          'PurgedReservations',
-          'PurgedDdlHistory',
-        ],
-      },
       {
         procedure: 'dbo.SP_Jobs_ReconcileAmounts',
         inputs: [],

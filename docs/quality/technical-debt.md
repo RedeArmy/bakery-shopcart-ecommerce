@@ -2,9 +2,9 @@
 
 <!-- cspell:ignore navideno navideño -->
 
-Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
+Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with the first slice of phase 7. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
 
-**How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No load test, penetration test or profiler was run. Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
+**How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No penetration test or profiler was run. One load test was run, on the sign-in alone (28 December 2026, the figures are in [PR 180](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/180)). Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
 
 ## 1. Where the system stands
 
@@ -12,11 +12,11 @@ Figures measured again on 28 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 404 tests |
-| Express API | The dashboard export, the `admin/system` routes and the purge, reconciliation and proof sweep jobs |
+| .NET API | Every write and every payment route. 1 420 tests |
+| Express API | The dashboard export, the `admin/system` routes and the reconciliation job |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 71 migrations, 19 procedures, 9 functions |
-| Jobs | Expiry of unpaid orders and reservations and card reconciliation in .NET; purge, amount reconciliation and proof sweep in Node |
+| Database | SQL Server, 73 migrations, 15 procedures, 8 functions |
+| Jobs | Expiry of unpaid orders and reservations, card reconciliation, data purges and proof sweep in .NET; amount reconciliation in Node |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
 
@@ -31,20 +31,23 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-26 | **The catalogue costs the whole set.** It counts and pages in two queries, `%text%` scans and the category tree is loaded on each filtered request. Measured: 11 to 14 ms with 120 products, 44 to 71 ms with 5 000. | L | `SearchProductsHandler` | Nothing while the catalogue is in the hundreds. Past that: one pass, and full-text or a prefix search. |
 | TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
 | TD-04 | **Rate limiting is per process.** A dictionary behind one `lock`, swept in O(n) inside it. Two replicas double every limit and a restart resets them. | M | `MemoryRateLimitStore` | Phase 7 (section 6.3). |
-| TD-06 | **Anonymous writes create rows.** Each new visitor token that sets a line creates a cart. The purge exists but has no metric, and it still runs in Node. | M | `CartLinesWriter.CreateCart`, `SP_Retention_Purge` | Cap creations per address per hour; publish the purge counters. |
+| TD-06 | **Anonymous writes create rows.** Each new visitor token that sets a line creates a cart. The purge runs in .NET and logs what it deletes, but there is no metric. | M | `CartLinesWriter.CreateCart`, `CartRetentionPurge` | Cap creations per address per hour; publish the purge counts as metrics. |
 | TD-10 | **The .NET tests share one database** and clean up by hand, so they cannot run in parallel and a missed table breaks a later class. | M | `[Collection(SharedDatabase.Name)]` | A database per collection or `Respawn`, then parallel collections. |
 | TD-18 | **The card has never met the provider.** Built end to end and off; the shape of the webhook comes from documentation, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys, then SEC-08. |
 | TD-11 | **Secret scanner noise** from dummy literals in tests, answered by a growing allowlist. | L | `.gitleaks.toml` | Build such values at run time. |
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
 | TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
+| TD-29 | **A password hash is slow.** About 300 ms each with little load and about 10 sign-ins a second on 4 CPUs, with and without the cap of SEC-10. The cause was not investigated. | M | `Argon2idPasswordHasher`, the load test of PR 180 | Profile it; compare another Argon2id library with the same parameters. |
+| TD-30 | **The .NET jobs have no state to read.** `/admin/system/jobs` lists only the Express reconciliation; the rest report in the log and have no metric. | L | `RecurringJob` | Publish runs, failures and rows deleted as metrics. |
+| TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 
 ## 3. Debt the next phases will create
 
 | Id | Future debt | Risk if ignored | Phase that settles it |
 |---|---|---|---|
 | FD-03 | **No outbox.** Notifications need to be atomic with the change that causes them. | Lost or double messages once there is a consumer. | Build it with the first consumer. |
-| FD-04 | **Three jobs still run in Node:** purge, amount reconciliation and proof sweep. | They stop the day Express is switched off; carts, keys and proof files with bank data pile up. | **7**, before **8**. |
+| FD-04 | **One job still runs in Node:** the reconciliation of amounts and inventory. | It stops the day Express is switched off and nobody learns that the figures do not match. | **7**, before **8**. |
 | FD-05 | **Retiring procedures retires their tests.** | Edge cases that only tSQLt covered disappear without notice. | A test file is deleted only when its equivalent passes. |
 | FD-10 | **Invariants held by the database.** Closing the move removes the last programs. | A rule enforced today by a procedure is silently lost. | **8.** List each one and give it a constraint, an index or a tested rule. |
 | FD-11 | **Two replicas need more than the job lock:** the rate limit (TD-04) and the proof volume, which is local to one host. | A second instance behaves differently from the first. | **7.** Object storage for proofs, shared limit. |
@@ -70,6 +73,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-04 | One HMAC secret is shared by both backends. | L | Asymmetric keys once Express stops verifying. |
+| SEC-11 | The application account can delete any row of the idempotency keys, the refresh tokens, the webhooks, the carts and the reservations with their lines: the purges need it, and a grant cannot be limited to expired rows. Accepted on 28 December 2026. | M | A separate account for the jobs, or views that expose only what can be deleted. |
 
 ## 5. Edge cases
 
@@ -124,7 +128,7 @@ Keep the coarse limit in nginx. In the process, replace the global lock by a `Co
 
 | Step | Work | Closes |
 |---|---|---|
-| 1 | **7 · Platform and scale**: the three Node jobs, shared limit, object storage, retention | TD-04, TD-06, FD-04, FD-11 |
+| 1 | **7 · Platform and scale**: the last Node job, shared limit, object storage | TD-04, TD-06, FD-04, FD-11 |
 | 2 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
 | 3 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
@@ -165,6 +169,7 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 | TD-25, TD-26 (staff search) | Order lines and reservations take a constant number of round trips, and the staff search counts and pages in one pass, comparing in upper case byte by byte. p50 on 50 000 orders: starting the checkout of 50 lines from about 240 to 90 ms, confirming it from about 300 to 145 ms, the search from about 150 to between 65 and 95 ms with one pass; the comparison then took its query from about 100 to between 34 and 54 ms in SQL Server. With eight buyers of 20 lines at once, starting went from about 590 to 225 ms. | `OrderPlacer`, `ReservationWriter`, `ListOrders` |
 | SEC-02 | The edge sends `Strict-Transport-Security` when the TLS terminator in front says the request came over HTTPS. | `nginx.conf`, `csp.spec.ts` |
 | SEC-10 | At most one Argon2id hash per processor runs at a time (19 MiB each); a sign-in or a registration that waits five seconds for its turn is answered 503 `SERVICE_BUSY` with `Retry-After`. | `HashingGate`, `HashingGateTests` |
+| FD-04 (purges and sweep) | The data purges and the sweep of orphan proofs run in .NET; Express no longer mounts the proofs volume. The amount reconciliation is still open. | [PR 181](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/181), `V0072`, `V0073` |
 
 Worked without an id, after the phases:
 
