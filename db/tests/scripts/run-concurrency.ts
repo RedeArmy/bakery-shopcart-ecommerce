@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sql from 'mssql';
 
-import { inSequence } from '../../runner/src/sequence.js';
+import { inSequence } from './lib/sequence.js';
 import { retryOnDeadlock, tally, type Outcome } from './lib/concurrency.js';
 import { loadConfig } from './lib/config.js';
 

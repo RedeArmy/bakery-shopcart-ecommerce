@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseChecksums, verifyDirectory } from '../lib/checksums.js';
+import { checksumOf, parseChecksums, verifyDirectory } from '../lib/checksums.js';
 
 const sha256 = (content: string): string => createHash('sha256').update(content).digest('hex');
 
@@ -75,5 +75,14 @@ describe('verifyDirectory', () => {
     expect(verifyDirectory(directory)[0]).toContain('malformed line');
     rmSync(join(directory, 'SHA256SUMS'));
     expect(verifyDirectory(directory)).toEqual([`${join(directory, 'SHA256SUMS')} is missing`]);
+  });
+});
+
+describe('checksumOf', () => {
+  it('gives the same sum for CRLF, LF and a byte order mark, as the migrator records it', () => {
+    const expected = 'b4e0497804e46e0a0b0b8c31975b062152d551bac49c3c2e80932567b4085dcd';
+
+    expect(checksumOf('SELECT 1;\n')).toBe(expected);
+    expect(checksumOf('\uFEFFSELECT 1;\r\n')).toBe(expected);
   });
 });

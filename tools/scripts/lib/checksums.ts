@@ -12,6 +12,15 @@ export interface ChecksumEntry {
   name: string;
 }
 
+/**
+ * La suma con la que el migrador anota cada script: sin marca BOM y con fin de línea LF, para que sea la misma en Windows y en
+ * Linux. Es la regla de dotnet/tools/ShopCart.Migrator/Scripts/ScriptFile.cs.
+ */
+export function checksumOf(text: string): string {
+  const normalised = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  return createHash('sha256').update(normalised, 'utf8').digest('hex');
+}
+
 /** Lee el contenido de un archivo SHA256SUMS y separa las líneas válidas de las mal formadas. */
 export function parseChecksums(text: string): { entries: ChecksumEntry[]; malformed: string[] } {
   const entries: ChecksumEntry[] = [];

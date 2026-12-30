@@ -6,12 +6,10 @@ import { fileURLToPath } from 'node:url';
 import sql from 'mssql';
 
 import { verifyDirectory } from '../../../tools/scripts/lib/checksums.js';
-import { splitBatches } from '../../runner/src/batches.js';
-import { normalise } from '../../runner/src/checksum.js';
-import { connect, enforceCollation, prepareDatabase } from '../../runner/src/database.js';
-import { inSequence } from '../../runner/src/sequence.js';
-import { loadConfig } from './lib/config.js';
+import { splitBatches } from './lib/batches.js';
+import { loadConfig, type TestConfig } from './lib/config.js';
 import { buildJUnitXml, summarise, type TestResultRow } from './lib/junit.js';
+import { inSequence } from './lib/sequence.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const INSTALL_DIRECTORY = join(ROOT, 'db/tests/tsqlt/install');
@@ -19,8 +17,23 @@ const TEST_DIRECTORY = join(ROOT, 'db/tests/tsqlt');
 
 // tSQLt lanza este número de error cuando alguna prueba falla; no es un fallo de la herramienta
 const TSQLT_FAILURE_ERROR = 50000;
+// El servidor de pruebas es local y desechable, con certificado autofirmado
+function connect(config: TestConfig, database: string): Promise<sql.ConnectionPool> {
+  return new sql.ConnectionPool({
+    server: config.host,
+    port: config.port,
+    user: config.user,
+    password: config.password,
+    database,
+    options: { encrypt: true, trustServerCertificate: true },
+    requestTimeout: 300_000,
+    // Una sola conexión: el ensamblado CLR y las transacciones de tSQLt viven en la sesión
+    pool: { max: 1, min: 1 },
+  }).connect();
+}
+
 async function runScript(pool: sql.ConnectionPool, path: string): Promise<void> {
-  const batches = splitBatches(normalise(readFileSync(path, 'utf8')));
+  const batches = splitBatches(readFileSync(path, 'utf8'));
   await inSequence(batches, (batch) => pool.request().batch(batch));
   console.log(`Ran ${path.slice(ROOT.length + 1)} (${batches.length} batches).`);
 }
@@ -70,22 +83,18 @@ async function main(): Promise<number> {
     return 2;
   }
 
-  // El servidor de pruebas es local y desechable, con certificado autofirmado
-  const connection = { ...config, trustServerCertificate: true };
-
   console.log(`Installing tSQLt in ${config.database} on ${config.host}:${config.port}.`);
 
-  const master = await connect(connection, 'master');
+  const master = await connect(config, 'master');
   try {
-    await prepareDatabase(master, config.database);
     await runScript(master, join(INSTALL_DIRECTORY, 'PrepareServer.sql'));
   } finally {
     await master.close();
   }
 
-  const pool = await connect(connection, config.database);
+  // La base ya la creó y la migró el migrador (npm run db:migrate): aquí no se crea nada del esquema
+  const pool = await connect(config, config.database);
   try {
-    await enforceCollation(pool, config.database);
     await uninstallIfPresent(pool);
     await runScript(pool, join(INSTALL_DIRECTORY, 'tSQLt.class.sql'));
     await inSequence(testFiles(), (file) => runScript(pool, file));
