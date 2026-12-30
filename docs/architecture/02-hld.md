@@ -100,7 +100,7 @@ sequenceDiagram
 4. Order snapshots protected by immutability triggers (SKU, name, attributes, price, discount, VAT).
 5. The audit entry is written by the procedure inside the same transaction.
 6. The API is stateless; the only stateful pieces are the jobs, protected by `sp_getapplock`.
-7. Access by procedures is enforced by the engine: `EXECUTE` is granted and direct table access is denied.
+7. Table access is enforced by the engine: the application account reads and writes only through two roles with per-table grants, and cannot change the schema (ADR-0032).
 8. Versioning is verifiable: every migration and object has a version, a checksum and a record (ADR-0012).
 9. The server never charges a card (ADR-0005).
 10. Money is calculated in integers inside the database; the frontend and backend do not calculate amounts (ADR-0019).

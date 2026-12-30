@@ -128,7 +128,7 @@ The complete DDL is in `db/migrations/V0001` to `V0009`, translated from the des
 
 - `AuditLog`, `FinancialMovements`, `InventoryMovements`, `OrderStatusHistory` and `PaymentStatusHistory` are insert-only (`INSTEAD OF UPDATE, DELETE` triggers that raise 50422).
 - `TR_Orders_AmountsImmutable`, `TR_OrderLines_PricesImmutable` and `TR_Payments_AmountImmutable` block changes to amounts; only `ReturnedQuantity` can change on a line.
-- The application login `shopcart_app` has `EXECUTE` on the procedures and is a member of `shopcart_reader` and `shopcart_writer`, whose table and column grants are added by migrations. `PaymentProofs` and `ReceivedWebhooks` are insert-only for it through permissions.
+- The application login `shopcart_app` is a member of `shopcart_reader` and `shopcart_writer`, whose table and column grants are added by migrations. `PaymentProofs` and `ReceivedWebhooks` are insert-only for it through permissions.
 
 ## Reference and seed values
 

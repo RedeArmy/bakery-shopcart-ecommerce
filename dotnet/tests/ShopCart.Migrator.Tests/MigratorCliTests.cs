@@ -64,6 +64,27 @@ public sealed class MigratorCliTests(MigratorServer server)
         await Should.ThrowAsync<SqlException>(() => alter.ExecuteNonQueryAsync(Cancel));
     }
 
+    // El ejecutor daba EXECUTE sobre el esquema cuando había procedimientos: una base ya creada lo conserva hasta que se revoca
+    [Fact]
+    public async Task Removes_the_execute_permission_from_an_existing_application_account()
+    {
+        var database = server.NewDatabaseName();
+        var variables = server.VariablesFor(database);
+        variables["DB_APP_USER"] = $"app_{database}";
+        variables["DB_APP_PASSWORD"] = "Application-password-1";
+        using var folder = new ScriptsFolder().Write("migrations", "V0001__one.sql", "SELECT 1;");
+        (await RunAsync("migrate", variables, folder.Root)).Exit.ShouldBe(MigratorCli.Ok);
+        await ScalarAsync<int>(database, $"GRANT EXECUTE ON SCHEMA::dbo TO [{variables["DB_APP_USER"]}]; SELECT 1;");
+
+        var migrated = await RunAsync("migrate", variables, folder.Root);
+
+        migrated.Exit.ShouldBe(MigratorCli.Ok, migrated.Error);
+        (await ScalarAsync<int>(database, $"""
+            SELECT COUNT(*) FROM sys.database_permissions
+            WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID(N'{variables["DB_APP_USER"]}') AND permission_name = N'EXECUTE';
+            """)).ShouldBe(0);
+    }
+
     [Fact]
     public async Task Refuses_a_migration_edited_after_it_was_applied()
     {

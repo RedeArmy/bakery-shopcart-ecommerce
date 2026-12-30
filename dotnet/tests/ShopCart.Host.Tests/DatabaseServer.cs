@@ -109,10 +109,8 @@ public sealed class DatabaseServer : IAsyncDisposable
     private static async Task ProvisionApplicationAccountAsync(SqlConnection connection) =>
         await ExecuteAsync(connection, """
             CREATE USER shopcart_app WITHOUT LOGIN;
-            GRANT EXECUTE ON SCHEMA::dbo TO shopcart_app;
             ALTER ROLE shopcart_reader ADD MEMBER shopcart_app;
             ALTER ROLE shopcart_writer ADD MEMBER shopcart_app;
-            REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM shopcart_app;
             """);
 
     private string ConnectionStringOf(string database) =>
