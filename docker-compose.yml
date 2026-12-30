@@ -1,4 +1,4 @@
-# ShopCart · orquestación local. El camino por defecto es: db, db-migrate (runner), dotnet-api, frontend, nginx.
+# ShopCart · orquestación local. El camino por defecto es: db, db-migrate (migrador), dotnet-api, frontend, nginx.
 # Los perfiles quality y observability se activan con "docker compose --profile <nombre> up".
 # Todas las rutas usan "/" y los datos viven en volúmenes nombrados (Windows con WSL2 y Linux se comportan igual).
 name: shopcart
@@ -28,12 +28,12 @@ services:
       retries: 12
       start_period: 20s
 
-  # Aplica las migraciones, los objetos y las semillas pendientes y alinea el login de la aplicación.
+  # Aplica las migraciones y las semillas pendientes y alinea el login de la aplicación.
   # Es idempotente: corre en cada arranque y termina; la API espera a que acabe (ADR-0003).
   db-migrate:
     build:
       context: .
-      dockerfile: db/runner/Dockerfile
+      dockerfile: dotnet/tools/ShopCart.Migrator/Dockerfile
     depends_on:
       db:
         condition: service_healthy
@@ -41,7 +41,7 @@ services:
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}
-      # La imagen del runner corre con NODE_ENV=production, pero el contenedor db usa un certificado autofirmado
+      # El contenedor db usa un certificado autofirmado
       DB_TRUST_SERVER_CERTIFICATE: 'true'
       # Las migraciones necesitan permisos de DDL, que la aplicación no tiene
       MIGRATION_PASSWORD: ${MSSQL_SA_PASSWORD}
@@ -62,16 +62,15 @@ services:
   # Entrega el volumen de los comprobantes al usuario de la imagen de .NET (1654), el único que los guarda, los lee y los borra.
   # El archivo .owned evita que Docker vuelva a copiar el dueño de la imagen sobre un volumen vacío
   proofs-init:
-    build:
-      context: .
-      # La imagen del ejecutor: la de .NET no tiene shell
-      dockerfile: db/runner/Dockerfile
+    # La imagen de la base, que ya está descargada: las de .NET no tienen shell
+    image: mcr.microsoft.com/mssql/server:2022-latest
     # cspell:ignore FOWNER
     user: '0:0'
     network_mode: none
-    command:
+    entrypoint:
       - sh
       - -c
+    command:
       - chown -R 1654:1654 /data/payment-proofs && chmod 0700 /data/payment-proofs && touch /data/payment-proofs/.owned
     restart: 'no'
     read_only: true

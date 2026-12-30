@@ -823,9 +823,9 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.branches": {
@@ -833,9 +833,9 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.cart": {
@@ -843,10 +843,10 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.Pricing": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.Pricing": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.catalogue": {
@@ -854,9 +854,9 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.coupons": {
@@ -864,9 +864,9 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.dashboard": {
@@ -874,8 +874,8 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.host": {
@@ -889,18 +889,18 @@
           "OpenTelemetry.Extensions.Hosting": "[1.22.0, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.21.0, )",
           "OpenTelemetry.Instrumentation.Http": "[1.21.0, )",
-          "ShopCart.Audit": "[1.0.0, )",
-          "ShopCart.Branches": "[1.0.0, )",
-          "ShopCart.Cart": "[1.0.0, )",
-          "ShopCart.Catalogue": "[1.0.0, )",
-          "ShopCart.Coupons": "[1.0.0, )",
-          "ShopCart.Dashboard": "[1.0.0, )",
-          "ShopCart.Identity": "[1.0.0, )",
-          "ShopCart.Inventory": "[1.0.0, )",
-          "ShopCart.Orders": "[1.0.0, )",
-          "ShopCart.Payments": "[1.0.0, )",
-          "ShopCart.Platform": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
+          "ShopCart.Audit": "[0.1.0, )",
+          "ShopCart.Branches": "[0.1.0, )",
+          "ShopCart.Cart": "[0.1.0, )",
+          "ShopCart.Catalogue": "[0.1.0, )",
+          "ShopCart.Coupons": "[0.1.0, )",
+          "ShopCart.Dashboard": "[0.1.0, )",
+          "ShopCart.Identity": "[0.1.0, )",
+          "ShopCart.Inventory": "[0.1.0, )",
+          "ShopCart.Orders": "[0.1.0, )",
+          "ShopCart.Payments": "[0.1.0, )",
+          "ShopCart.Platform": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
           "Swashbuckle.AspNetCore.SwaggerUI": "[10.3.1, )"
         }
       },
@@ -910,9 +910,9 @@
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
           "NSec.Cryptography": "[26.4.0, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.inventory": {
@@ -920,9 +920,16 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
+        }
+      },
+      "shopcart.migrator": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Data.SqlClient": "[7.1.2, )",
+          "NSec.Cryptography": "[26.4.0, )"
         }
       },
       "shopcart.orders": {
@@ -930,9 +937,9 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.payments": {
@@ -940,37 +947,37 @@
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.PersistenceKernel": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.PersistenceKernel": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.persistencekernel": {
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "ShopCart.SharedKernel": "[1.0.0, )"
+          "ShopCart.SharedKernel": "[0.1.0, )"
         }
       },
       "shopcart.platform": {
         "type": "Project",
         "dependencies": {
           "Asp.Versioning.Http": "[10.2.3, )",
-          "ShopCart.Platform.Domain": "[1.0.0, )",
-          "ShopCart.SharedKernel": "[1.0.0, )",
-          "ShopCart.WebKernel": "[1.0.0, )"
+          "ShopCart.Platform.Domain": "[0.1.0, )",
+          "ShopCart.SharedKernel": "[0.1.0, )",
+          "ShopCart.WebKernel": "[0.1.0, )"
         }
       },
       "shopcart.platform.domain": {
         "type": "Project",
         "dependencies": {
-          "ShopCart.SharedKernel": "[1.0.0, )"
+          "ShopCart.SharedKernel": "[0.1.0, )"
         }
       },
       "shopcart.pricing": {
         "type": "Project",
         "dependencies": {
-          "ShopCart.SharedKernel": "[1.0.0, )"
+          "ShopCart.SharedKernel": "[0.1.0, )"
         }
       },
       "shopcart.sharedkernel": {
@@ -980,7 +987,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
-          "ShopCart.SharedKernel": "[1.0.0, )"
+          "ShopCart.SharedKernel": "[0.1.0, )"
         }
       },
       "Asp.Versioning.Http": {

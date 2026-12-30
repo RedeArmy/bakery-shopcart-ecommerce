@@ -55,22 +55,21 @@ CREATE TABLE dbo.DdlHistory (                -- poblada por un DDL trigger de la
    ===================================================================== */
 ```
 
-The runner creates `SchemaVersion` and `ObjectVersions` itself, idempotently, because it must record `V0001` before any table exists. `ObjectVersions` has one more column than the sketch above, `DefinitionChecksum CHAR(64)`: the digest of `OBJECT_DEFINITION` read right after the script ran. `db:verify` compares it with the live definition, which detects manual changes without depending on how SQL Server stores the text. `DdlHistory` and its trigger arrive with a later migration.
+The migrator creates `SchemaVersion` and `ObjectVersions` itself, idempotently, because it must record `V0001` before any table exists. `ObjectVersions` is the history of the programmable objects that existed until `V0078`; nothing adds to it any more.
 
-## What the runner does (`db/runner`, Node and TypeScript, own image)
+## What the migrator does (`dotnet/tools/ShopCart.Migrator`, .NET, own image)
 
-1. Applies pending `V` migrations, `R` objects and `S` seeds in order, **each script in its own transaction**.
+1. Applies pending `V` migrations and `S` seeds in order, **each script in its own transaction**.
 2. **Normalises line endings to LF before computing the checksum**, so the same script gives the same SHA-256 on Windows and Linux.
 3. Verifies the checksum of already-applied migrations. If someone edited one, it **aborts** (drift detection).
-4. For an `R` object: if the content changed but the header version did not, it **rejects**. If both changed, it applies the script, marks the previous version `IsCurrent = 0` and records the new one.
-5. Writes the version as an `EXTENDED PROPERTY` named `Version` on procedures, views and functions, visible from SSMS. Triggers hang from a table, so they only get the `ObjectVersions` row.
-6. It is idempotent: it runs on every compose start.
+4. It is idempotent: it runs on every compose start.
+
+Repeatable objects (`R####`) are no longer supported ([ADR-0045](../adr/0045-migration-runner-in-dotnet.md)): a view or a trigger changes with a new migration.
 
 ## Additional controls
 
 - A **DDL trigger** captures `CREATE`, `ALTER` and `DROP` of procedures, views and functions, even those made by hand, into `DdlHistory`.
-- **`npm run db:verify`** compares `OBJECT_DEFINITION` of every object with its recorded checksum and detects changes made outside the runner. CI runs it before installing tSQLt.
-- **CI**: if a procedure changed in the diff but its `Version` did not, the pipeline fails. Lint also checks naming and forbidden types.
+- **`npm run db:verify`** reports pending scripts, edited migrations and missing database options. CI runs it before installing tSQLt.
 - **App ↔ schema compatibility:** the .NET API declares `DatabaseReadyCheck.RequiredSchemaVersion`, raised in the same commit as the code that needs a newer migration, and a test stops it from passing the latest migration on disk. Readiness reads the number of the last migration applied successfully from `SchemaVersion`; `/health/ready` answers 503 with `schema: outdated` while the database is behind, and the probe never exposes version numbers.
 - **`GET /api/v1/admin/system/version`** returns the app version, schema version and procedure versions.
 

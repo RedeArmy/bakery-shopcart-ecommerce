@@ -4,7 +4,7 @@
 
 Plataforma de comercio electrónico de nivel productivo para una pastelería, construida para el **Tech Challenge 360 · Reto ShopCart (Grupo Pentandra)**. Incluye catálogo, carrito, cupones, checkout con reserva de existencias durante 15 minutos, pago por **depósito bancario** simulado de punta a punta (comprobante, revisión, rechazo y reintento), pedidos y devoluciones, tablero de ventas y bitácora de auditoría.
 
-**Stack:** SQL Server 2022 · **.NET 10 + EF Core** (Node 26 para el ejecutor de migraciones y las herramientas) · React 18 + TypeScript. El enunciado original exigía solo Express y procedimientos; el proyecto nació como ese reto y desde diciembre de 2026 es un proyecto personal.
+**Stack:** SQL Server 2022 · **.NET 10 + EF Core** (Node 26 para el frontend y las herramientas) · React 18 + TypeScript. El enunciado original exigía solo Express y procedimientos; el proyecto nació como ese reto y desde diciembre de 2026 es un proyecto personal.
 
 **Estado:** el reto se entregó completo en noviembre de 2026. Ahora el backend se está moviendo a .NET, corte por corte; qué sirve cada uno está en [STATUS](docs/progress/STATUS.md) y lo que sigue en el [ROADMAP](docs/progress/ROADMAP.md).
 
@@ -82,7 +82,7 @@ Las decisiones están registradas como [ADR](docs/adr/README.md). Las que dan fo
 |---|---|
 | Monolito modular con cortes verticales | [0001](docs/adr/0001-modular-monolith-with-vertical-slices.md) |
 | Las reglas críticas viven en procedimientos y `CHECK` (la 0032 la reemplaza en lo ya migrado) | [0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md) |
-| Runner de migraciones propio, solo hacia adelante | [0003](docs/adr/0003-own-forward-only-migration-runner-in-node.md) |
+| Runner de migraciones propio, solo hacia adelante | [0045](docs/adr/0045-migration-runner-in-dotnet.md) |
 | Idempotencia en dos niveles | [0004](docs/adr/0004-idempotency-at-two-levels.md) |
 | El servidor nunca cobra tarjetas | [0005](docs/adr/0005-server-never-takes-cards.md) |
 | El pedido nace en `PendingPayment` | [0014](docs/adr/0014-order-created-as-pending-payment.md) |
@@ -264,7 +264,7 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 
 | Qué se prueba | Comando |
 |---|---|
-| Unitarias del frontend, del runner y de los scripts | `npm test`; las del backend, con `dotnet test` en `dotnet/` |
+| Unitarias del frontend y de los scripts | `npm test`; las del backend y del migrador, con `dotnet test` en `dotnet/` |
 | 104 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
 | 2 escenarios de concurrencia con conexiones reales | `npm run sql:concurrency` |
 
@@ -276,7 +276,7 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 | `npm run lint` | ESLint, Prettier, cspell, ortografía británica, sincronía de README y nombres SQL |
 | `npm run typecheck` | Verificación de tipos |
 | `npm test` | Pruebas unitarias de todos los paquetes |
-| `npm run db:migrate` / `db:verify` / `seed` | Migraciones, verificación de deriva y cuentas de demostración |
+| `npm run db:migrate` / `db:verify` / `seed` | Migraciones, verificación de deriva y cuentas de demostración (desde el equipo piden el SDK de .NET 10) |
 | `npm run sql:lint` / `sql:test` | Lint SQL y pruebas tSQLt |
 | `npm run sql:test:up` / `sql:test:down` | Levanta y apaga el SQL Server desechable de las pruebas |
 | `npm run sql:concurrency` | Escenarios de concurrencia |

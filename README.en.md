@@ -4,7 +4,7 @@
 
 A production-grade e-commerce platform for a bakery, built for the **Tech Challenge 360 · ShopCart Challenge (Grupo Pentandra)**. It has a catalogue, a cart, coupons, a checkout that reserves the stock for 15 minutes, a **bank deposit** payment simulated end to end (proof, review, rejection and retry), orders and returns, a sales dashboard and an audit log.
 
-**Stack:** SQL Server 2022 · **.NET 10 + EF Core** (Node 26 for the migration runner and the tooling) · React 18 + TypeScript. The original brief required Express and procedures only; the project began as that challenge and has been a personal one since December 2026.
+**Stack:** SQL Server 2022 · **.NET 10 + EF Core** (Node 26 for the frontend and the tooling) · React 18 + TypeScript. The original brief required Express and procedures only; the project began as that challenge and has been a personal one since December 2026.
 
 **Status:** the challenge was delivered complete in November 2026. The backend is now moving to .NET, slice by slice; what each one serves is in [STATUS](docs/progress/STATUS.md) and what comes next in the [ROADMAP](docs/progress/ROADMAP.md).
 
@@ -82,7 +82,7 @@ The decisions are recorded as [ADRs](docs/adr/README.md). The ones that shape ev
 |---|---|
 | Modular monolith with vertical slices | [0001](docs/adr/0001-modular-monolith-with-vertical-slices.md) |
 | Critical rules live in procedures and `CHECK` (0032 supersedes it where the move is done) | [0002](docs/adr/0002-critical-rules-in-stored-procedures-and-checks.md) |
-| Own forward-only migration runner | [0003](docs/adr/0003-own-forward-only-migration-runner-in-node.md) |
+| Own forward-only migration runner | [0045](docs/adr/0045-migration-runner-in-dotnet.md) |
 | Idempotency at two levels | [0004](docs/adr/0004-idempotency-at-two-levels.md) |
 | The server never takes cards | [0005](docs/adr/0005-server-never-takes-cards.md) |
 | The order is born as `PendingPayment` | [0014](docs/adr/0014-order-created-as-pending-payment.md) |
@@ -264,7 +264,7 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 
 | What is tested | Command |
 |---|---|
-| Unit tests of the frontend, the runner and the scripts | `npm test`; those of the backend, with `dotnet test` in `dotnet/` |
+| Unit tests of the frontend and the scripts | `npm test`; those of the backend and the migrator, with `dotnet test` in `dotnet/` |
 | 104 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
 | 2 concurrency scenarios with real connections | `npm run sql:concurrency` |
 
@@ -276,7 +276,7 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 | `npm run lint` | ESLint, Prettier, cspell, British spelling, README synchronisation and SQL file names |
 | `npm run typecheck` | Type checking |
 | `npm test` | Unit tests of every package |
-| `npm run db:migrate` / `db:verify` / `seed` | Migrations, drift verification and demo accounts |
+| `npm run db:migrate` / `db:verify` / `seed` | Migrations, drift verification and demo accounts (from the host they need the .NET 10 SDK) |
 | `npm run sql:lint` / `sql:test` | SQL lint and tSQLt tests |
 | `npm run sql:test:up` / `sql:test:down` | Starts and stops the throwaway SQL Server of the tests |
 | `npm run sql:concurrency` | Concurrency scenarios |

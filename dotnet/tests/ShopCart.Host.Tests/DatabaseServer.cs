@@ -1,5 +1,7 @@
 using Microsoft.Data.SqlClient;
 using ShopCart.Host.Tests;
+using ShopCart.Migrator.Database;
+using ShopCart.Migrator.Scripts;
 using Testcontainers.MsSql;
 
 [assembly: AssemblyFixture(typeof(DatabaseServer))]
@@ -8,7 +10,7 @@ namespace ShopCart.Host.Tests;
 
 /// <summary>
 /// Un solo SQL Server 2022 para todas las pruebas de base de datos: levantarlo y migrarlo tarda más que las pruebas. El esquema de
-/// producción (los scripts V, R y S del repositorio, en el orden del ejecutor Node) se crea una vez en una base modelo, y cada clase
+/// producción (las migraciones y semillas del repositorio, aplicadas por el ejecutor) se crea una vez en una base modelo, y cada clase
 /// recibe una copia suya por respaldo y restauración, así que no comparten filas y pueden correr a la vez.
 /// </summary>
 public sealed class DatabaseServer : IAsyncDisposable
@@ -69,27 +71,27 @@ public sealed class DatabaseServer : IAsyncDisposable
         await using (var connection = new SqlConnection(ConnectionStringOf(Template)))
         {
             await connection.OpenAsync();
-            await ExecuteAsync(connection, DatabaseScripts.ControlTables());
-            foreach (var script in DatabaseScripts.InExecutionOrder().Concat(DatabaseScripts.ReferenceProcedures()))
+            // Con el propio ejecutor: cada migración queda anotada con su suma, como en el producto (/health/ready lo exige)
+            await MigrationHistory.EnsureTablesAsync(connection, CancellationToken.None);
+            foreach (var script in ScriptFile.Discover(DatabaseScripts.RepositoryFile("db")))
             {
-                foreach (var batch in DatabaseScripts.Batches(await File.ReadAllTextAsync(script)))
+                await MigrationHistory.ApplyAsync(connection, script, CancellationToken.None);
+            }
+
+            foreach (var script in DatabaseScripts.ReferenceProcedures())
+            {
+                foreach (var batch in SqlBatches.Split(await File.ReadAllTextAsync(script)))
                 {
                     await ExecuteAsync(connection, batch);
                 }
             }
 
-            await RecordMigrationsAsync(connection);
             await ProvisionApplicationAccountAsync(connection);
             await CreateTestTokenAccountsAsync(connection);
         }
 
         await OnMasterAsync($"BACKUP DATABASE [{Template}] TO DISK = N'{Data}/{Template}.bak' WITH INIT");
     }
-
-    // Lo que el ejecutor Node anota al aplicar cada migración: /health/ready exige que el esquema esté al día
-    private static async Task RecordMigrationsAsync(SqlConnection connection) =>
-        await ExecuteAsync(connection, "INSERT INTO dbo.SchemaVersion (Number, Type, Description, FileName, Checksum, DurationMs, IsSuccessful) VALUES "
-            + string.Join(", ", DatabaseScripts.MigrationNumbers().Select(number => $"({number}, 'V', N'test', N'test', REPLICATE('0', 64), 0, 1)")));
 
     // Los tokens de prueba nombran estas cuentas (TestTokens): el personal y las escrituras exigen que la cuenta exista y esté activa
     private static async Task CreateTestTokenAccountsAsync(SqlConnection connection) =>
@@ -101,9 +103,8 @@ public sealed class DatabaseServer : IAsyncDisposable
             """);
 
     /// <summary>
-    /// Lo que hace <c>provisionAppLogin</c> del ejecutor Node al final de cada arranque (db/runner/src/database.ts): la cuenta de la
-    /// aplicación ejecuta procedimientos y lee y escribe tablas solo por los roles shopcart_reader y shopcart_writer. Se repite aquí porque el ejecutor es de Node;
-    /// la pila completa (e2e) comprueba el original.
+    /// Los permisos que el ejecutor da a la cuenta de la aplicación al final de cada arranque, sobre un usuario sin login. El login real
+    /// se comprueba en las pruebas del ejecutor.
     /// </summary>
     private static async Task ProvisionApplicationAccountAsync(SqlConnection connection) =>
         await ExecuteAsync(connection, """

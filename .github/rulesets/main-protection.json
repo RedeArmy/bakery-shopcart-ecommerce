@@ -43,7 +43,7 @@
           { "context": "windows-smoke" },
           { "context": "sonarcloud" },
           { "context": "images (frontend, frontend/Dockerfile)" },
-          { "context": "images (db-runner, db/runner/Dockerfile)" },
+          { "context": "images (migrator, dotnet/tools/ShopCart.Migrator/Dockerfile)" },
           { "context": "images (dotnet, dotnet/Dockerfile)" },
           { "context": "images (edge, docker/nginx/Dockerfile)" },
           { "context": "dotnet" },

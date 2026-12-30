@@ -1,6 +1,6 @@
 # Database
 
-**Responsibility:** Everything SQL: migrations, programmable objects, seeds, tests, lint and the runner.
+**Responsibility:** Everything SQL: migrations, programmable objects, seeds, tests and lint. The tool that applies them is [`ShopCart.Migrator`](../dotnet/tools/ShopCart.Migrator/README.md).
 
 **May contain:** SQL scripts and their tooling.
 

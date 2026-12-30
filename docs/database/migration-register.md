@@ -8,7 +8,7 @@
 | Status | Active, controlled document |
 | Last reviewed | 30 October 2026 |
 | Governing decisions | [ADR-0003](../adr/0003-own-forward-only-migration-runner-in-node.md), [ADR-0012](../adr/0012-versioning-of-sql-objects-and-expand-contract.md), [ADR-0023](../adr/0023-sql-tests-with-tsqlt-in-ci-only.md) |
-| Related documents | [Versioning](versioning.md), [ER diagram](er-diagram.md), [Naming standard](naming-standard.md), [Runner README](../../db/runner/README.md) |
+| Related documents | [Versioning](versioning.md), [ER diagram](er-diagram.md), [Naming standard](naming-standard.md), [Migrator README](../../dotnet/tools/ShopCart.Migrator/README.md) |
 
 ## 1. Purpose and scope
 
@@ -22,7 +22,7 @@ Programmable objects (`R####`) are versioned by the header of each file and reco
 
 1. **One row per migration, added in the same pull request that adds the file.** A migration without a register entry is not merged.
 2. **Migrations are immutable once applied** to any shared environment (CI counts only when the migration is merged to `main`). A mistake is corrected by a new migration (forward-only). While a migration exists only on an unmerged branch it may still be corrected, and the checksum in this register is updated in the same commit.
-3. **Checksums are SHA-256 of the file after removing the byte order mark and normalising line endings to LF**, exactly as the runner computes them, so they are identical on Windows and Linux.
+3. **Checksums are SHA-256 of the file after removing the byte order mark and normalising line endings to LF**, exactly as the migrator computes them, so they are identical on Windows and Linux.
 4. **Every entry states its rollback strategy.** The database has no automatic down migrations; the strategy is the compensating change, the restore point or the statement that the change is additive and needs none.
 5. **Breaking changes follow expand and contract** ([versioning](versioning.md)): add the new structure, move the code, then remove the old structure in a later migration, each with its own entry.
 6. **Every entry names the tests that prove it.** A constraint, unique index or trigger without a tSQLt case is not complete (see `docs/database/versioning.md`).
@@ -1569,7 +1569,7 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 
 ## 7. Template for a new entry
 
-Copy this block under section 5, add the row to section 4 and update the checksum with the value the runner computes (LF-normalised SHA-256).
+Copy this block under section 5, add the row to section 4 and update the checksum with the value the migrator computes (LF-normalised SHA-256).
 
 ```markdown
 ### V00NN: Short title

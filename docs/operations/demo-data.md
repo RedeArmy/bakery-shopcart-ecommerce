@@ -35,8 +35,8 @@ To start from scratch use `docker compose down --volumes` and `npm run up`. To c
 
 ## Where it lives
 
-- Data: `db/runner/src/demo-catalogue-data.ts` (Spanish, excluded from the spelling check like the other seed content).
-- Logic and the SQL adapter: `db/runner/src/demo-catalogue.ts`.
-- Tests: `db/runner/tests/demo-catalogue.test.ts` (shape of the data and idempotency, against an in-memory store).
+- Data: `dotnet/tools/ShopCart.Migrator/Seeding/DemoCatalogueData.cs` (Spanish, excluded from the spelling check like the other seed content).
+- Logic and SQL: `dotnet/tools/ShopCart.Migrator/Seeding/DemoCatalogue.cs`.
+- Tests: `dotnet/tests/ShopCart.Migrator.Tests` (shape of the data, and idempotency against a real SQL Server).
 
 Amounts travel to SQL Server as text and are converted to `DECIMAL(18,2)` there, never as a JavaScript `number`.

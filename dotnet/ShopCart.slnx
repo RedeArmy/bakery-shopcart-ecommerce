@@ -43,9 +43,13 @@
     <Project Path="src/Contexts/Platform/ShopCart.Platform.Domain/ShopCart.Platform.Domain.csproj" />
     <Project Path="src/Contexts/Platform/ShopCart.Platform/ShopCart.Platform.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ShopCart.Migrator/ShopCart.Migrator.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ShopCart.Architecture.Tests/ShopCart.Architecture.Tests.csproj" />
     <Project Path="tests/ShopCart.Host.Tests/ShopCart.Host.Tests.csproj" />
+    <Project Path="tests/ShopCart.Migrator.Tests/ShopCart.Migrator.Tests.csproj" />
     <Project Path="tests/ShopCart.SharedKernel.Tests/ShopCart.SharedKernel.Tests.csproj" />
   </Folder>
 </Solution>

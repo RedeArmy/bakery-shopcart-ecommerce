@@ -11,7 +11,7 @@ npm run down
 
 `npm run up` creates `.env` from `.env.example` with generated local secrets when it is missing, builds the images and waits until the services are healthy. The stack is published at `http://localhost:8080` (`EDGE_PORT`).
 
-Default services: `db` (SQL Server 2022), `db-migrate` (the migration runner: applies the pending migrations, objects and seeds, and aligns the application login; it exits when done), `dotnet-api`, `frontend` and `nginx`. Optional profiles:
+Default services: `db` (SQL Server 2022), `db-migrate` (the migrator: applies the pending migrations and seeds, and aligns the application login; it exits when done), `dotnet-api`, `frontend` and `nginx`. Optional profiles:
 
 ```bash
 docker compose --profile quality up -d
@@ -49,7 +49,7 @@ This deletes the SQL Server data and the payment proofs volumes.
 | `db:verify` says `does not have READ_COMMITTED_SNAPSHOT on` | The database was created or restored without the option. Run `npm run db:migrate`: it waits up to 30 seconds for the other sessions and applies it |
 | `/health/ready` answers 503 with `schema: outdated` | The database is behind the code. Run `docker compose run --rm db-migrate` (or `npm run db:migrate`); the .NET API recovers on the next probe without a restart. The log line `Database schema is behind the application` carries the current and required versions |
 | `/health/ready` answers 503 with `schema: unknown` | The version could not be read: the database is down or does not answer in 2 seconds, or the account lacks the grant of `V0077`. The reason is in the log of `dotnet-api` |
-| The .NET API cannot log in after `.env` was regenerated | Run `docker compose run --rm db-migrate`: the runner sets the application login to the password in `.env` on every run |
+| The .NET API cannot log in after `.env` was regenerated | Run `docker compose run --rm db-migrate`: the migrator sets the application login to the password in `.env` on every run |
 | `db-migrate` reports `MIGRATION_DRIFT` or `OBJECT_VERSION_NOT_RAISED` | A migration was edited after it was applied, or an object changed without a higher header version. Revert the edit and write a new migration, or raise the version ([versioning](../database/versioning.md)) |
 | `dotnet-api` restarts | Check `docker compose logs dotnet-api`; a missing or invalid setting makes the process stop and names it |
 | Checksum differences on Windows | Line endings. `.gitattributes` forces LF; run `git add --renormalize .` |

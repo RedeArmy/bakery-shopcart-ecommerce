@@ -1,7 +1,7 @@
 // Comprueba que el registro de migraciones está al día con los archivos de db/migrations y db/seed.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checksumOf } from '../../db/runner/src/checksum.js';
+import { checksumOf } from './lib/checksums.js';
 import { findRegisterProblems, type RegisteredFile } from './lib/migration-register.js';
 
 const REGISTER = 'docs/database/migration-register.md';

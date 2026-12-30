@@ -152,8 +152,8 @@ jobs:
         include:
           - name: frontend
             dockerfile: frontend/Dockerfile
-          - name: db-runner
-            dockerfile: db/runner/Dockerfile
+          - name: migrator
+            dockerfile: dotnet/tools/ShopCart.Migrator/Dockerfile
           - name: dotnet
             dockerfile: dotnet/Dockerfile
           - name: edge
@@ -184,6 +184,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: dotnet/global.json
       - run: npm ci --ignore-scripts
       - run: npm run db:migrate
         env:
@@ -257,7 +260,7 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
-  # Humo en Windows: dependencias nativas (argon2 del ejecutor) y checksum con fin de línea CRLF
+  # Humo en Windows: las herramientas de Node y los checksums de los archivos con fin de línea CRLF
   windows-smoke:
     runs-on: windows-latest
     steps:
@@ -270,5 +273,3 @@ jobs:
       - run: npm run test:unit
       # Los archivos de tSQLt llevan CRLF y se guardan sin conversión: en Windows (autocrlf activo) deben conservar sus checksums
       - run: npm run sql:lint
-      # Incluye la prueba de que el checksum del runner no cambia entre CRLF y LF
-      - run: npm run test --workspace=@shopcart/db-runner
