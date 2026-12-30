@@ -6,7 +6,6 @@ FROM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY frontend/package.json frontend/
-COPY db/runner/package.json db/runner/
 COPY db/tests/scripts/package.json db/tests/scripts/
 COPY tools/scripts/package.json tools/scripts/
 RUN npm ci --ignore-scripts

@@ -46,7 +46,7 @@ updates:
     commit-message:
       prefix: 'chore(docker)'
   - package-ecosystem: docker
-    directory: /db/runner
+    directory: /dotnet/tools/ShopCart.Migrator
     schedule:
       interval: weekly
     commit-message:
