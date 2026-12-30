@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="NSec.Cryptography" />
+    <!-- El mismo código que comprueba las contraseñas en el backend, enlazado: así la imagen no arrastra ASP.NET Core -->
+    <Compile Include="..\..\src\Contexts\Identity\ShopCart.Identity\Infrastructure\Argon2idPasswordHasher.cs" Link="Seeding\Argon2idPasswordHasher.cs" />
+    <InternalsVisibleTo Include="ShopCart.Migrator.Tests" />
+  </ItemGroup>
+</Project>
