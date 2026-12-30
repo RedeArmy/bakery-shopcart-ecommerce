@@ -43,6 +43,8 @@ var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalV
 var identity = ServiceIdentity.Create("shopcart-api", version).Value;
 
 builder.Services.AddSingleton(identity);
+builder.Services.AddSingleton<ApplicationDatabase>();
+Func<IServiceProvider, string> connectionString = provider => provider.GetRequiredService<ApplicationDatabase>().ConnectionString;
 builder.Services.AddSingleton<IClock, SystemClock>();
 
 // Errores como Problem Details (RFC 9457): nunca se devuelve una traza de pila al cliente
@@ -100,19 +102,19 @@ builder.Services.AddAccessTokenAuthentication();
 // «live» no toca ninguna dependencia (reiniciar el contenedor no arregla una base caída); «ready» sí, y decide si la réplica recibe tráfico
 builder.Services.AddHealthChecks()
     .Add(new HealthCheckRegistration("database", provider => new DatabaseReadyCheck(
-        DatabaseSettings.ConnectionString(builder.Configuration), provider.GetRequiredService<ILogger<DatabaseReadyCheck>>()), null, ["ready"]));
+        connectionString(provider), provider.GetRequiredService<ILogger<DatabaseReadyCheck>>()), null, ["ready"]));
 builder.Services.AddShopCartTelemetry(builder.Configuration, identity);
 builder.Services.AddPlatform();
-builder.Services.AddBranches(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddInventory(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddCoupons(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddCart(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddCatalogue(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddAudit(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddDashboard(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddIdentity(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddOrders(_ => DatabaseSettings.ConnectionString(builder.Configuration));
-builder.Services.AddPayments(_ => DatabaseSettings.ConnectionString(builder.Configuration));
+builder.Services.AddBranches(connectionString);
+builder.Services.AddInventory(connectionString);
+builder.Services.AddCoupons(connectionString);
+builder.Services.AddCart(connectionString);
+builder.Services.AddCatalogue(connectionString);
+builder.Services.AddAudit(connectionString);
+builder.Services.AddDashboard(connectionString);
+builder.Services.AddIdentity(connectionString);
+builder.Services.AddOrders(connectionString);
+builder.Services.AddPayments(connectionString);
 
 var app = builder.Build();
 

@@ -9,7 +9,7 @@ namespace ShopCart.Host.Infrastructure;
 /// Ventana fija en <c>dbo.RateLimitWindows</c>, una fila por cliente y política. La clave se guarda como SHA-256: la tabla no necesita
 /// direcciones ni cuentas para contar.
 /// </summary>
-internal sealed class SqlRateLimitStore(IConfiguration configuration) : ISharedRateLimitStore
+internal sealed class SqlRateLimitStore(ApplicationDatabase database) : ISharedRateLimitStore
 {
     // UPDLOCK y SERIALIZABLE sobre la clave: dos réplicas que llegan a la vez, haya fila o no, se atienden una tras otra
     private const string HitStatement = """
@@ -32,7 +32,7 @@ internal sealed class SqlRateLimitStore(IConfiguration configuration) : ISharedR
 
     public async Task<RateLimitHit> HitAsync(string key, TimeSpan window, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var connection = new SqlConnection(DatabaseSettings.ConnectionString(configuration));
+        await using var connection = new SqlConnection(database.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(HitStatement, connection);
         command.Parameters.Add("@KeyHash", System.Data.SqlDbType.Binary, 32).Value = SHA256.HashData(Encoding.UTF8.GetBytes(key));
