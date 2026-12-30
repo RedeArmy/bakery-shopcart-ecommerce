@@ -49,5 +49,11 @@ updates:
     directory: /dotnet/tools/ShopCart.Migrator
     schedule:
       interval: weekly
+    # Como en /dotnet: la herramienta se queda en .NET 10
+    ignore:
+      - dependency-name: 'dotnet/sdk'
+        versions: ['>= 11, < 12']
+      - dependency-name: 'dotnet/runtime'
+        versions: ['>= 11, < 12']
     commit-message:
       prefix: 'chore(docker)'
