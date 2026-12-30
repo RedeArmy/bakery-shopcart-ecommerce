@@ -20,6 +20,9 @@ public interface IPaymentKindRule
     /// <summary>Si el pago se registra como depósito, con la cuenta bancaria cuando la llamada la envía.</summary>
     bool UsesBankAccount => false;
 
+    /// <summary>Si sus pedidos retienen unidades sin haber pagado nada, y por eso cada persona y cada dirección tienen un tope.</summary>
+    bool HoldsStockUnpaid => false;
+
     KindOffer Offer(PaymentTiming timing) => new();
 
     /// <summary>Hasta cuándo se puede pagar un pedido que se crea ahora.</summary>
@@ -78,6 +81,8 @@ public sealed class DepositKindRule : IPaymentKindRule
 public sealed class CashKindRule : IPaymentKindRule
 {
     public string Kind => "Cash";
+
+    public bool HoldsStockUnpaid => true;
 
     public Result<DateTime> Deadline(PaymentTiming timing)
     {

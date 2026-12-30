@@ -121,10 +121,24 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             return Fail(CheckoutRules.DateTooSoon);
         }
 
+        if (delivery > DeliveryWindow.LatestDate(leadDays, now, settings))
+        {
+            return Fail(CheckoutRules.DateTooFar);
+        }
+
         var expiry = await PaymentExpiryAsync(request, delivery, leadDays, now, settings, cancellationToken);
         if (!expiry.IsSuccess)
         {
             return Fail(expiry.Error);
+        }
+
+        if (request.Kind.HoldsStockUnpaid)
+        {
+            var full = await LimitOpenOrdersAsync(request.UserId, settings.MaxOpenCashOrders, cancellationToken);
+            if (full is not null)
+            {
+                return Fail(full);
+            }
         }
 
         if (couponId is not null)
@@ -268,6 +282,34 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
         var hasAccount = await ExistsAsync(
             database.Database.SqlQuery<int>($"SELECT TOP (1) 1 AS Value FROM dbo.BankAccounts WHERE IsActive = 1"), cancellationToken);
         return request.Kind.Deadline(new PaymentTiming(delivery, leadDays, now, settings, hasAccount));
+    }
+
+    // Se cuenta por persona (la clave del correo) y no por cuenta, así que una cuenta de invitado nueva con el mismo correo no reinicia
+    // el tope. El bloqueo hace que dos confirmaciones a la vez no pasen las dos. Cuenta los pagos pendientes de pedidos sin cancelar
+    private async Task<DomainError?> LimitOpenOrdersAsync(int userId, int maximum, CancellationToken cancellationToken)
+    {
+        var locked = (await database.Database.SqlQuery<int>($"""
+            DECLARE @resource NVARCHAR(100) = CONCAT(N'OpenOrders:', CONVERT(VARCHAR(64), HASHBYTES('SHA2_256',
+              ISNULL((SELECT EmailKey FROM dbo.VW_User_EmailKeys WHERE IDUser = {userId}), CAST({userId} AS NVARCHAR(20)))), 2)), @result INT;
+            EXEC @result = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;
+            SELECT @result AS Value;
+            """).ToListAsync(cancellationToken))[0];
+        if (locked < 0)
+        {
+            return CheckoutRules.TooManyCashOrders;
+        }
+
+        // Estados de la semilla: 1 = pago pendiente, 6 = pedido cancelado
+        var open = (await database.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS Value
+            FROM dbo.Payments AS p
+            JOIN dbo.PaymentMethods AS m ON m.IDPaymentMethod = p.IDPaymentMethod
+            JOIN dbo.Orders AS o ON o.IDOrder = p.IDOrder
+            JOIN dbo.VW_User_EmailKeys AS buyer ON buyer.IDUser = o.IDUser
+            WHERE m.Kind = N'Cash' AND p.IDPaymentStatus = 1 AND o.IDOrderStatus <> 6
+              AND buyer.EmailKey = (SELECT EmailKey FROM dbo.VW_User_EmailKeys WHERE IDUser = {userId})
+            """).ToListAsync(cancellationToken))[0];
+        return open >= maximum ? CheckoutRules.TooManyCashOrders : null;
     }
 
     // El bloqueo es de la persona (la clave del correo) y no de la cuenta, con el mismo recurso que usaba el procedimiento

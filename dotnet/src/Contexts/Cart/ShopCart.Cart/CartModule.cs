@@ -45,6 +45,7 @@ public static class CartModule
             .AddScoped<ReservationWriter>()
             .AddScoped<CheckoutReader>()
             .AddScoped<OrderPlacer>()
+            .AddScoped<CashOrderCap>()
             .AddSingleton<IPaymentKindRule, CardKindRule>()
             .AddSingleton<IPaymentKindRule, DepositKindRule>()
             .AddSingleton<IPaymentKindRule, CashKindRule>()
@@ -74,6 +75,8 @@ public static class CartModule
         MergeCartEndpoint.Map(cart, Policy);
         StartCheckoutEndpoint.Map(cart);
         GetPaymentMethodsEndpoint.Map(cart);
+        // Un valor ilegible del tope impide arrancar, en vez de fallar en el primer pedido en efectivo
+        _ = CashOrderCap.LimitOf(routes.ServiceProvider.GetRequiredService<IConfiguration>());
         PlaceOrderEndpoint.Map(cart);
         return routes;
     }

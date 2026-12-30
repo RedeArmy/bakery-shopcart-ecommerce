@@ -54,6 +54,7 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
         var settings = await checkout.SettingsAsync(cancellationToken);
         var earliest = DeliveryWindow.LocalDay(now).AddDays(leadDays);
         var estimated = DeliveryWindow.EstimatedDate(leadDays, now, settings);
+        var latest = DeliveryWindow.LatestDate(leadDays, now, settings);
         var evaluated = query.DeliveryDate ?? estimated;
         var activeAccounts = await checkout.ActiveBankAccountsAsync(cancellationToken);
         var timing = new PaymentTiming(evaluated, leadDays, now, settings, activeAccounts.Count > 0);
@@ -68,7 +69,8 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
                 continue;
             }
 
-            var offer = rule.Offer(timing);
+            // Una fecha demasiado lejana no se puede pedir, se pague como se pague
+            var offer = evaluated > latest ? new KindOffer(CheckoutRules.DateTooFar.Code) : rule.Offer(timing);
             var expires = offer.Deadline is { } at ? ApiDates.Instant(at) : null;
             methods.Add(new MethodOfferResponse(
                 row.Id, row.Code, row.Kind, row.Title, row.Description, offer.Reason is null, offer.Reason, expires));
@@ -81,7 +83,7 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
             ApiDates.Day(evaluated),
             ApiDates.Day(estimated),
             ApiDates.Day(earliest),
-            evaluated >= earliest,
+            evaluated >= earliest && evaluated <= latest,
             methods,
             [.. accounts.Select(account => new OfferedBankAccountResponse(
                 account.Id, account.BankName, account.AccountType, account.AccountNumber, account.HolderName, account.Currency,
