@@ -2,9 +2,11 @@
 
 The brief asks that the main lists and reports answer in under one second with the seed data. This page records what was measured, what was changed because of it, what was tried and rejected, and how to repeat the measurement.
 
+> **The benchmark is gone.** `npm run sql:bench` measured stored procedures, and the product calls none: `V0078` retired the last ones. What follows is the record of what was measured and learnt. A query that EF Core builds is measured by a .NET test, as the inventory ledger below.
+
 ## Method
 
-`npm run sql:bench` creates a separate database, `ShopCart_Bench`, migrates it with the runner and loads volume with `db/tests/performance/bench-seed.sql`. It then runs each list and report twice (the first run compiles), counts the **logical reads** of the second one with `SET STATISTICS IO` and checks them against a limit. Reads are the stable number: they do not depend on the machine. Time is checked too, against the one second of the brief.
+The benchmark created a separate database, `ShopCart_Bench`, migrated it with the runner and loaded volume into it. It then ran each list and report twice (the first run compiles), counts the **logical reads** of the second one with `SET STATISTICS IO` and checks them against a limit. Reads are the stable number: they do not depend on the machine. Time is checked too, against the one second of the brief.
 
 | Table | Rows loaded |
 |---|---|
@@ -41,7 +43,7 @@ The payment list procedures named below were retired by V0070: their rows record
 
 ### The inventory ledger in the .NET backend
 
-`npm run sql:bench` measures SQL that lives in the database, so it cannot measure a query that EF Core builds. The ledger is measured by `InventoryLedgerVolumeTests` in `dotnet/tests/ShopCart.Host.Tests`, which runs with the rest of the .NET suite, also in CI: it loads 60,000 movements of one variant, calls the endpoint and the retired procedure on the same data, and fails if .NET reads more pages than the procedure did or takes one second or longer in the database.
+The benchmark measured SQL that lived in the database, so it could not measure a query that EF Core builds. The ledger is measured by `InventoryLedgerVolumeTests` in `dotnet/tests/ShopCart.Host.Tests`, which runs with the rest of the .NET suite, also in CI: it loads 60,000 movements of one variant, calls the endpoint and the retired procedure on the same data, and fails if .NET reads more pages than the procedure did or takes one second or longer in the database.
 
 Measured on 20 December 2026, SQL Server 2022 in Docker on a developer laptop. The times are of the statements, one run each, so they vary more than the reads.
 
@@ -82,15 +84,3 @@ A change that cannot be shown to help is not shipped.
 `READ_COMMITTED_SNAPSHOT` is on. Readers see the last committed version of a row instead of waiting for the writer that holds it. The code already documented the consequence of not having it: a deadlock between a reader and the order insert in `SP_Orders_CreateOrder`. The runner applies it when it prepares the database (`ALTER DATABASE` cannot run inside the transaction of a migration), waits up to 30 seconds for the other sessions the first time, and `npm run db:verify` fails if a database lacks it. Query Store and `PAGE_VERIFY CHECKSUM` are applied the same way.
 
 Every procedure that decides on data it just read takes `UPDLOCK` on it, and a locking hint reads the latest committed version even under snapshot isolation, so the guarantees did not change. The concurrency suite (`npm run sql:concurrency`) passed five consecutive runs with the option on, and a new scenario proves that a reader answers while a writer holds the row. With the option off that scenario fails: the reader waits.
-
-## Repeating the measurement
-
-```bash
-npm run sql:test:up
-```
-
-```bash
-npm run sql:bench
-```
-
-The first run loads the data (about 45 seconds); later runs only measure. To start again, drop `ShopCart_Bench`. Run it after any change to a list, a report or an index and compare with the limits in `db/tests/scripts/run-bench.ts`. A change in the object headers is not enough on a database that already has the previous version: drop it, or raise the version of the object as the runner requires.

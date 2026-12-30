@@ -334,6 +334,22 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
         replies.Count(reply => reply.Status == HttpStatusCode.Conflict).ShouldBe(9);
     }
 
+    [Fact]
+    public async Task Ten_simultaneous_requests_with_one_key_run_it_once()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(100), 5));
+        var body = Body(await StartAsync(customer.User), "Delivery", _deposit, customer.Address);
+        var key = $"prueba-cob-carrera-{customer.User}";
+
+        var replies = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => ConfirmAsync(customer.User, body, key)));
+
+        // La llave deja pasar a una sola: las demás esperan (409) o reciben la respuesta ya guardada
+        replies.Count(reply => reply.Status == HttpStatusCode.Created && !reply.Replayed).ShouldBe(1);
+        replies.Where(reply => reply.Status != HttpStatusCode.Created)
+            .ShouldAllBe(reply => reply.Status == HttpStatusCode.Conflict && reply.Body!["error"]!["code"]!.GetValue<string>() == "REQUEST_IN_PROGRESS");
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(1);
+    }
+
     [Theory]
     [InlineData("Delivery", 0)]
     [InlineData("Delivery", 3)]

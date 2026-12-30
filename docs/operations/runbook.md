@@ -222,7 +222,7 @@ GROUP BY q.query_id, qt.query_sql_text
 ORDER BY total_ms DESC;
 ```
 
-After a change to a list or a report, repeat the measurement with `npm run sql:bench`.
+After a change to a list or a report, check its plan and its logical reads at volume, as [performance](performance.md) describes.
 
 ### Growth
 

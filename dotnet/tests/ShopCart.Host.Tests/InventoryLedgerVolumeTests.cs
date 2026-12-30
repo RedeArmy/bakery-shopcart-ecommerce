@@ -7,7 +7,7 @@ using Shouldly;
 namespace ShopCart.Host.Tests;
 
 /// <summary>
-/// El libro de un producto muy vendido (60 000 movimientos, el volumen del banco de <c>db/tests/performance</c>): cuántas lecturas
+/// El libro de un producto muy vendido (60 000 movimientos, el volumen que medía el banco de rendimiento de la base): cuántas lecturas
 /// lógicas cuesta cada página frente al procedimiento retirado. Se miden las sentencias que de verdad envía EF, así que un cambio
 /// que vuelva a unir los renglones antes de paginar hace fallar la prueba.
 /// </summary>

@@ -1,6 +1,6 @@
 # Stored procedure, view and function catalogue
 
-The objects of the database, grouped by module, with what was retired and why. Every procedure needs a tSQLt case (`npm run sql:coverage`). The .NET backend is replacing the procedures ([roadmap](../progress/ROADMAP.md)).
+The objects of the database, grouped by module, with what was retired and why. **`V0078` retired the last procedures and functions**: what follows is the record. The programmable objects left are the triggers and the views that the migrations create.
 
 ## Stored procedures
 

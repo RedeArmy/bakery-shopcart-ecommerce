@@ -17,7 +17,6 @@ A change is done when every applicable item below is true.
 - [ ] Names follow `SP_`, `VW_`, `FU_`, `TR_` and `ID<Entity>`; constraints use the standard prefixes.
 - [ ] Applied migrations untouched; changed objects raised their header version.
 - [ ] Invariants have `CHECK`, `UNIQUE`/filtered indexes or triggers; multi-table work uses one transaction.
-- [ ] Every remaining procedure has a tSQLt test; `npm run sql:coverage` passes.
 - [ ] The database has no `tSQLt` schema; the application login reads and writes only what a migration grants to `shopcart_reader` and `shopcart_writer`.
 
 ## Backend (.NET)

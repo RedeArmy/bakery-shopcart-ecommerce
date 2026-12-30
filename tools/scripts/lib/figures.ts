@@ -46,6 +46,21 @@ export function checkFigures(
 export const countTsqltTests = (sql: string): number =>
   (sql.match(/^CREATE PROCEDURE Test_\w+\.\[test /gm) ?? []).length;
 
+/** Vistas que quedan tras aplicar las migraciones en orden: las creadas menos las retiradas después. */
+export function countViews(migrations: readonly string[]): number {
+  // Se lee línea a línea y sin la sangría: una expresión con espacios opcionales al principio retrocede en exceso
+  const statement = /^(CREATE VIEW|CREATE OR ALTER VIEW|DROP VIEW IF EXISTS|DROP VIEW) dbo\.(\w+)/;
+  const views = new Set<string>();
+  for (const line of migrations.flatMap((sql) => sql.split('\n'))) {
+    const match = statement.exec(line.trimStart());
+    if (match === null) continue;
+    const [, verb = '', name = ''] = match;
+    if (verb.startsWith('DROP')) views.delete(name);
+    else views.add(name);
+  }
+  return views.size;
+}
+
 /** Operaciones del contrato: un verbo HTTP con la sangría de los métodos de una ruta. */
 export const countOperations = (openapi: string): number =>
   (openapi.match(/^ {4}(get|post|put|patch|delete):\s*$/gm) ?? []).length;

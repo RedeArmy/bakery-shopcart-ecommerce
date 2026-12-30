@@ -1,37 +1,41 @@
-using System.Text.RegularExpressions;
 using Shouldly;
 
 namespace ShopCart.SharedKernel.Tests;
 
-public sealed partial class HalfEvenTests
+public sealed class HalfEvenTests
 {
-    // Los mismos vectores que la prueba tSQLt y el oráculo de TypeScript: las tres implementaciones deben coincidir
-    public static TheoryData<long, long, long> SharedVectors()
+    // El numerador, el divisor y el resultado acordado; incluyen los empates exactos y los extremos de Int64
+    public static TheoryData<long, long, long> Vectors() => new()
     {
-        var path = Path.Combine(RepositoryPaths.Root, "db", "tests", "tsqlt", "060_Test_Money.sql");
-        var sql = File.ReadAllText(path);
-        var block = VectorBlock().Match(sql).Groups[1].Value;
-        var data = new TheoryData<long, long, long>();
-        foreach (Match match in VectorRow().Matches(block))
-        {
-            data.Add(
-                long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture),
-                long.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture),
-                long.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture));
-        }
-
-        return data;
-    }
-
-    [Fact]
-    public void The_shared_vectors_are_found()
-    {
-        SharedVectors().Count.ShouldBeGreaterThanOrEqualTo(20);
-    }
+        { 0, 5, 0 },
+        { 1, 2, 0 },
+        { 3, 2, 2 },
+        { 5, 2, 2 },
+        { 15, 2, 8 },
+        { 25, 10, 2 },
+        { 35, 10, 4 },
+        { 1, 3, 0 },
+        { 2, 3, 1 },
+        { 7, 3, 2 },
+        { 10, 4, 2 },
+        { 14, 4, 4 },
+        { 125, 100, 1 },
+        { 135, 100, 1 },
+        { 10000, 3, 3333 },
+        { 24545000, 10000, 2454 },
+        { 295092, 112, 2635 },
+        { 999999999999999999, 2, 500000000000000000 },
+        { 9223372036854775807, 1, 9223372036854775807 },
+        { 9223372036854775806, 2, 4611686018427387903 },
+        { 5, 1, 5 },
+        { 1, 1000000, 0 },
+        { 9223372036854775806, 9223372036854775807, 1 },
+        { 4611686018427387903, 9223372036854775807, 0 },
+    };
 
     [Theory]
-    [MemberData(nameof(SharedVectors))]
-    public void Agrees_with_the_SQL_function_and_the_TypeScript_oracle(long numerator, long denominator, long expected)
+    [MemberData(nameof(Vectors))]
+    public void Gives_the_agreed_result_for_every_vector(long numerator, long denominator, long expected)
     {
         HalfEven.Divide(numerator, denominator).ShouldBe(expected);
     }
@@ -66,10 +70,4 @@ public sealed partial class HalfEvenTests
     {
         Should.Throw<ArgumentOutOfRangeException>(() => HalfEven.Divide(numerator, denominator));
     }
-
-    [GeneratedRegex(@"-- vectors:begin([\s\S]*?)-- vectors:end")]
-    private static partial Regex VectorBlock();
-
-    [GeneratedRegex(@"\((\d+), (\d+), (\d+)\)")]
-    private static partial Regex VectorRow();
 }

@@ -1541,6 +1541,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Revoke the two grants |
 | Tests | `SystemRoutesTests`: the application account reads those columns, and neither another column nor a write |
 
+### V0078: Retire the unused programmable objects
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0078__retire_the_unused_programmable_objects.sql` |
+| SHA-256 | `214b28bc74818893a337f07815c06cda213d60694661144152c78c8083ec340c` |
+| Description | The .NET backend calls no procedure and no function: the last programmable objects are retired, and the two reconciliation views, which it reads, are now defined by a migration |
+| Objects created, altered or dropped | Creates or alters `VW_Reconciliation_Amounts` and `VW_Inventory_Reconciliation` with the same definition and grant; drops 14 procedures, 8 functions and 4 views; marks every row of `ObjectVersions` as not current |
+| Key rules | No table or data is touched; the triggers and the views created by earlier migrations stay |
+| Depends on | `V0077` |
+| Data migration | None |
+| Online impact | None for the .NET backend, which calls none of the dropped objects |
+| Compatibility | Not backwards compatible for anything that calls the dropped objects directly |
+| Rollback | Recreate the objects from the git history |
+| Tests | The .NET suite compares its answers with the retired objects, kept in `ReferenceProcedures`; `db:verify` passes on a migrated database |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1652,6 +1668,7 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 26 December 2026 | V0070 added: the payment, cancellation and expiry procedures are retired | Eder Yafeth Garcia Quiroa |
 | 27 December 2026 | V0071 added: the .NET role records the account of a deposit | Eder Yafeth Garcia Quiroa |
 | 29 December 2026 | V0077 added: read access to the schema versions for the .NET role | Eder Yafeth Garcia Quiroa |
+| 29 December 2026 | V0078 added: the unused programmable objects are retired | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0076 added: the purges limited to expired rows | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0075 added: the rate limit counters shared by the replicas | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0074 added: the reconciliation in .NET, its procedure retired | Eder Yafeth Garcia Quiroa |

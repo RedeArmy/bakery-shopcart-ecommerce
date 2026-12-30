@@ -6,7 +6,7 @@ The official SQL Server image runs natively on x64 without emulation ([ADR-0022]
 |---|---|
 | Docker on Windows | Docker Desktop with the **WSL2** backend. Give it at least **4 GB** of RAM (SQL Server needs a minimum of 2 GB) and set `MSSQL_MEMORY_LIMIT_MB` |
 | **Line endings and checksums** | With `core.autocrlf` on Windows the same script changes bytes. `.gitattributes` (`* text=auto eol=lf`) **and** the runner normalising `CRLF → LF` before hashing (with a test) solve it |
-| Command entry point | **`npm run` at the root**: `up`, `down`, `test`, `lint`, `db:migrate`, `db:verify`, `sql:test`, `sql:coverage`, `seed`, `sonar`. `make` does not ship with Windows; a Makefile may exist only as an optional shortcut on Linux |
+| Command entry point | **`npm run` at the root**: `up`, `down`, `test`, `lint`, `db:migrate`, `db:verify`, `sql:test`, `seed`, `sonar`. `make` does not ship with Windows; a Makefile may exist only as an optional shortcut on Linux |
 | Migration runner | **Node and TypeScript with the `mssql` package**, without `sqlcmd` or bash |
 | Node base image | `node:26-slim` (glibc) instead of Alpine, to avoid problems with native binaries |
 | Password hashing | `@node-rs/argon2` (prebuilt binaries, no compiler on Windows). Fallback: `bcryptjs`. Verified by an install test in CI |

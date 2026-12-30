@@ -1,7 +1,7 @@
 /* =====================================================================
    Objeto   : Test_Ledger (clase de pruebas tSQLt)
    Version  : 1.0.0
-   Cambio   : El control del personal sobre las existencias y las vistas de disponibilidad y conciliación
+   Cambio   : La vista de conciliación del inventario
    Autor    : Equipo ShopCart   Fecha: 2026-10-30
    Compat   : Solo CI; nunca se instala en la base entregada (ADR-0023). La carrera entre entradas simultáneas la cubre
               npm run sql:concurrency.
@@ -9,8 +9,8 @@
 EXEC tSQLt.NewTestClass 'Test_Ledger';
 GO
 
--- Las entradas, los ajustes y la consulta del libro los sirve el backend .NET, con sus pruebas: aquí quedan el control del personal y
--- las vistas.
+-- Las entradas, los ajustes y la consulta del libro los sirve el backend .NET, con sus pruebas: aquí queda
+-- la vista de conciliación.
 -- Un administrador, un operador, un cliente y dos variantes sin existencias. Los valores de referencia se insertan solo si faltan,
 -- por si la prueba corre sin semillas.
 CREATE PROCEDURE Test_Ledger.SetUp
@@ -31,41 +31,6 @@ BEGIN
     INSERT INTO dbo.Products (IDCategory, Name) SELECT IDCategory, N'Ledger product' FROM dbo.Categories WHERE Name = N'Ledger category';
     INSERT INTO dbo.Variants (IDProduct, SKU, Price) SELECT IDProduct, N'LEDGER-1', 10.00 FROM dbo.Products WHERE Name = N'Ledger product';
     INSERT INTO dbo.Variants (IDProduct, SKU, Price) SELECT IDProduct, N'LEDGER-2', 12.00 FROM dbo.Products WHERE Name = N'Ledger product';
-END;
-GO
-
--- Personal --------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Ledger.[test only an active operator or administrator passes the staff check]
-AS
-BEGIN
-    DECLARE @IDAdmin INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'admin@shopcart.test');
-    DECLARE @IDOperator INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'operator@shopcart.test');
-    DECLARE @IDCustomer INT = (SELECT IDUser FROM dbo.Users WHERE Email = N'customer@shopcart.test');
-    DECLARE @Admin INT = (SELECT COUNT(*) FROM dbo.FU_Users_ActiveStaff(@IDAdmin));
-    DECLARE @Operator INT = (SELECT COUNT(*) FROM dbo.FU_Users_ActiveStaff(@IDOperator));
-    DECLARE @Customer INT = (SELECT COUNT(*) FROM dbo.FU_Users_ActiveStaff(@IDCustomer));
-    UPDATE dbo.Users SET IsActive = 0 WHERE IDUser = @IDOperator;
-    DECLARE @Disabled INT = (SELECT COUNT(*) FROM dbo.FU_Users_ActiveStaff(@IDOperator));
-
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Admin;
-    EXEC tSQLt.AssertEquals @Expected = 1, @Actual = @Operator;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Customer;
-    EXEC tSQLt.AssertEquals @Expected = 0, @Actual = @Disabled;
-END;
-GO
-
--- Vistas ------------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Ledger.[test the availability view subtracts the reserved units]
-AS
-BEGIN
-    UPDATE dbo.Variants SET OnHandStock = 10, ReservedStock = 4 WHERE SKU = N'LEDGER-1';
-
-    DECLARE @Available INT = (SELECT AvailableStock FROM dbo.VW_Inventory_Availability WHERE SKU = N'LEDGER-1');
-    DECLARE @OnHand INT = (SELECT OnHandStock FROM dbo.VW_Inventory_Availability WHERE SKU = N'LEDGER-1');
-    EXEC tSQLt.AssertEquals @Expected = 6, @Actual = @Available;
-    EXEC tSQLt.AssertEquals @Expected = 10, @Actual = @OnHand;
 END;
 GO
 

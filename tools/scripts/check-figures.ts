@@ -2,7 +2,13 @@
 // Falla si una cifra de los README (pruebas, procedimientos, operaciones de la API...) ya no coincide con el repositorio.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkFigures, countOperations, countPostman, countTsqltTests } from './lib/figures.js';
+import {
+  checkFigures,
+  countOperations,
+  countPostman,
+  countTsqltTests,
+  countViews,
+} from './lib/figures.js';
 import type { FigureRule } from './lib/figures.js';
 
 const SPANISH = 'README.md';
@@ -33,20 +39,12 @@ const rules: FigureRule[] = [
     ).concat(both(/(\d{1,5}) pruebas de base de datos/, /(\d{1,5}) database tests/)),
   },
   {
-    label: 'stored procedures',
-    actual: sqlFiles('db/objects/procedures').length,
-    patterns: both(/(\d{1,5}) procedimientos/, /(\d{1,5}) (?:stored )?procedures/).concat(
-      both(/\((\d{1,5}) de \d{1,5}\)/, /\((\d{1,5}) of \d{1,5}\)/),
-    ),
-  },
-  {
-    label: 'table functions',
-    actual: sqlFiles('db/objects/functions').length,
-    patterns: both(/(\d{1,5}) funciones de tabla/, /(\d{1,5}) table functions/),
-  },
-  {
     label: 'views',
-    actual: sqlFiles('db/objects/views').length,
+    actual: countViews(
+      sqlFiles('db/migrations', 'V')
+        .sort((a, b) => a.localeCompare(b))
+        .map((name) => read(join('db/migrations', name))),
+    ),
     patterns: both(/(\d{1,5}) vistas/, /(\d{1,5}) views/),
   },
   {

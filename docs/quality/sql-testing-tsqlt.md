@@ -24,8 +24,7 @@ db/tests/
 │  ├─ 070_Test_Permissions.sql
 │  └─ 080_Test_Reconciliation.sql
 └─ scripts/
-   ├─ run-tsqlt.ts        # installs tSQLt, runs RunAll, exports JUnit XML
-   └─ sp-coverage.ts      # lists procedures without any tSQLt test
+   └─ run-tsqlt.ts        # installs tSQLt, runs RunAll, exports JUnit XML
 ```
 
 ## Design rules
@@ -35,7 +34,6 @@ db/tests/
 3. **One test class per module** (`Test_Money`, `Test_Inventory`, …) with behaviour-describing names: `[test SP_Jobs_ReconcileAmounts is skipped while the lock is held]`.
 4. **Controlled clock.** Time-dependent procedures take `@Now` as a parameter (or use `tSQLt.FakeFunction` over the clock function), so reservation expiry and the deposit window are tested without waiting.
 5. **Each test owns its data:** `SetUp` creates product, variant, user and minimal stock; it does not depend on the `S####` seed.
-6. **Procedure coverage:** `npm run sql:coverage` (`sp-coverage.ts`) compares the procedures in `db/objects/procedures` with the names that appear, outside comments, in the tSQLt scripts. It is a static check because tSQLt is uninstalled when `sql:test` ends. Critical procedures (the ones the [catalogue](../database/stored-procedure-catalogue.md) marks in bold) **break CI** without a test; the rest only warn. Critical procedures that are not built yet are listed and do not fail.
 
 ## Minimum case catalogue
 
@@ -128,9 +126,9 @@ npm run sql:test:down
 
 The runner refuses a host other than the local one and any database whose name does not end in `_CI`, so tSQLt cannot reach the delivered database. It keeps the database, so the migrated schema stays in place, and removes tSQLt with `tSQLt.Uninstall` before installing and again after the run, because `tSQLt.class.sql` cannot be reinstalled over an existing installation and tSQLt must never stay in the database. This works on Windows and Linux, so an evaluator can run it without CI.
 
-## Concurrency and performance suites
+## Concurrency suite
 
-The same throwaway server (`npm run sql:test:up`) runs the other three layers. They need the schema in place, so migrate `ShopCart_CI` first; the password comes from `.env` (`MSSQL_SA_PASSWORD`).
+The same throwaway server (`npm run sql:test:up`) runs it. It needs the schema in place, so migrate `ShopCart_CI` first; the password comes from `.env` (`MSSQL_SA_PASSWORD`).
 
 ```bash
 DB_NAME=ShopCart_CI MIGRATION_HOST=localhost MIGRATION_PORT=14333 npm run db:migrate
@@ -140,8 +138,4 @@ DB_NAME=ShopCart_CI MIGRATION_HOST=localhost MIGRATION_PORT=14333 npm run db:mig
 npm run sql:concurrency
 ```
 
-```bash
-npm run sql:bench
-```
-
-`sql:concurrency` races real connections for the ledger and the idempotency keys, checks the job lock and that a reader does not wait for a writer; the races of stock, coupons and payments are .NET tests. `sql:bench` uses its own database, `ShopCart_Bench`, and is described in [performance](../operations/performance.md). On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.
+`sql:concurrency` races real connections for the ledger and checks that a reader does not wait for a writer; the races of stock, coupons, payments and repeated requests are .NET tests. On PowerShell write the variables as `$env:SQL_TEST_HOST = "localhost"` before the command.
