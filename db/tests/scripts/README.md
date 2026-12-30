@@ -1,6 +1,6 @@
 # Database: test scripts
 
-**Responsibility:** The tSQLt runner, the procedure coverage, the concurrency scenarios and the benchmark.
+**Responsibility:** The tSQLt runner and the concurrency scenarios.
 
 **May contain:** Node scripts.
 

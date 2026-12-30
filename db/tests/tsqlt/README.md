@@ -1,6 +1,6 @@
 # Database: tSQLt suites
 
-**Responsibility:** One test class per module (Test_Money, Test_Inventory, ...).
+**Responsibility:** One test class per module (Test_Inventory, Test_Orders, ...).
 
 **May contain:** tSQLt tests.
 

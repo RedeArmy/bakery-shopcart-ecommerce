@@ -10,7 +10,7 @@ ShopCart began as a two-phase challenge, delivered in November 2026. Since 15 De
 
 The backend is now all .NET: nginx sends it the whole API, the webhooks and the probes, and the Express backend is no longer in the repository.
 
-The database still holds the schema, the constraints, the triggers, the views and the procedures that no code of the application calls any more, some of them still used by tests as the reference. The migration runner is still in Node (`db/runner`).
+The database holds the schema, the constraints, the triggers and the views the application reads; it has no stored procedure or function left (`V0078`). The migration runner is still in Node (`db/runner`).
 
 ## Last closed
 
