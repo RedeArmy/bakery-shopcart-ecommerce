@@ -6,7 +6,7 @@ One decision per file, written from [the template](0000-template.md). New decisi
 |---|---|---|
 | [0001](0001-modular-monolith-with-vertical-slices.md) | Modular monolith with vertical slices | Accepted |
 | [0002](0002-critical-rules-in-stored-procedures-and-checks.md) | Critical rules in stored procedures and CHECK constraints | Accepted |
-| [0003](0003-own-forward-only-migration-runner-in-node.md) | Own forward-only migration runner in Node | Accepted |
+| [0003](0003-own-forward-only-migration-runner-in-node.md) | Own forward-only migration runner in Node | Superseded by 0045 |
 | [0004](0004-idempotency-at-two-levels.md) | Idempotency at two levels | Accepted |
 | [0005](0005-server-never-takes-cards.md) | The server never takes cards: own deposit flow and hosted card checkout | Accepted |
 | [0006](0006-order-lifecycle.md) | Order lifecycle | Accepted |
@@ -45,3 +45,4 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0042](0042-card-payments-behind-a-switch-and-a-provider-port.md) | Card payments behind a switch and a provider port | Accepted |
 | [0043](0043-revocable-access-tokens.md) | Revocable access tokens | Accepted |
 | [0044](0044-payment-kinds-as-strategies.md) | One strategy per payment kind | Accepted |
+| [0045](0045-migration-runner-in-dotnet.md) | The migration runner is a .NET console tool | Accepted |

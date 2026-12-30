@@ -1,6 +1,6 @@
 # ADR-0003: Own forward-only migration runner in Node
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0045](0045-migration-runner-in-dotnet.md)
 - **Date:** 2026-10-28
 
 ## Context

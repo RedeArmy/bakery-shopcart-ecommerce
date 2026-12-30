@@ -18,14 +18,14 @@ We will create the database with the explicit collation **`Latin1_General_100_CI
 - **SC (supplementary characters):** an emoji counts as one character, so a length limit on an inscription means what the customer sees.
 - **100:** the current sort rules, not the legacy SQL collations.
 
-The migration runner creates the database with this collation and, on every `migrate` and `verify`, stops with `COLLATION_MISMATCH` if the database uses another one. The containers that the repository starts (compose, the tSQLt server and the CI service) set `MSSQL_COLLATION` to the same value, so the server and `tempdb` match. When they do not (an external server) the runner only warns, and temporary tables with text columns must declare `COLLATE DATABASE_DEFAULT`.
+The migrator creates the database with this collation and, on every `migrate` and `verify`, stops with `COLLATION_MISMATCH` if the database uses another one. The containers that the repository starts (compose, the tSQLt server and the CI service) set `MSSQL_COLLATION` to the same value, so the server and `tempdb` match. When they do not (an external server) the runner only warns, and temporary tables with text columns must declare `COLLATE DATABASE_DEFAULT`.
 
 ## Consequences
 
 - The behaviour of unique text and of sorting is the same on every machine, and it is tested (`Test_Environment`, `Test_Constraints`).
 - A database or volume created before this decision has the old collation and is refused. Locally it is recreated with `docker compose down --volumes`; no real data exists yet, which is why this is the cheapest moment to decide.
 - A temporary table takes the collation of `tempdb`. With matching servers there is no conflict; on a foreign server the `COLLATE DATABASE_DEFAULT` rule is the safeguard, and the seed tests already follow it.
-- The collation is repeated in four places (the runner, `docker-compose.yml`, `docker-compose.sql-test.yml` and the CI workflow); a unit test fails if they diverge.
+- The collation is repeated in four places (the migrator, `docker-compose.yml`, `docker-compose.sql-test.yml` and the CI workflow); a unit test fails if they diverge.
 - `MSSQL_COLLATION` only takes effect when the server is first initialised, so it never changes an existing volume.
 
 ## Alternatives considered

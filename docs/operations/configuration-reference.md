@@ -5,9 +5,9 @@ All configuration comes from environment variables, read by each service at star
 | Variable | Default | Description |
 |---|---|---|
 | `MSSQL_SA_PASSWORD` | generated | Password of the `sa` user in the SQL Server container |
-| `MIGRATION_HOST` | `DB_HOST` | Host the migration runner connects to; set it to `localhost` when running from the host, because `DB_HOST` in `.env` is the compose service name |
-| `MIGRATION_PORT` | `DB_PORT` | Port the migration runner connects to |
-| `MIGRATION_USER` | `sa` | Login with DDL permissions used by the runner |
+| `MIGRATION_HOST` | `DB_HOST` | Host the migrator connects to; set it to `localhost` when running from the host, because `DB_HOST` in `.env` is the compose service name |
+| `MIGRATION_PORT` | `DB_PORT` | Port the migrator connects to |
+| `MIGRATION_USER` | `sa` | Login with DDL permissions used by the migrator |
 | `MIGRATION_PASSWORD` | `MSSQL_SA_PASSWORD` | Password of the migration login |
 | `DB_SCRIPTS_ROOT` | `db` | Folder with `migrations`, `objects` and `seed` (tests point it at fixtures) |
 | `SQL_TEST_PASSWORD` | `MSSQL_SA_PASSWORD` | Password of the `sa` user of the throwaway tSQLt server (`CI_SA_PASSWORD` in CI) |
@@ -47,7 +47,7 @@ All configuration comes from environment variables, read by each service at star
 | `CARD_RECONCILE_SECONDS` | `300` | How often the card payments that are not confirmed are asked to the provider, from 30 to 3600. `JOBS_ENABLED=false` stops it in that instance |
 | `RECURRENTE_WEBHOOK_SECRET` | blank | `whsec_…` of the endpoint registered for `/webhooks/recurrente`. Required with `Recurrente`; keep it when the card is turned off, so that open payments are still confirmed |
 | `RECURRENTE_BASE_URL` | `https://app.recurrente.com/api` | An https address |
-| `SEED_DEMO_DATA` | `true` locally | Creates the demo accounts when the migration runner finishes; `false` when unset, and never set it in production. The three passwords below become mandatory when it is `true` |
+| `SEED_DEMO_DATA` | `true` locally | Creates the demo accounts when the migrator finishes; `false` when unset, and never set it in production. The three passwords below become mandatory when it is `true` |
 | `SEED_ADMIN_PASSWORD` | generated | Password of `admin@shopcart.test`. `npm run up` writes it to the local `.env`; the repository never has it and the database only keeps its hash |
 | `SEED_OPERATOR_PASSWORD` | generated | Password of `operator@shopcart.test`, generated the same way |
 | `SEED_CUSTOMER_PASSWORD` | generated | Password of the customer accounts (both customers and the synthetic ones share it), generated the same way |
