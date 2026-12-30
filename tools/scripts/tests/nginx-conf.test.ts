@@ -1,4 +1,4 @@
-// cspell:ignore crit
+// cspell:ignore crit realip
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -240,6 +240,31 @@ describe('docker/nginx/nginx.conf', () => {
     for (const path of ['orders/5/payment', 'orders/5/payment/proofs', 'admin/orders/5/payment']) {
       expect(pattern.test(`/api/v1/${path}`)).toBe(false);
     }
+  });
+
+  // Detrás de un terminador TLS sin esto toda la tienda comparte una dirección y un tope; con confianza de más, el cliente inventa la suya
+  it('trusts nobody in front unless compose is given a file that names the terminator', () => {
+    const file = (name: string): string =>
+      readFileSync(resolve(import.meta.dirname, `../../../docker/nginx/${name}.conf`), 'utf8')
+        .split('\n')
+        .filter((line) => line.trim() !== '' && !line.startsWith('#'))
+        .join('\n');
+    expect(file('trusted-proxy-none').trim()).toBe(
+      'geo $realip_remote_addr $behind_proxy { default 0; }',
+    );
+    const example = file('trusted-proxy.example');
+    const trusted = /set_real_ip_from (\S+);/.exec(example)?.[1] ?? '';
+    expect(example).toContain(`default 0; ${trusted} 1; }`);
+    expect(conf).toMatch(/include \/etc\/nginx\/trusted-proxy\.conf;/);
+    expect(conf).not.toMatch(/set_real_ip_from/);
+    expect(conf).toMatch(/proxy_set_header X-Forwarded-Proto \$client_proto;/);
+    const compose = readFileSync(
+      resolve(import.meta.dirname, '../../../docker-compose.yml'),
+      'utf8',
+    );
+    expect(compose).toContain(
+      '${TRUSTED_PROXY_CONF:-./docker/nginx/trusted-proxy-none.conf}:/etc/nginx/trusted-proxy.conf:ro',
+    );
   });
 
   it('answers the rate limit of the edge with the error of the contract', () => {

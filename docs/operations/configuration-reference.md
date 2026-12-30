@@ -38,6 +38,7 @@ All configuration comes from environment variables, read by each service at star
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry in the .NET API (10 to 3600) |
 | `JOB_PURGE_HOURS` | `24` | Hours between runs of the data purges and of the orphan proof sweep in the .NET API (1 to 168) |
 | `JOB_RECONCILE_HOURS` | `24` | Hours between reconciliations of amounts and inventory (1 to 168) |
+| `TRUSTED_PROXY_CONF` | `./docker/nginx/trusted-proxy-none.conf` | nginx file that names the TLS terminator to trust for the client address and protocol ([runbook](runbook.md#behind-a-tls-terminator)) |
 | `CART_CREATIONS_PER_HOUR` | `60` | Carts that visitors of one address may open per hour, shared by the replicas of the .NET API (1 to 10 000) |
 | `CASH_ORDERS_PER_ADDRESS_PER_DAY` | `10` | Cash orders that one address may try per day, refused ones included, shared by the replicas (1 to 10 000). Each person also has at most `MaxOpenCashOrders` unpaid ones |
 | `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores, serves and sweeps them |
