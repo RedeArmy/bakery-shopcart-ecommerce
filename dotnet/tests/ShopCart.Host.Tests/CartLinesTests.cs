@@ -244,7 +244,7 @@ public sealed class CartLinesTests(ShopCartDatabaseFixture database) : IClassFix
     [Fact]
     public async Task A_visitor_repeating_an_idempotency_key_gets_the_same_answer_and_the_same_cart()
     {
-        const string key = "prueba-lin-repetida-1";
+        var key = $"prueba-lin-{Guid.NewGuid():N}";
         var first = await SendAsync(database, HttpMethod.Put, $"{Path}/items/{_cookie}", null, """{"quantity":2}""", Visitor, key);
         var second = await SendAsync(database, HttpMethod.Put, $"{Path}/items/{_cookie}", null, """{"quantity":2}""", Visitor, key);
         var other = await SendAsync(database, HttpMethod.Put, $"{Path}/items/{_cookie}", null, """{"quantity":2}""", OtherVisitor, key);
