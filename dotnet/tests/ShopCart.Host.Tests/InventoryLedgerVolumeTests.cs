@@ -56,12 +56,17 @@ public sealed class InventoryLedgerVolumeTests(ShopCartDatabaseFixture database)
     private async Task<(long Reads, long Milliseconds)> CostOfTheLedgerAsync()
     {
         var statements = await database.QueryAsync("""
-            SELECT s.total_logical_reads AS Reads, s.total_elapsed_time AS Microseconds
-            FROM sys.dm_exec_query_stats AS s CROSS APPLY sys.dm_exec_sql_text(s.sql_handle) AS t
-              CROSS APPLY sys.dm_exec_plan_attributes(s.plan_handle) AS a
-            WHERE t.text LIKE N'%InventoryMovements%' AND t.text NOT LIKE N'%dm_exec_query_stats%'
-              -- El servidor es de todas las clases: solo las sentencias de esta base
-              AND a.attribute = N'dbid' AND CAST(a.value AS INT) = DB_ID()
+            -- El servidor es de todas las clases. Pedir el texto de una sentencia de una base que otra clase está restaurando o borrando
+            -- falla con el error 952, así que primero se apartan las de esta base y solo de ellas se lee el texto, en dos pasos
+            DECLARE @own TABLE (SqlHandle VARBINARY(64), Reads BIGINT, Microseconds BIGINT);
+            INSERT @own
+            SELECT s.sql_handle, s.total_logical_reads, s.total_elapsed_time
+            FROM sys.dm_exec_query_stats AS s CROSS APPLY sys.dm_exec_plan_attributes(s.plan_handle) AS a
+            WHERE a.attribute = N'dbid' AND CAST(a.value AS INT) = DB_ID();
+
+            SELECT s.Reads, s.Microseconds
+            FROM @own AS s CROSS APPLY sys.dm_exec_sql_text(s.SqlHandle) AS t
+            WHERE t.text LIKE N'%InventoryMovements%' AND t.text NOT LIKE N'%dm_exec_query_stats%';
             """);
         return (statements.Sum(statement => (long)statement["Reads"]!), statements.Sum(statement => (long)statement["Microseconds"]!) / 1000);
     }
