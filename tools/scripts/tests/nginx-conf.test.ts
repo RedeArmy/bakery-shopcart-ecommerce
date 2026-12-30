@@ -1,3 +1,4 @@
+// cspell:ignore crit
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -246,3 +247,30 @@ describe('docker/nginx/nginx.conf', () => {
     expect(conf).toMatch(/"code":"RATE_LIMITED"/);
   });
 });
+
+// El rastreo de un pedido y las búsquedas del panel llevan correos en la cadena de consulta: ningún registro puede copiarla
+describe.each(['docker/nginx/nginx.conf', 'frontend/nginx.conf'])(
+  'what %s writes to its logs',
+  (path) => {
+    const server = readFileSync(resolve(import.meta.dirname, '../../..', path), 'utf8');
+    const format = /log_format without_query([^;]*);/.exec(server)?.[1] ?? '';
+
+    it('writes the access log in the format without query strings, and only in it', () => {
+      const logs = [...server.matchAll(/^\s*access_log\s+([^;]+);/gm)].map((match) => match[1]);
+      expect(logs.filter((log) => log !== 'off')).toEqual([
+        '/var/log/nginx/access.log without_query',
+      ]);
+    });
+
+    it('logs neither the request line, the address nor the referrer as they arrived', () => {
+      expect(format).toContain('$logged_path');
+      expect(format).not.toMatch(/\$(request|request_uri|args|query_string|http_referer)\b/);
+    });
+
+    // El registro de errores cita la petición entera y el referente, y su formato no se puede cambiar
+    it('keeps only critical failures in the error log', () => {
+      const logs = [...server.matchAll(/^\s*error_log\s+([^;]+);/gm)].map((match) => match[1]);
+      expect(logs).toEqual(['/var/log/nginx/error.log crit']);
+    });
+  },
+);

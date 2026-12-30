@@ -35,6 +35,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Cada línea de la consola pasa por la lista de redacción: ni una credencial ni un token llegan al registro (G-15)
 builder.Logging.AddConsole(options => options.FormatterName = RedactingConsoleFormatter.FormatterName);
 builder.Logging.AddConsoleFormatter<RedactingConsoleFormatter, ConsoleFormatterOptions>();
+// ASP.NET Core escribe la dirección completa de cada petición, con su cadena de consulta: la sustituye AccessLogMiddleware, que escribe la ruta
+builder.Logging.AddFilter(AccessLogMiddleware.FrameworkRequestCategory, LogLevel.Warning);
 
 // La identidad del servicio sale del ensamblado: una sola fuente para la API, la telemetría y los registros
 var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
@@ -116,6 +118,7 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 app.UseMiddleware<RequestIdMiddleware>();
+app.UseMiddleware<AccessLogMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseAuthentication();
