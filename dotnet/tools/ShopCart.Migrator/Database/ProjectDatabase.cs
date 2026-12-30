@@ -98,7 +98,8 @@ internal static class ProjectDatabase
 
     /// <summary>
     /// Crea o actualiza el login de la aplicación en cada arranque: la contraseña de .env es la fuente de verdad. Lee y escribe tablas solo
-    /// por los roles <c>shopcart_reader</c> y <c>shopcart_writer</c>; el REVOKE retira los DENY de esquema antiguos, que vencen a sus GRANT.
+    /// por los roles <c>shopcart_reader</c> y <c>shopcart_writer</c>; el REVOKE retira de las bases existentes el EXECUTE de cuando había
+    /// procedimientos y los DENY de esquema antiguos, que vencen a los GRANT de los roles.
     /// </summary>
     public static async Task ProvisionLoginAsync(SqlConnection master, SqlConnection database, AppLogin login, CancellationToken cancellationToken)
     {
@@ -122,12 +123,11 @@ internal static class ProjectDatabase
             DECLARE @statement NVARCHAR(MAX) = N'';
             IF DATABASE_PRINCIPAL_ID(@user) IS NULL
               SET @statement += N'CREATE USER ' + @quotedUser + N' FOR LOGIN ' + @quotedUser + N';';
-            SET @statement += N'GRANT EXECUTE ON SCHEMA::dbo TO ' + @quotedUser + N';';
             IF DATABASE_PRINCIPAL_ID(N'shopcart_reader') IS NOT NULL
               SET @statement += N'ALTER ROLE shopcart_reader ADD MEMBER ' + @quotedUser + N';';
             IF DATABASE_PRINCIPAL_ID(N'shopcart_writer') IS NOT NULL
               SET @statement += N'ALTER ROLE shopcart_writer ADD MEMBER ' + @quotedUser + N';';
-            SET @statement += N'REVOKE SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM ' + @quotedUser + N';';
+            SET @statement += N'REVOKE EXECUTE, SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM ' + @quotedUser + N';';
             EXEC sys.sp_executesql @statement;
             """).With("@user", SqlDbType.NVarChar, login.User, 128);
         await user.ExecuteNonQueryAsync(cancellationToken);

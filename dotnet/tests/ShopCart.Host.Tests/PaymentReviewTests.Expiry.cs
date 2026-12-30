@@ -159,7 +159,6 @@ public sealed partial class PaymentReviewTests
             IF SUSER_ID(N'shopcart_jobs_test') IS NULL CREATE LOGIN shopcart_jobs_test WITH PASSWORD = N'{password}';
             ELSE ALTER LOGIN shopcart_jobs_test WITH PASSWORD = N'{password}';
             IF USER_ID(N'shopcart_jobs_test') IS NULL CREATE USER shopcart_jobs_test FOR LOGIN shopcart_jobs_test;
-            GRANT EXECUTE ON SCHEMA::dbo TO shopcart_jobs_test;
             ALTER ROLE shopcart_reader ADD MEMBER shopcart_jobs_test;
             ALTER ROLE shopcart_writer ADD MEMBER shopcart_jobs_test;
             """);
