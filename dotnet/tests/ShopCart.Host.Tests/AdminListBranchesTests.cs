@@ -1,7 +1,10 @@
-// Datos de sucursales en español y tokens de prueba en base64: no se revisan con el diccionario
+// Datos de sucursales en español: no se revisan con el diccionario
 // cspell:disable
+using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Options;
@@ -18,16 +21,10 @@ public sealed class AdminListBranchesTests(ShopCartDatabaseFixture database) : I
 {
     private const string Path = "/api/v1/admin/branches";
 
-    // Emitidos por createTokenService de Express (jose) con este secreto; caducan en 2100. Si Express cambia lo que firma, estas pruebas lo dicen.
-    private const string ExpressSecret = "interop-secret-for-the-golden-vectors-0123456789";
-    private const string ExpressAdministrator = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiQWRtaW5pc3RyYXRvciIsInN1YiI6IjciLCJpc3MiOiJzaG9wY2FydCIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.D9Nip-WpyHXs9xcGCf97GMfrAIe68D6bVViWAZHeE-A";
-    private const string ExpressOperator = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiT3BlcmF0b3IiLCJzdWIiOiI4IiwiaXNzIjoic2hvcGNhcnQiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0.NRwT-QF4prISjPXh2TOLBz7ZV-CajYuAhli1IGeDjrg";
-    private const string ExpressCustomer = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiQ3VzdG9tZXIiLCJzdWIiOiI5IiwiaXNzIjoic2hvcGNhcnQiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0.TxLuUB4A81hgcDvQuodTK8ee4DGZDGJPuBi578wOunI";
-
-    // El secreto que genera `npm run up` tiene 28 caracteres (224 bits): Express lo acepta y .NET debe aceptarlo también,
-    // aunque su biblioteca pida por defecto 256 bits para HS256. Este vector lo emitió el mismo código de Express.
-    private const string GeneratedLengthSecret = "ScShortSecretWithLength28a9a";
-    private const string GeneratedLengthAdministrator = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiQWRtaW5pc3RyYXRvciIsInN1YiI6IjciLCJpc3MiOiJzaG9wY2FydCIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.ZllkAuFifcXNPGLiQvbtLTZALgfuPPj6YybmirmDVNk";
+    // Secretos de una sola ejecución: un literal con forma de secreto obliga a enseñar excepciones al escáner. El corto tiene los
+    // 28 caracteres (224 bits) del que genera `npm run up`, aunque la biblioteca pida por defecto 256 bits para HS256
+    private static readonly string BasicSecret = RandomNumberGenerator.GetHexString(48, lowercase: true);
+    private static readonly string GeneratedLengthSecret = RandomNumberGenerator.GetHexString(28, lowercase: true);
 
     public async ValueTask InitializeAsync()
     {
@@ -119,19 +116,21 @@ public sealed class AdminListBranchesTests(ShopCartDatabaseFixture database) : I
     }
 
     [Fact]
-    public async Task Accepts_the_tokens_that_express_issues_and_applies_their_role()
+    public async Task Accepts_a_token_with_only_the_basic_claims_and_applies_its_role()
     {
-        (await Get(Path, Bearer(ExpressAdministrator), ExpressSecret)).Status.ShouldBe(HttpStatusCode.OK);
-        (await Get(Path, Bearer(ExpressOperator), ExpressSecret)).Status.ShouldBe(HttpStatusCode.Forbidden);
-        (await Get(Path, Bearer(ExpressCustomer), ExpressSecret)).Status.ShouldBe(HttpStatusCode.Forbidden);
+        var administrator = BasicToken("Administrator", "7", BasicSecret);
+
+        (await Get(Path, Bearer(administrator), BasicSecret)).Status.ShouldBe(HttpStatusCode.OK);
+        (await Get(Path, Bearer(BasicToken("Operator", "8", BasicSecret)), BasicSecret)).Status.ShouldBe(HttpStatusCode.Forbidden);
+        (await Get(Path, Bearer(BasicToken("Customer", "9", BasicSecret)), BasicSecret)).Status.ShouldBe(HttpStatusCode.Forbidden);
         // Con otro secreto el mismo token no vale
-        (await Get(Path, Bearer(ExpressAdministrator))).Status.ShouldBe(HttpStatusCode.Unauthorized);
+        (await Get(Path, Bearer(administrator))).Status.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
     public async Task Accepts_a_token_signed_with_the_length_of_secret_that_the_setup_generates()
     {
-        var reply = await Get(Path, Bearer(GeneratedLengthAdministrator), GeneratedLengthSecret);
+        var reply = await Get(Path, Bearer(BasicToken("Administrator", "7", GeneratedLengthSecret)), GeneratedLengthSecret);
 
         reply.Status.ShouldBe(HttpStatusCode.OK);
     }
@@ -158,6 +157,17 @@ public sealed class AdminListBranchesTests(ShopCartDatabaseFixture database) : I
     }
 
     private static string Bearer(string token) => $"Bearer {token}";
+
+    // Solo rol, sujeto, emisor y fechas, sin «kid» ni «nbf»: la forma de los tokens que emitía Express. Se firma a mano porque la
+    // biblioteca se niega a firmar con un secreto de 224 bits
+    private static string BasicToken(string role, string subject, string secret)
+    {
+        var header = Base64Url.EncodeToString("""{"alg":"HS256"}"""u8);
+        var payload = Base64Url.EncodeToString(Encoding.UTF8.GetBytes(
+            $$"""{"role":"{{role}}","sub":"{{subject}}","iss":"shopcart","iat":1800000000,"exp":4102444800}"""));
+        var signature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.ASCII.GetBytes($"{header}.{payload}"));
+        return $"{header}.{payload}.{Base64Url.EncodeToString(signature)}";
+    }
 
     private async Task<Reply> Get(string path, string? authorization, string secret = TestTokens.Secret)
     {

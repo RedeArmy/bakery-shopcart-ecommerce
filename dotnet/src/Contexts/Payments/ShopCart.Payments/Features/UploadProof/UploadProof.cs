@@ -133,11 +133,16 @@ internal static partial class UploadProofEndpoint
                     return ApiResults.Failure(context, StatusCodes.Status400BadRequest, "VALIDATION_ERROR", "The file field is required");
                 }
 
-                using var content = new MemoryStream();
-                await file.CopyToAsync(content, cancellationToken);
+                // Del tamaño exacto: un MemoryStream crece a saltos y ToArray lo copia otra vez. El filtro de subida ya acotó la longitud
+                var content = new byte[file.Length];
+                await using (var stream = file.OpenReadStream())
+                {
+                    await stream.ReadExactlyAsync(content, cancellationToken);
+                }
+
                 var result = await handler.HandleAsync(
                     new UploadProofCommand(
-                        context.ActorId(), order, content.ToArray(), file.FileName, reference, deposited,
+                        context.ActorId(), order, content, file.FileName, reference, deposited,
                         decimal.Parse(amount, CultureInfo.InvariantCulture), bankAccount),
                     cancellationToken);
                 return result.IsSuccess
