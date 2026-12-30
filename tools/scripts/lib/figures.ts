@@ -48,15 +48,15 @@ export const countTsqltTests = (sql: string): number =>
 
 /** Vistas que quedan tras aplicar las migraciones en orden: las creadas menos las retiradas después. */
 export function countViews(migrations: readonly string[]): number {
+  // Se lee línea a línea y sin la sangría: una expresión con espacios opcionales al principio retrocede en exceso
+  const statement = /^(CREATE VIEW|CREATE OR ALTER VIEW|DROP VIEW IF EXISTS|DROP VIEW) dbo\.(\w+)/;
   const views = new Set<string>();
-  for (const sql of migrations) {
-    for (const match of sql.matchAll(
-      /^\s*(CREATE(?: OR ALTER)?|DROP) VIEW (?:IF EXISTS )?dbo\.(\w+)/gm,
-    )) {
-      const name = match[2] ?? '';
-      if (match[1] === 'DROP') views.delete(name);
-      else views.add(name);
-    }
+  for (const line of migrations.flatMap((sql) => sql.split('\n'))) {
+    const match = statement.exec(line.trimStart());
+    if (match === null) continue;
+    const [, verb = '', name = ''] = match;
+    if (verb.startsWith('DROP')) views.delete(name);
+    else views.add(name);
   }
   return views.size;
 }
