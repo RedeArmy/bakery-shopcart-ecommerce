@@ -10,7 +10,7 @@ namespace ShopCart.Host.Infrastructure;
 /// La tabla <c>IdempotentRequests</c>, con las reglas de <c>SP_Idempotency_*</c> (ADR-0004) llevadas a C# (ADR-0032): Express los sigue
 /// usando en sus rutas y ambos comparten la tabla. El SQL va siempre parametrizado.
 /// </summary>
-internal sealed class SqlIdempotencyStore(IConfiguration configuration, IClock clock) : IIdempotencyStore
+internal sealed class SqlIdempotencyStore(ApplicationDatabase database, IClock clock) : IIdempotencyStore
 {
     // Una solicitud en proceso más antigua que esto se considera abandonada y puede retomarse
     private const int AbandonedAfterSeconds = 60;
@@ -131,7 +131,7 @@ internal sealed class SqlIdempotencyStore(IConfiguration configuration, IClock c
 
     private async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
-        var connection = new SqlConnection(DatabaseSettings.ConnectionString(configuration));
+        var connection = new SqlConnection(database.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         return connection;
     }

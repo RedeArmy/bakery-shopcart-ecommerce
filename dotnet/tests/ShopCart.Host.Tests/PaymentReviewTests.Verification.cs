@@ -115,7 +115,7 @@ public sealed partial class PaymentReviewTests
         using var host = CheckingHost(provider);
         var job = host.Services.GetRequiredService<CardReconciliation>();
 
-        // Sin grupo de conexiones: al cerrarla termina la sesión y con ella el bloqueo
+        // El bloqueo se suelta a mano: al cerrar la conexión, el servidor puede tardar en terminar la sesión
         await using (var other = new SqlConnection(new SqlConnectionStringBuilder(database.ConnectionString) { Pooling = false }.ConnectionString))
         {
             await other.OpenAsync(TestContext.Current.CancellationToken);
@@ -124,6 +124,8 @@ public sealed partial class PaymentReviewTests
             await take.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
             await job.RunAsync(TestContext.Current.CancellationToken);
             provider.Asked.ShouldBe(0);
+            await using var release = new SqlCommand("EXEC sys.sp_releaseapplock @Resource = N'Job:ReconcileCards', @LockOwner = N'Session';", other);
+            await release.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
         await job.RunAsync(TestContext.Current.CancellationToken);

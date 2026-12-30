@@ -8,18 +8,18 @@ namespace ShopCart.Host.Infrastructure;
 /// Borra por lotes las filas vencidas de una tabla. No toma bloqueo: dos réplicas borrando lo vencido no se estorban.
 /// </summary>
 /// <param name="statement">El DELETE, con <c>TOP (@Batch)</c> y comparando con <c>@Now</c>.</param>
-internal abstract partial class ExpiredRowsPurge(IConfiguration configuration, IClock clock, ILogger log, string statement, string what)
+internal abstract partial class ExpiredRowsPurge(IConfiguration configuration, ApplicationDatabase database, IClock clock, ILogger log, string statement, string what)
     : PurgeJob(configuration, log)
 {
     private const int BatchSize = 1000;
     private const int MaximumBatches = 100;
 
-    private readonly IConfiguration _configuration = configuration;
+    private readonly ApplicationDatabase _database = database;
     private readonly ILogger _log = log;
 
     public override async Task RunAsync(CancellationToken cancellationToken)
     {
-        await using var connection = new SqlConnection(DatabaseSettings.ConnectionString(_configuration));
+        await using var connection = new SqlConnection(_database.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = new SqlCommand(statement, connection);
         command.Parameters.AddWithValue("@Batch", BatchSize);
