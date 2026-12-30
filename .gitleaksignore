@@ -1,0 +1,20 @@
+# cspell:disable
+# Hallazgos antiguos del historial, por huella exacta (commit, archivo, regla y línea). Ninguno es una credencial: son valores
+# ficticios de pruebas y el nombre de una clave de configuración. Aquí no se añaden valores nuevos: las pruebas los generan al ejecutarse.
+8b4cae0712f5719d47391611eccb876cbdb0a10c:backend/tests/unit/routes.test.ts:generic-api-key:246
+6588d97799950371b0e6547ae6ba5ca7b4e5ea88:db/runner/tests/basics.test.ts:generic-api-key:87
+6588d97799950371b0e6547ae6ba5ca7b4e5ea88:db/runner/tests/basics.test.ts:generic-api-key:89
+6588d97799950371b0e6547ae6ba5ca7b4e5ea88:db/runner/tests/basics.test.ts:generic-api-key:92
+6588d97799950371b0e6547ae6ba5ca7b4e5ea88:db/runner/tests/basics.test.ts:generic-api-key:99
+cb3bd7fd9f12a67391f157d6a535bf7df2367b22:db/runner/tests/seed-demo.test.ts:generic-api-key:9
+367facfeece47a3b058199d45d9a07c322327cce:db/tests/scripts/tests/bench.test.ts:generic-api-key:105
+367facfeece47a3b058199d45d9a07c322327cce:db/tests/scripts/tests/bench.test.ts:generic-api-key:91
+367facfeece47a3b058199d45d9a07c322327cce:db/tests/scripts/tests/bench.test.ts:generic-api-key:98
+dea251818a6fd6a9ff653c34fed3528e2bca430f:docs/database/er-diagram.md:generic-api-key:111
+4c5975f7709e1474acfd30196172e59831175ce3:dotnet/tests/ShopCart.Host.Tests/AdminListBranchesTests.cs:generic-api-key:23
+4c5975f7709e1474acfd30196172e59831175ce3:dotnet/tests/ShopCart.Host.Tests/AdminListBranchesTests.cs:generic-api-key:30
+4c5975f7709e1474acfd30196172e59831175ce3:dotnet/tests/ShopCart.Host.Tests/AdminListBranchesTests.cs:jwt:24
+4c5975f7709e1474acfd30196172e59831175ce3:dotnet/tests/ShopCart.Host.Tests/AdminListBranchesTests.cs:jwt:25
+4c5975f7709e1474acfd30196172e59831175ce3:dotnet/tests/ShopCart.Host.Tests/AdminListBranchesTests.cs:jwt:26
+4c5975f7709e1474acfd30196172e59831175ce3:dotnet/tests/ShopCart.Host.Tests/AdminListBranchesTests.cs:jwt:31
+e5f43a8dd4d227d9f4e2832b81664874580aedc4:dotnet/tests/ShopCart.Host.Tests/CartLinesTests.cs:generic-api-key:248
