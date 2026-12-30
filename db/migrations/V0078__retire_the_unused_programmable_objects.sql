@@ -1,13 +1,41 @@
 /* =====================================================================
-   Objeto   : dbo.VW_Reconciliation_Amounts
-   Version  : 1.2.0
-   Cambio   : 1.2.0: la lee el trabajo de conciliación del backend .NET con la cuenta de la aplicación
-              Antes: 1.1.0: el reembolso de un cobro con otro importe devuelve lo recibido, que puede superar el pago
-              Antes: Primera versión: los controles de dinero de money-handling.md en una sola vista
-   Autor    : Equipo ShopCart   Fecha: 2026-10-30
-   Compat   : Nueva. Debe devolver CERO filas; cada fila es una discrepancia con su control en Check, la entidad en EntityKey y los
-              dos importes que no coinciden. El inventario tiene su propia vista (VW_Inventory_Reconciliation).
+   Migración  : V0078__retire_the_unused_programmable_objects
+   Propósito  : El backend en .NET no llama a ningún procedimiento ni función. Se retiran los objetos que quedaban y las dos vistas de
+                conciliación, que sí se leen, pasan a definirse aquí (fase 8).
+   Rollback   : Volver a crear los objetos desde el historial de git
    ===================================================================== */
+
+CREATE OR ALTER VIEW dbo.VW_Inventory_Reconciliation
+AS
+  -- 1. La existencia física debe ser exactamente la suma con signo del libro de inventario. Una variante sin movimientos
+  --    debe estar en cero, porque las variantes nacen sin existencias y solo el libro las modifica.
+  SELECT v.IDVariant, v.SKU, Issue = CAST(N'OnHandVsLedger' AS NVARCHAR(30)),
+         Expected = ISNULL(l.Balance, 0), Actual = CAST(v.OnHandStock AS BIGINT)
+  FROM dbo.Variants AS v
+  LEFT JOIN (
+    SELECT IDVariant, Balance = SUM(CAST(Quantity AS BIGINT)) FROM dbo.InventoryMovements GROUP BY IDVariant
+  ) AS l ON l.IDVariant = v.IDVariant
+  WHERE v.OnHandStock <> ISNULL(l.Balance, 0)
+
+  UNION ALL
+
+  -- 2. Lo reservado debe ser exactamente la suma de las líneas de las reservas activas, tengan o no pedido: una reserva
+  --    ligada a un pedido sigue reteniendo existencias hasta que el pago la consume.
+  SELECT v.IDVariant, v.SKU, N'ReservedVsReservations', ISNULL(r.Held, 0), CAST(v.ReservedStock AS BIGINT)
+  FROM dbo.Variants AS v
+  LEFT JOIN (
+    SELECT sv.IDStockHolder, Held = SUM(CAST(rl.Quantity AS BIGINT) * sv.UnitsPerPack)
+    FROM dbo.ReservationLines AS rl
+    JOIN dbo.Reservations AS res ON res.IDReservation = rl.IDReservation AND res.Status = N'Active'
+    JOIN dbo.Variants AS sv ON sv.IDVariant = rl.IDVariant
+    GROUP BY sv.IDStockHolder
+  ) AS r ON r.IDStockHolder = v.IDVariant
+  WHERE v.ReservedStock <> ISNULL(r.Held, 0);
+GO
+
+GRANT SELECT ON dbo.VW_Inventory_Reconciliation TO shopcart_reader;
+GO
+
 CREATE OR ALTER VIEW dbo.VW_Reconciliation_Amounts
 AS
   -- 1. El subtotal del pedido es la suma de precio por cantidad de sus líneas
@@ -105,4 +133,36 @@ AS
 GO
 
 GRANT SELECT ON dbo.VW_Reconciliation_Amounts TO shopcart_reader;
+GO
+
+DROP PROCEDURE IF EXISTS dbo.SP_Audit_Record;
+DROP PROCEDURE IF EXISTS dbo.SP_Dashboard_DataVersion;
+DROP PROCEDURE IF EXISTS dbo.SP_Dashboard_SalesByCategory;
+DROP PROCEDURE IF EXISTS dbo.SP_Dashboard_SalesByPeriod;
+DROP PROCEDURE IF EXISTS dbo.SP_Dashboard_Summary;
+DROP PROCEDURE IF EXISTS dbo.SP_Dashboard_TopProducts;
+DROP PROCEDURE IF EXISTS dbo.SP_Idempotency_Begin;
+DROP PROCEDURE IF EXISTS dbo.SP_Idempotency_Complete;
+DROP PROCEDURE IF EXISTS dbo.SP_Idempotency_Fail;
+DROP PROCEDURE IF EXISTS dbo.SP_Reconciliation_List;
+DROP PROCEDURE IF EXISTS dbo.SP_System_GetSchemaVersion;
+DROP PROCEDURE IF EXISTS dbo.SP_System_ListObjectVersions;
+DROP PROCEDURE IF EXISTS dbo.SP_System_WarmUp;
+DROP PROCEDURE IF EXISTS dbo.SP_Users_GetTokenState;
+DROP VIEW IF EXISTS dbo.VW_Carts_Abandoned;
+DROP VIEW IF EXISTS dbo.VW_Dashboard_SoldLines;
+DROP VIEW IF EXISTS dbo.VW_Dashboard_SoldOrders;
+DROP VIEW IF EXISTS dbo.VW_Inventory_Availability;
+DROP FUNCTION IF EXISTS dbo.FU_Carts_AbandonmentCutoff;
+DROP FUNCTION IF EXISTS dbo.FU_Dashboard_PeriodStart;
+DROP FUNCTION IF EXISTS dbo.FU_Dashboard_Range;
+DROP FUNCTION IF EXISTS dbo.FU_Dashboard_SalesByPeriod;
+DROP FUNCTION IF EXISTS dbo.FU_Money_CentsToText;
+DROP FUNCTION IF EXISTS dbo.FU_Money_HalfEvenDivision;
+DROP FUNCTION IF EXISTS dbo.FU_Users_ActiveAdministrator;
+DROP FUNCTION IF EXISTS dbo.FU_Users_ActiveStaff;
+GO
+
+-- El ejecutor lleva el registro de los objetos programables vigentes: ya no queda ninguno. Sin esto db:verify los daría por faltantes
+UPDATE dbo.ObjectVersions SET IsCurrent = 0 WHERE IsCurrent = 1;
 GO

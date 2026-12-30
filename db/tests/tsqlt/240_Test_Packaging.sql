@@ -160,33 +160,6 @@ BEGIN
 END;
 GO
 
--- Reserva -------------------------------------------------------------------------------------
-
--- Catálogo -------------------------------------------------------------------------------------
-
-CREATE PROCEDURE Test_Packaging.[test the availability offers the most packs of an active packaging, not the sum of them]
-AS
-BEGIN
-    UPDATE dbo.Variants SET IsActive = 0 WHERE SKU = N'CHAMP-UNIT';
-
-    -- Con la pieza fuera de venta quedan la bolsa (9) y la docena (4): se ofrecen 9, no 13
-    DECLARE @Available INT = (
-        SELECT MAX(AvailablePacks) FROM dbo.VW_Inventory_Availability
-        WHERE IDProduct = (SELECT IDProduct FROM dbo.Products WHERE Name = N'Champurradas') AND IsActive = 1);
-    EXEC tSQLt.AssertEquals @Expected = 9, @Actual = @Available;
-END;
-GO
-
-CREATE PROCEDURE Test_Packaging.[test the availability view shows the shared stock and the packs of each variant]
-AS
-BEGIN
-    DECLARE @Packs INT = (SELECT AvailablePacks FROM dbo.VW_Inventory_Availability WHERE SKU = N'CHAMP-DOZEN');
-    DECLARE @Units INT = (SELECT AvailableStock FROM dbo.VW_Inventory_Availability WHERE SKU = N'CHAMP-DOZEN');
-    EXEC tSQLt.AssertEquals @Expected = 4, @Actual = @Packs;
-    EXEC tSQLt.AssertEquals @Expected = 54, @Actual = @Units;
-END;
-GO
-
 -- Venta, cancelación y devolución ----------------------------------------------------------------
 
 CREATE PROCEDURE Test_Packaging.[test the reconciliation finds nothing after reserving and selling packs]

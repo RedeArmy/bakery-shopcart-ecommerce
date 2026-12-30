@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { checkFigures, countOperations, countPostman, countTsqltTests } from '../lib/figures.js';
+import {
+  checkFigures,
+  countOperations,
+  countPostman,
+  countTsqltTests,
+  countViews,
+} from '../lib/figures.js';
 import type { FigureRule } from '../lib/figures.js';
 
 const rule = (actual: number, regex: RegExp): FigureRule => ({
   label: 'tests',
   actual,
   patterns: [{ file: 'README.md', regex }],
+});
+
+describe('countViews', () => {
+  it('counts the views the migrations leave, without the dropped ones', () => {
+    const migrations = [
+      'CREATE VIEW dbo.VW_A AS SELECT 1 AS N;',
+      '  CREATE OR ALTER VIEW dbo.VW_B AS SELECT 1 AS N;\n-- DROP VIEW dbo.VW_B;',
+      'CREATE OR ALTER VIEW dbo.VW_A AS SELECT 2 AS N;\nDROP VIEW IF EXISTS dbo.VW_B;',
+    ];
+
+    expect(countViews(migrations)).toBe(1);
+  });
 });
 
 describe('checkFigures', () => {

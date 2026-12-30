@@ -20,7 +20,7 @@ El negocio tiene seis preocupaciones concretas y cada una tiene un mecanismo:
 | Respetar el precio que el cliente vio | Copia del precio en `OrderLines` y triggers de inmutabilidad |
 | Sin pedidos ni cobros duplicados | `Idempotency-Key` más índices únicos |
 | Ventas y abandonos sin reportes manuales | Vistas y funciones de tabla |
-| Trazabilidad de cambios | `AuditLog` escrito dentro de cada procedimiento |
+| Trazabilidad de cambios | `AuditLog` escrito en la misma transacción que el cambio |
 | Trazabilidad de inventario | Libro de movimientos con saldo resultante |
 
 ## 2. Cobertura de requisitos
@@ -39,7 +39,7 @@ Los nueve módulos del enunciado están construidos de punta a punta: la base de
 | RF-08 Tablero y reportes | Completo, con sus gráficas en el frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Bitácora | Completo | [Modelo de datos](docs/database/er-diagram.md) |
 
-Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 170 de base de datos (tSQLt), 4 escenarios de concurrencia con conexiones reales y más de 550 pruebas unitarias.
+Los 21 criterios de aceptación del enunciado están en el [mapa de criterios](docs/quality/acceptance-criteria-map.md): para cada uno dice qué lo hace cumplir y qué prueba lo demuestra. Las pruebas son 104 de base de datos (tSQLt), 2 escenarios de concurrencia con conexiones reales y más de 550 pruebas unitarias.
 
 ## 3. Arquitectura
 
@@ -112,7 +112,7 @@ El enunciado deja algunas decisiones a propósito. Estas son las posturas tomada
 
 ## 6. Modelo de datos y ciclo de vida
 
-El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 42 tablas, 14 procedimientos almacenados, 8 funciones de tabla, 6 vistas y 11 triggers. Resumen de las relaciones principales:
+El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 42 tablas, 12 vistas y 11 triggers. Resumen de las relaciones principales:
 
 ```mermaid
 erDiagram
@@ -265,10 +265,8 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 | Qué se prueba | Comando |
 |---|---|
 | Unitarias del frontend, del runner y de los scripts | `npm test`; las del backend, con `dotnet test` en `dotnet/` |
-| 170 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
-| 4 escenarios de concurrencia con conexiones reales | `npm run sql:concurrency` |
-| Cobertura de procedimientos por pruebas (14 de 14) | `npm run sql:coverage` |
-| Tiempos de listados y reportes con 50 000 pedidos | `npm run sql:bench` |
+| 104 pruebas de base de datos (tSQLt) | `npm run sql:test:up` y después `npm run sql:test` |
+| 2 escenarios de concurrencia con conexiones reales | `npm run sql:concurrency` |
 
 ## 9. Comandos
 
@@ -279,9 +277,9 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 | `npm run typecheck` | Verificación de tipos |
 | `npm test` | Pruebas unitarias de todos los paquetes |
 | `npm run db:migrate` / `db:verify` / `seed` | Migraciones, verificación de deriva y cuentas de demostración |
-| `npm run sql:lint` / `sql:test` / `sql:coverage` | Lint SQL, pruebas tSQLt y cobertura de procedimientos |
+| `npm run sql:lint` / `sql:test` | Lint SQL y pruebas tSQLt |
 | `npm run sql:test:up` / `sql:test:down` | Levanta y apaga el SQL Server desechable de las pruebas |
-| `npm run sql:concurrency` / `sql:bench` | Escenarios de concurrencia y banco de rendimiento |
+| `npm run sql:concurrency` | Escenarios de concurrencia |
 | `npm run api:generate` / `api:check` | Genera el cliente TypeScript del frontend desde OpenAPI y comprueba que no quedó desactualizado |
 
 ## 10. Credenciales de prueba
@@ -316,7 +314,7 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 |---|---|
 | `dotnet/` | Backend .NET 10: un corte vertical por funcionalidad, con sus pruebas |
 | `frontend/` | React 18 + Vite + Tailwind |
-| `db/` | Migraciones `V`, objetos `R`, semillas `S`, pruebas tSQLt, banco de rendimiento, lint y runner |
+| `db/` | Migraciones `V`, objetos `R`, semillas `S`, pruebas tSQLt, lint y runner |
 | `docker/`, `docker-compose.yml` | nginx, inicialización de SQL Server y perfiles |
 | `docs/` | ADR, arquitectura, base de datos, API (con la colección de Postman), pagos, calidad, operación y avance |
 | `tools/` | Scripts de verificación |
@@ -327,7 +325,7 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 
 ## 14. Estado del proyecto
 
-**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración del backend a .NET** terminó: Express ya no está en el repositorio. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 77 migraciones.
+**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración del backend a .NET** terminó: Express ya no está en el repositorio. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 78 migraciones.
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)).
 

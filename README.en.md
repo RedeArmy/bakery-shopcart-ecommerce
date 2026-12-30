@@ -20,7 +20,7 @@ The business has six concrete concerns and each one has a mechanism:
 | Honour the price the customer saw | Price copy in `OrderLines` and immutability triggers |
 | No duplicate orders or charges | `Idempotency-Key` plus unique indexes |
 | Sales and abandonment without manual reports | Views and table functions |
-| Traceability of changes | `AuditLog` written inside each procedure |
+| Traceability of changes | `AuditLog` written in the same transaction as the change |
 | Traceability of inventory | Movement ledger with the resulting balance |
 
 ## 2. Requirement coverage
@@ -39,7 +39,7 @@ The nine modules of the brief are built end to end: the database, the backend an
 | RF-08 Dashboard and reports | Complete, with its charts in the frontend | [ADR-0009](docs/adr/0009-definition-of-completed-order-for-reports.md) |
 | RF-09 Audit log | Complete | [Data model](docs/database/er-diagram.md) |
 
-The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 170 for the database (tSQLt), 4 concurrency scenarios with real connections and more than 550 unit tests.
+The 21 acceptance criteria of the brief are in the [criteria map](docs/quality/acceptance-criteria-map.md): for each one it says what makes it hold and which test proves it. The tests are 104 for the database (tSQLt), 2 concurrency scenarios with real connections and more than 550 unit tests.
 
 ## 3. Architecture
 
@@ -112,7 +112,7 @@ The brief leaves some decisions open on purpose. These are the positions taken; 
 
 ## 6. Data model and lifecycle
 
-The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 42 tables, 14 stored procedures, 8 table functions, 6 views and 11 triggers. Summary of the main relationships:
+The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 42 tables, 12 views and 11 triggers. Summary of the main relationships:
 
 ```mermaid
 erDiagram
@@ -265,10 +265,8 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 | What is tested | Command |
 |---|---|
 | Unit tests of the frontend, the runner and the scripts | `npm test`; those of the backend, with `dotnet test` in `dotnet/` |
-| 170 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
-| 4 concurrency scenarios with real connections | `npm run sql:concurrency` |
-| Procedure coverage by tests (14 of 14) | `npm run sql:coverage` |
-| Timings of lists and reports with 50,000 orders | `npm run sql:bench` |
+| 104 database tests (tSQLt) | `npm run sql:test:up` and then `npm run sql:test` |
+| 2 concurrency scenarios with real connections | `npm run sql:concurrency` |
 
 ## 9. Commands
 
@@ -279,9 +277,9 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 | `npm run typecheck` | Type checking |
 | `npm test` | Unit tests of every package |
 | `npm run db:migrate` / `db:verify` / `seed` | Migrations, drift verification and demo accounts |
-| `npm run sql:lint` / `sql:test` / `sql:coverage` | SQL lint, tSQLt tests and procedure coverage |
+| `npm run sql:lint` / `sql:test` | SQL lint and tSQLt tests |
 | `npm run sql:test:up` / `sql:test:down` | Starts and stops the throwaway SQL Server of the tests |
-| `npm run sql:concurrency` / `sql:bench` | Concurrency scenarios and performance benchmark |
+| `npm run sql:concurrency` | Concurrency scenarios |
 | `npm run api:generate` / `api:check` | Generates the TypeScript client of the frontend from OpenAPI and checks that it is not out of date |
 
 ## 10. Test credentials
@@ -316,7 +314,7 @@ The rule for when each method is offered is in [payments/availability-rule](docs
 |---|---|
 | `dotnet/` | .NET 10 backend: one vertical slice per feature, with its tests |
 | `frontend/` | React 18 + Vite + Tailwind |
-| `db/` | `V` migrations, `R` objects, `S` seeds, tSQLt tests, performance benchmark, lint and runner |
+| `db/` | `V` migrations, `R` objects, `S` seeds, tSQLt tests, lint and runner |
 | `docker/`, `docker-compose.yml` | nginx, SQL Server initialisation and profiles |
 | `docs/` | ADRs, architecture, database, API (with the Postman collection), payments, quality, operations and progress |
 | `tools/` | Verification scripts |
@@ -327,7 +325,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Project status
 
-**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move of the backend to .NET** is done: Express is no longer in the repository. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 77 migrations.
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move of the backend to .NET** is done: Express is no longer in the repository. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 78 migrations.
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 

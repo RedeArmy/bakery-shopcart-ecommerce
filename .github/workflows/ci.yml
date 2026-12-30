@@ -214,7 +214,6 @@ jobs:
         with:
           name: tsqlt-junit
           path: test-results/tsqlt-junit.xml
-      - run: npm run sql:coverage
 
   # Recorre la aplicación completa como lo hace quien la revisa: el stack de docker compose y un navegador real. No es una
   # comprobación obligatoria (tarda y depende de un navegador), pero deja a la vista si el flujo de compra funciona de punta a punta
