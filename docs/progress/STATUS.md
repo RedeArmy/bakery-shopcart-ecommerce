@@ -1,6 +1,6 @@
 # Status
 
-Last update: 29 December 2026.
+Last update: 30 December 2026.
 
 This page says where the project is today. What happened on each day is in the pull requests and in the git history; the reasons are in the [decision log](decision-log.md) and the [ADRs](../adr/README.md).
 
@@ -18,9 +18,11 @@ Phase 6, payments: [PR 165](https://github.com/RedeArmy/bakery-shopcart-ecommerc
 
 After it, [PR 167](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/167) gave each payment kind its own strategy, in the checkout and in the screens ([ADR-0044](../adr/0044-payment-kinds-as-strategies.md)), with no change for the three existing kinds.
 
+With the procedures gone, the rules they held were matched with what holds them today (section 10 of the [technical debt register](../quality/technical-debt.md)). The two that needed work are done: an order whose lines do not add up to its header is refused inside the transaction, and the limit of deposit attempts is tested.
+
 ## Next
 
-The order is in the [roadmap](ROADMAP.md): platform and scale (phase 7), then the rest of the closure (phase 8): the migrator in .NET, and the retirement of the procedures and of tSQLt.
+The order is in the [roadmap](ROADMAP.md): platform and scale (phase 7), where object storage for the proofs is what remains, then a load test before the storefront and the drops. Of the closure (phase 8), the retirement of tSQLt is left.
 
 ## Open points
 

@@ -31,7 +31,7 @@ sequenceDiagram
   U->>API: POST /checkout/confirm {idReservation, idAddress, deliveryDate, method, idBankAccount} + Idempotency-Key
   API->>API: is the method available? (otherwise 422)
   API->>DB: creates the order (one transaction)
-  Note over DB: Atomic transaction: Order (PendingPayment) + lines + coupon<br/>+ Payment (Pending) + reservation linked to the order + audit
+  Note over DB: Atomic transaction: Order (PendingPayment) + lines + coupon<br/>+ Payment (Pending) + reservation linked to the order + audit<br/>Refused if the lines do not add up to the order total
   DB-->>API: IDOrder, IDPayment, deadline
   API-->>U: 201 + bank details, reference = OrderNumber, deadline
 ```

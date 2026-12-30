@@ -2,25 +2,24 @@
 
 <!-- cspell:ignore navideno navideño libsodium -->
 
-Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts, and on 29 December 2026 with the purges limited to expired rows and a native password hash. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
+Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts, on 29 December 2026 with the purges limited to expired rows and a native password hash, and on 30 December 2026 with Express and the procedures gone and the review of the invariants they held (FD-10, section 10) and of SEC-13, TD-13 and TD-14. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
 
 **How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No penetration test or profiler was run. One load test was run, on the sign-in alone (28 December 2026, the figures are in [PR 180](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/180)) and repeated after the change of hashing library ([PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185)). Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
 
 ## 1. Where the system stands
 
-Figures measured again on 28 December 2026.
+Figures measured again on 30 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | Every write and every payment route. 1 441 tests |
-| Express API | The dashboard export and the `admin/system` routes |
+| .NET API | The whole API. 1 530 tests |
 | Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 76 migrations, 14 procedures, 8 functions |
-| Jobs | All of them in .NET |
+| Database | SQL Server, 78 migrations, 12 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
+| Jobs | All of them in .NET, like the migration runner |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
 
-The money moved to .NET with its locks intact and with a unique index behind each rule that matters. What is left is small and specific: a few races around sessions, round trips inside transactions, proofs kept on a local volume and the last Node process.
+The money moved to .NET with its locks intact and with a unique index behind each rule that matters. What is left is small and specific: a card that has never met its provider and proofs kept on a local volume.
 
 ## 2. Debt that exists today
 
@@ -33,8 +32,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-18 | **The card has never met the provider.** Built end to end and off; the shape of the webhook comes from documentation, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys, then SEC-08. |
 | TD-11 | **Secret scanner noise** from dummy literals in tests, answered by a growing allowlist. | L | `.gitleaks.toml` | Build such values at run time. |
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
-| TD-13 | **Raw SQL with column aliases matched by hand.** A rename compiles and fails at run time. | L | Cart, payments and identity contexts | Keep the SQL; make sure each query runs in one test. |
-| TD-14 | **Repeated wiring.** The connection string is resolved eleven times in `Program.cs`. | L | `Program.cs` | One registration method for data access. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 
 ## 3. Debt the next phases will create
@@ -42,8 +39,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Id | Future debt | Risk if ignored | Phase that settles it |
 |---|---|---|---|
 | FD-03 | **No outbox.** Notifications need to be atomic with the change that causes them. | Lost or double messages once there is a consumer. | Build it with the first consumer. |
-| FD-05 | **Retiring procedures retires their tests.** | Edge cases that only tSQLt covered disappear without notice. | A test file is deleted only when its equivalent passes. |
-| FD-10 | **Invariants held by the database.** Closing the move removes the last programs. | A rule enforced today by a procedure is silently lost. | **8.** List each one and give it a constraint, an index or a tested rule. |
 | FD-11 | **Two replicas need more than the job lock:** the proof volume is local to one host. | A second instance on another host does not see the proofs. | **7.** Object storage for proofs. |
 | FD-06 | **Pickup slots add a second counter** next to stock. | Deadlocks or overbooked slots. | **9.** One documented lock order: slot, then stock in ascending id. |
 | FD-07 | **A public storefront changes the traffic.** Every catalogue request reaches SQL today and nothing sends an `ETag` or a cache header for it. | Anonymous reads compete with checkout. | **10.** Short cache with `ETag`, CDN for images. |
@@ -68,9 +63,8 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Id | Finding | Sev | Fix |
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
-| SEC-04 | One HMAC secret is shared by both backends. | L | Asymmetric keys once Express stops verifying. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
-| SEC-13 | The application account can still make a cart, a reservation or an idempotency key look expired, by changing the columns that decide it, and then delete it through the view **[not reproduced]**. | L | Set those columns in the database (defaults or triggers), or a separate account for the writes that set them. |
+| SEC-13 | The application account can change the columns that decide the expiry and then delete through the view. Reproduced on 30 December 2026 with its roles: the cart of an account turned into an old visitor cart, a live reservation and a live idempotency key, each deleted; the direct delete is refused. The same account can already change prices and stock, so deleting adds little. | L | Accepted on 30 December 2026. If the account is ever split, triggers for the writer role would refuse to move those dates to the past or to clear `IDUser` and `IDOrder`. |
 
 ## 5. Edge cases
 
@@ -128,8 +122,7 @@ Done: the coarse limit stays in nginx, the in-process store is a `ConcurrentDict
 | Step | Work | Closes |
 |---|---|---|
 | 1 | **7 · Platform and scale**: object storage for the proofs, once a provider is chosen | FD-11 |
-| 2 | **8 · Closure**: export and `admin/system` in .NET, Express removed | FD-05, FD-10, TD-14 |
-| 3 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
+| 2 | A load test (200 carts over 20 hot variants) before phases 10 and 11 | FD-07, FD-08 |
 
 The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 
@@ -143,6 +136,13 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 
 | Id | What was done | Where |
 |---|---|---|
+| TD-13 | Every place in `dotnet/src` that sends SQL written by hand runs in the Host tests (236 places, measured on 30 December 2026 by tracing the commands of a full run), so a renamed column fails a test. The measurement is not repeated by the CI. | Host tests |
+| TD-14 | The connection string is resolved in one place, `ApplicationDatabase`, for the modules, the readiness check and the stores of the host. | `ApplicationDatabase`, `Program.cs` |
+| TD-34 | The insert of the order lines returns what it wrote, and an order whose lines do not add up to its header is refused inside the transaction. | `OrderPlacer`, `CheckoutConfirmTests` |
+| TD-35 | The limit of deposit attempts is tested for a new attempt, on both sides of the limit, and for a proof. | `PaymentWritesTests` |
+| FD-05 | Every procedure and function is retired; there is no more SQL whose tests can be lost with it. | `V0078`, [PR 191](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/191) |
+| FD-10 | The rules of the retired procedures were listed and matched with what holds them today. Two needed work (TD-34, TD-35), done the same day. | Section 10 |
+| SEC-04 | Express is gone, so one backend signs and verifies the access tokens. | [PR 188](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/188) |
 | TD-01, FD-01 | Checkout, order and payment method list served by .NET: a cart has one writer and one reader, and the SQL copy of the pricing rules is gone. | PR 150, PR 152 |
 | TD-02 | No C# code calls a procedure that changes state: releasing a reservation, cancelling and expiring are C#. | PR 155, PR 165 |
 | TD-03 | Every payment write and read served by .NET: proofs, review, cash, refunds and expiry. | PR 158 to PR 165 |
@@ -188,3 +188,21 @@ Worked without an id, after the phases:
 | The deposit is not offered without an active account | PR 169 |
 | A rejected request renews its idempotency key in every form, so the corrected one is not answered 422 | PR 170 |
 | The checkout asks for the payment methods again after a refusal | PR 171 |
+
+## 10. Invariants of the retired procedures (FD-10)
+
+Reviewed on 30 December 2026. The last version of the 132 programmable objects was recovered from the history of the repository, and their 317 `THROW` statements (212 different messages) were compared with the C# code, the constraints and the triggers.
+
+| Rule of the procedures | What holds it today |
+|---|---|
+| Only an active administrator, or active staff, can make the change | `RunAsAdministratorAsync`, `RunAsStaffAsync`, the active role in the order writers and the staff check of the payment review, inside the transaction |
+| Uniqueness, ranges and the arithmetic of each row | Unique indexes and check constraints |
+| Order and payment transitions; append-only histories and frozen amounts | Triggers |
+| Stock is never oversold | One conditional update in ascending order, `CK_Variants_ReservedVsOnHand` and the concurrency tests |
+| The audit entry is written with the change | Every area that the procedures audited still records it, the reconciliation included |
+| Token rotation, reuse detection and lock of an account | `SessionStore` |
+| The card method cannot be edited or removed | Replaced on purpose: an administrator pauses it from the panel (ADR-0042) |
+| The lines add up to the header of the order | The insert of the lines returns its sums and the order is refused if they differ (TD-34) |
+| Limit of deposit attempts | `DepositWriter`, tested (TD-35) |
+
+**Limits of the review.** It follows from reading the code and no rule was provoked against a running system. The messages that only describe the shape of a request (required fields, page sizes, allowed values) were not compared one by one: the handlers validate the contract. A message found word for word in C# was taken as kept, without checking every route that reaches it.
