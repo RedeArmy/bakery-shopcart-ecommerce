@@ -27,7 +27,7 @@ The money moved to .NET with its locks intact and with a unique index behind eac
 |---|---|---|
 | Money and stock integrity | Strong | Constraints, locks, idempotency, concurrency tests. Unpaid cash orders are limited, not eliminated (SEC-18) |
 | Code, tests and pipeline | Strong | Modular .NET, architecture tests, 17 checks on every pull request |
-| Application security | Good | SEC-15, SEC-16 and SEC-18 |
+| Application security | Good | SEC-16 and SEC-18 |
 | Deployment and operations | Not started | No TLS, no production environment, no automated backup, no alert (TD-37 to TD-40) |
 | Customer journey | Incomplete | No email, no password recovery, no product photo (TD-41 to TD-43) |
 | Legal and fiscal | Not started | No terms, privacy notice or electronic invoice (TD-44, TD-45) |
@@ -94,7 +94,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
 | SEC-18 | **One cash order can still hold all the stock of a product for up to 60 days.** The limits of SEC-14 count orders, not units, and an address is not verified: one network address can try 10 cash orders a day with invented e-mails. The screen never sends a date, so only a direct call reaches the far end of the window. | M | Cap the units of an unpaid order, verify the e-mail (TD-42) or have the staff confirm large and distant orders. |
-| SEC-15 | The repository is public and GitHub's secret scanning, push protection and Dependabot alerts are off. gitleaks runs in CI, after the push. | M | Turn them on; they cost nothing for a public repository. |
 | SEC-16 | A change of the bank account that customers pay into needs one administrator and tells nobody (G-04), and the audit log stays in the same database (G-05). | M | Notify every administrator once there is mail (TD-41); ship the audit log outside. |
 | SEC-17 | Base images are taken by tag (`10.0`, `2022-latest`), not by digest, although the ASVS list says pinned. | L | Pin by digest and let Dependabot raise them. |
 | SEC-13 | The application account can change the columns that decide the expiry and then delete through the view. Reproduced on 30 December 2026 with its roles: the cart of an account turned into an old visitor cart, a live reservation and a live idempotency key, each deleted; the direct delete is refused. The same account can already change prices and stock, so deleting adds little. | L | Accepted on 30 December 2026. If the account is ever split, triggers for the writer role would refuse to move those dates to the past or to clear `IDUser` and `IDOrder`. |
@@ -161,7 +160,7 @@ Each wave ends with something that can be checked. The sizes are pull requests, 
 
 | Wave | Work | Closes | Done when | PRs |
 |---|---|---|---|---|
-| 1 | **Close the holes** | SEC-15 (SEC-14 and TD-36 are done) | GitHub refuses a pushed secret and reports a vulnerable dependency | 1 |
+| 1 | **Close the holes** (done) | SEC-14, SEC-15 and TD-36 | A distant or repeated cash order is refused, each client behind the terminator has its own limit, and GitHub refuses a pushed secret | Done |
 | 2 | **Put it somewhere** | TD-37, TD-38, TD-39, TD-40, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 4 to 5 |
 | 3 | **Able to sell** | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the shipping cost | 5 to 6 |
 | 4 | **Legal** | TD-44, TD-45, TD-49 | Texts published and accepted at checkout; the accountant agrees with the invoicing | 2 to 3 |
@@ -195,6 +194,7 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 | Id | What was done | Where |
 |---|---|---|
 | SEC-14 | An order is taken at most 60 days after the earliest date (`MaxDeliveryDaysAhead`), one person, by e-mail, has at most two unpaid cash orders (`MaxOpenCashOrders`), and one network address tries at most 10 cash orders a day (`CASH_ORDERS_PER_ADDRESS_PER_DAY`). What it leaves open is SEC-18. | `OrderPlacer`, `CashOrderCap`, `CheckoutConfirmTests` |
+| SEC-15 | GitHub's secret scanning, push protection and Dependabot alerts are on, with no open alert when they were turned on (30 December 2026). The pull requests that Dependabot can open for security updates stay off. | Repository settings, outside the code |
 | TD-36 | nginx trusts the address and the protocol that a TLS terminator sends only when `TRUSTED_PROXY_CONF` names it. Checked with a temporary nginx: behind a trusted proxy ten clients had their own limits; without one, the header of the client is ignored. It takes effect once the deployment names its terminator (TD-37). | `nginx.conf`, `trusted-proxy.example.conf` |
 | TD-11 | The unit tests generate their dummy secrets when they run, so the scanner has no list of exceptions. What it found in the history is ignored by exact fingerprint. | `.gitleaksignore`, `AdminListBranchesTests` |
 | TD-27 | The upload reads the file into an array of its exact size: for 5 MB the endpoint allocates 5 MB instead of 10. The form is still kept in memory and hashed again; streaming waits for the object storage (FD-11). | `UploadProof` |
