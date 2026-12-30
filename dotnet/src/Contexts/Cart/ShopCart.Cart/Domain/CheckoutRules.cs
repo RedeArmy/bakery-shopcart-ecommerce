@@ -54,5 +54,7 @@ public static class CheckoutRules
 
     public static readonly DomainError NothingToPay = new(BusinessRule, "The order total must be greater than zero.");
 
+    public static readonly DomainError LinesMismatch = new(BusinessRule, "The order lines do not add up to the order total.");
+
     public static readonly DomainError KeyInUse = new("IDEMPOTENCY_KEY_IN_USE", "The key was already used for another order.");
 }

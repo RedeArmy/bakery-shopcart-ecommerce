@@ -156,6 +156,33 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
         (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(0);
     }
 
+    // Las líneas y el encabezado salen del mismo cálculo, así que solo un defecto los separa: se imita guardando las líneas sin céntimos.
+    // Cada clase tiene su copia del esquema, y la columna vuelve a como estaba
+    [Fact]
+    public async Task Lines_that_do_not_add_up_to_the_header_create_nothing()
+    {
+        var customer = await CustomerAsync(null, (await VariantAsync(10, "10.40"), 1));
+        var reservation = await StartAsync(customer.User);
+        await database.ExecuteAsync("""
+            ALTER TABLE dbo.OrderLines DROP CONSTRAINT CK_OrderLines_LineTotal;
+            ALTER TABLE dbo.OrderLines ALTER COLUMN LineTotal DECIMAL(18, 0) NOT NULL;
+            """);
+        try
+        {
+            var reply = await ConfirmAsync(customer.User, Body(reservation, "Delivery", _deposit, customer.Address));
+
+            Refused(reply, HttpStatusCode.UnprocessableEntity, "BUSINESS_RULE_VIOLATION", "The order lines do not add up to the order total.");
+            (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User}")).ShouldBe(0);
+        }
+        finally
+        {
+            await database.ExecuteAsync("""
+                ALTER TABLE dbo.OrderLines ALTER COLUMN LineTotal DECIMAL(18, 2) NOT NULL;
+                ALTER TABLE dbo.OrderLines WITH NOCHECK ADD CONSTRAINT CK_OrderLines_LineTotal CHECK (LineTotal = Quantity * UnitPrice - LineDiscount);
+                """);
+        }
+    }
+
     [Fact]
     public async Task Refuses_a_request_that_does_not_fit_and_creates_nothing()
     {

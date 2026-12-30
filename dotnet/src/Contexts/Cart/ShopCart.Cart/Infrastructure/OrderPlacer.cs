@@ -29,6 +29,8 @@ internal sealed record ReservationState(int CartId, string Status, DateTime Expi
 
 internal sealed record SoldLine(int Position, int Id, decimal Price, decimal Discount, decimal Total);
 
+internal sealed record WrittenTotals(decimal Total, decimal Discount);
+
 internal sealed record Destination(string? Recipient, string? Phone, string? Line1, string? Municipality, string? Department, string? BranchName, string? BranchAddress);
 
 /// <summary>
@@ -162,7 +164,12 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
         var orderId = await InsertOrderAsync(request, couponId, cart.Coupon?.Code, destination, delivery, totals, now, cancellationToken);
         var number = $"PED-{today.Year}-{orderId:D6}";
         await database.Database.ExecuteSqlAsync($"UPDATE dbo.Orders SET OrderNumber = {number} WHERE IDOrder = {orderId}", cancellationToken);
-        await InsertLinesAsync(orderId, cart.Lines, discounts, cancellationToken);
+        var written = await InsertLinesAsync(orderId, cart.Lines, discounts, cancellationToken);
+        if (written.Total != Amount(totals.SubtotalCents - totals.DiscountCents) || written.Discount != Amount(totals.DiscountCents))
+        {
+            return Fail(CheckoutRules.LinesMismatch);
+        }
+
         if (couponId is not null)
         {
             await database.Database.ExecuteSqlAsync($"""
@@ -310,8 +317,9 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
     }
 
     // Las líneas guardan lo que se vendió (SKU, nombre, atributos, precio) y su parte del descuento. Van en una sola instrucción para
-    // no alargar con el tamaño del carrito el tiempo que se mantienen los bloqueos, y en el orden del carrito
-    private async Task InsertLinesAsync(
+    // no alargar con el tamaño del carrito el tiempo que se mantienen los bloqueos, y en el orden del carrito. Devuelve lo que sumó lo
+    // escrito, sin volver a leer la tabla (releerla provocaba interbloqueos). OUTPUT va a una variable porque la tabla tiene triggers
+    private async Task<WrittenTotals> InsertLinesAsync(
         int orderId, IReadOnlyList<LineRow> lines, IReadOnlyDictionary<int, long> discounts, CancellationToken cancellationToken)
     {
         var sold = JsonSerializer.Serialize(lines.Select((line, position) =>
@@ -319,8 +327,11 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             var discount = Amount(discounts.GetValueOrDefault(line.Id));
             return new SoldLine(position, line.Id, line.Price, discount, (line.Price * line.Quantity) - discount);
         }));
-        await database.Database.ExecuteSqlAsync($"""
+        return (await database.Database.SqlQuery<WrittenTotals>($"""
+            SET NOCOUNT ON;
+            DECLARE @written TABLE (LineTotal DECIMAL(18, 2), LineDiscount DECIMAL(18, 2));
             INSERT INTO dbo.OrderLines (IDOrder, IDVariant, IDCategory, SKU, ProductName, Attributes, Quantity, UnitPrice, LineDiscount, LineTotal, Inscription)
+            OUTPUT inserted.LineTotal, inserted.LineDiscount INTO @written
             SELECT {orderId}, v.IDVariant, p.IDCategory, v.SKU, p.Name, LEFT(ISNULL(attr.Text, N''), 200), ci.Quantity, sold.Price,
                    sold.Discount, sold.Total, ci.Inscription
             FROM OPENJSON({sold}) WITH (Position INT, Id INT, Price DECIMAL(18, 2), Discount DECIMAL(18, 2), Total DECIMAL(18, 2)) AS sold
@@ -332,8 +343,9 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
               FROM dbo.VariantAttributes AS va JOIN dbo.Attributes AS at ON at.IDAttribute = va.IDAttribute
               WHERE va.IDVariant = v.IDVariant
             ) AS attr
-            ORDER BY sold.Position
-            """, cancellationToken);
+            ORDER BY sold.Position;
+            SELECT Total = ISNULL(SUM(LineTotal), 0), Discount = ISNULL(SUM(LineDiscount), 0) FROM @written;
+            """).ToListAsync(cancellationToken))[0];
     }
 
     // La llave tiene un índice único: si otra solicitud con la misma llave llega a otra reserva, aquí choca. Nulo en ese caso
