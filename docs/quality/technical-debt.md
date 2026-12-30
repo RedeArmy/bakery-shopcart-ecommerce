@@ -28,9 +28,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Id | Debt | Sev | Evidence | Proposed fix |
 |---|---|---|---|---|
 | TD-26 | **The catalogue costs the whole set.** It counts and pages in two queries, `%text%` scans and the category tree is loaded on each filtered request. Measured: 11 to 14 ms with 120 products, 44 to 71 ms with 5 000. | L | `SearchProductsHandler` | Nothing while the catalogue is in the hundreds. Past that: one pass, and full-text or a prefix search. |
-| TD-27 | **An upload holds the file several times.** The form buffer, a `MemoryStream` and `ToArray` copy up to 5 MB each, and the file is hashed twice. | L | `UploadProof`, `IdempotencyFilter.HashFormAsync` | Stream to disk and hash while copying; reuse the hash. |
 | TD-18 | **The card has never met the provider.** Built end to end and off; the shape of the webhook comes from documentation, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys, then SEC-08. |
-| TD-11 | **Secret scanner noise** from dummy literals in tests, answered by a growing allowlist. | L | `.gitleaks.toml` | Build such values at run time. |
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 
@@ -113,7 +111,7 @@ Done: the coarse limit stays in nginx, the in-process store is a `ConcurrentDict
 | Catalogue list | Two aggregations over every match, O(N log N); `%text%` scan | One pass, cache, `ETag` | Before phase 10 |
 | Staff order search | One scan of every order | Full-text or a prefix search | When orders grow past the hundreds of thousands. An index did not help |
 | Deep pages (`OFFSET`) | O(skip) | Seek by the last id instead | Not yet |
-| Proof upload | About three copies of 5 MB per request | Streaming, constant buffer | With object storage |
+| Proof upload | Two copies of 5 MB per request | Streaming, constant buffer | With object storage |
 | Release reservations | One unbounded transaction | Fixed batches | Before phase 11 |
 | Main bundle | 146 kB gzip in one chunk | Split by route what a visitor does not need | Low |
 
@@ -136,6 +134,8 @@ The order of the phases is the one in the [roadmap](../progress/ROADMAP.md).
 
 | Id | What was done | Where |
 |---|---|---|
+| TD-11 | The unit tests generate their dummy secrets when they run, so the scanner has no list of exceptions. What it found in the history is ignored by exact fingerprint. | `.gitleaksignore`, `AdminListBranchesTests` |
+| TD-27 | The upload reads the file into an array of its exact size: for 5 MB the endpoint allocates 5 MB instead of 10. The form is still kept in memory and hashed again; streaming waits for the object storage (FD-11). | `UploadProof` |
 | TD-13 | Every place in `dotnet/src` that sends SQL written by hand runs in the Host tests (236 places, measured on 30 December 2026 by tracing the commands of a full run), so a renamed column fails a test. The measurement is not repeated by the CI. | Host tests |
 | TD-14 | The connection string is resolved in one place, `ApplicationDatabase`, for the modules, the readiness check and the stores of the host. | `ApplicationDatabase`, `Program.cs` |
 | TD-34 | The insert of the order lines returns what it wrote, and an order whose lines do not add up to its header is refused inside the transaction. | `OrderPlacer`, `CheckoutConfirmTests` |
