@@ -6,7 +6,7 @@ Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (pay
 
 **How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No penetration test or profiler was run. One load test was run, on the sign-in alone (28 December 2026, the figures are in [PR 180](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/180)) and repeated after the change of hashing library ([PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185)). Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
 
-The audit for production read the deployment files, the public surfaces (sign-in, sessions, tracking, webhook, proofs, checkout) and searched the code for what a shop needs and this one lacks. It did not re-read every line, run a penetration test, measure the frontend in a browser or give legal advice. Two findings were provoked: SEC-14 with a temporary test and TD-36 with a temporary nginx.
+The audit for production read the deployment files, the public surfaces (sign-in, sessions, tracking, webhook, proofs, checkout) and searched the code for what a shop needs and this one lacks. It did not re-read every line, run a penetration test, measure the frontend in a browser or give legal advice. Two findings were provoked: SEC-14 with a temporary test and TD-36 with a temporary nginx. Both were fixed the same day (section 9).
 
 ## 1. Where the system stands
 
@@ -25,9 +25,9 @@ The money moved to .NET with its locks intact and with a unique index behind eac
 
 | Dimension | State | What decides it |
 |---|---|---|
-| Money and stock integrity | Strong | Constraints, locks, idempotency, concurrency tests. One gap of business rules: SEC-14 |
+| Money and stock integrity | Strong | Constraints, locks, idempotency, concurrency tests. Unpaid cash orders are limited, not eliminated (SEC-18) |
 | Code, tests and pipeline | Strong | Modular .NET, architecture tests, 17 checks on every pull request |
-| Application security | Good, with two holes | SEC-14 and TD-36 |
+| Application security | Good | SEC-15, SEC-16 and SEC-18 |
 | Deployment and operations | Not started | No TLS, no production environment, no automated backup, no alert (TD-37 to TD-40) |
 | Customer journey | Incomplete | No email, no password recovery, no product photo (TD-41 to TD-43) |
 | Legal and fiscal | Not started | No terms, privacy notice or electronic invoice (TD-44, TD-45) |
@@ -43,7 +43,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-18 | **The card has never met the provider.** Built end to end and off; the shape of the webhook comes from documentation, so a live key is refused at start-up. | M | `Payments/Infrastructure/Cards`, ADR-0042 | Test keys, then SEC-08. |
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
-| TD-36 | **Behind a TLS terminator the whole world is one client.** The edge limits by `$binary_remote_addr` and sends that address on; it has no `set_real_ip_from`. The deployment it documents (a terminator in front) makes every visitor share one address: 10 sign-ins a minute and 300 calls a minute for the whole shop, and the limits of the API too. It also replaces `X-Forwarded-Proto` with `http`. Reproduced: after six requests with six different client addresses, the rest were answered 429. | H | `docker/nginx/nginx.conf` | `real_ip` trusting only the terminator, pass its protocol through, and a test with two client addresses. |
 | TD-37 | **There is no way to deploy it.** The only stack is the local one: plain HTTP, no certificate, no domain, images built on the machine and published nowhere, secrets in `.env`, no restart policy (after a reboot the shop stays down), no memory or CPU limit, no log rotation. | H | `docker-compose.yml` | Choose a host; TLS, a production compose file or equivalent, images published by CI with a tag, a staging environment, secrets outside the repository folder. |
 | TD-38 | **The database runs as Developer edition**, the default of the image since no `MSSQL_PID` is set. Its licence does not allow production use. | H | `docker-compose.yml`, service `db` | Decide the edition: Express (free, with limits of size and memory), Standard, or a managed service. |
 | TD-39 | **Backups are a paragraph.** The runbook says what to do and nothing does it; the proofs volume has no backup at all, and neither do the keys without which a restore is useless (`MFA_ENCRYPTION_KEY`, `JWT_REFRESH_PEPPER`). No restore has been rehearsed. | H | `docs/operations/runbook.md` | Scheduled backups off the host, the proofs and the keys included, and a restore drill with its time written down. |
@@ -58,6 +57,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-48 | **Delivery has one price for the whole country**: any department is accepted at the same cost. | M | `OrderPlacer`, `CreateAddress` | Zones with their price and lead time, and refuse what the shop cannot reach. |
 | TD-49 | **Personal data only grows.** No account page, no way to ask for deletion or a copy, and guest accounts without orders are never removed. | M | `features/account` (empty), open question 14 | Account page, deletion that keeps what tax law requires, a purge of idle guests. |
 | TD-50 | **Weak for search engines and for assistive technology.** Every page has the same title, there is no sitemap or structured data, the catalogue is rendered in the browser and nothing checks accessibility. | M | `frontend/index.html`, `tests/e2e` | Title and description per page, sitemap, product structured data, axe in the browser tests; server rendering with phase 10. |
+| TD-52 | **The migrator tests lose their SQL Server on the CI**, twice so far (PR 198 and PR 199): the container answers as ready and then no connection gets through for the 16 minutes of retries. The first time, the same job passed when run again. The cause is not known; since PR 199 the failure carries the state of the container and the end of its log. | M | `MigratorServer` | Read that log the next time it happens and fix what it shows. |
 | TD-51 | **Documents describe a system that is gone.** The system overview, the HLD, the threat model and the runbook still speak of Express; the ASVS list has HSTS and retention as open; G-13, G-14 and G-16 of the threat model are done. | M | `docs/architecture`, `docs/security`, runbook | One pass, before an outsider or a new operator relies on them. |
 
 ## 3. Debt the next phases will create
@@ -93,7 +93,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
-| SEC-14 | **Anyone can hold all the stock without paying.** A cash order keeps its units until the day after the pickup, and the pickup date has a minimum and no maximum. Reproduced on 30 December 2026: an order for pickup in 2099 was accepted (201) and held the whole stock of its product. A guest needs no e-mail that works. | H | A maximum number of days ahead, a cap on open cash orders per account and per address, and a confirmation by the staff (or a deposit) for large or distant ones. |
+| SEC-18 | **One cash order can still hold all the stock of a product for up to 60 days.** The limits of SEC-14 count orders, not units, and an address is not verified: one network address can try 10 cash orders a day with invented e-mails. The screen never sends a date, so only a direct call reaches the far end of the window. | M | Cap the units of an unpaid order, verify the e-mail (TD-42) or have the staff confirm large and distant orders. |
 | SEC-15 | The repository is public and GitHub's secret scanning, push protection and Dependabot alerts are off. gitleaks runs in CI, after the push. | M | Turn them on; they cost nothing for a public repository. |
 | SEC-16 | A change of the bank account that customers pay into needs one administrator and tells nobody (G-04), and the audit log stays in the same database (G-05). | M | Notify every administrator once there is mail (TD-41); ship the audit log outside. |
 | SEC-17 | Base images are taken by tag (`10.0`, `2022-latest`), not by digest, although the ASVS list says pinned. | L | Pin by digest and let Dependabot raise them. |
@@ -114,7 +114,8 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Very large backlog of expired reservations | Released in one transaction with no batch limit | Batch it before drops (FD-08) |
 | Many people behind one address open a first cart in the same hour | From the 61st on they are answered 429 until the hour ends | Accepted; raise `CART_CREATIONS_PER_HOUR` |
 | A visitor without a cart asks for more units than there are, many times | Each attempt counts against the cap, although no cart is created | Accepted: the check runs before the stock is read |
-| A cash order is dated years ahead | Accepted, and it holds the stock until then | **SEC-14** |
+| A cash order is dated years ahead | Refused: at most 60 days after the earliest date | Handled, tested |
+| A third unpaid cash order of one person | Refused; another payment method is still offered | Handled, tested |
 | An order is dated on a day the bakery is closed | Accepted | TD-46 |
 | The customer forgets the password | The account and its orders are out of reach; tracking by number and e-mail still answers | TD-42 |
 | The host restarts | The containers stay stopped until someone starts them **[not reproduced]** | TD-37 |
@@ -160,7 +161,7 @@ Each wave ends with something that can be checked. The sizes are pull requests, 
 
 | Wave | Work | Closes | Done when | PRs |
 |---|---|---|---|---|
-| 1 | **Close the holes** | SEC-14, TD-36, SEC-15 | A distant or repeated cash order is refused; two visitors behind the terminator have their own limits | 2 |
+| 1 | **Close the holes** | SEC-15 (SEC-14 and TD-36 are done) | GitHub refuses a pushed secret and reports a vulnerable dependency | 1 |
 | 2 | **Put it somewhere** | TD-37, TD-38, TD-39, TD-40, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 4 to 5 |
 | 3 | **Able to sell** | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the shipping cost | 5 to 6 |
 | 4 | **Legal** | TD-44, TD-45, TD-49 | Texts published and accepted at checkout; the accountant agrees with the invoicing | 2 to 3 |
@@ -177,7 +178,7 @@ After the launch, in this order: capacity and pickup slots (TD-46, FD-06), deliv
 | Object storage provider | FD-11, TD-43 |
 | Mail provider and the domain it sends from | Wave 3 |
 | Invoicing: certifier or manual process, after asking the accountant | Wave 4 |
-| Area of delivery, days closed and how far ahead orders are taken | SEC-14, TD-46, TD-48 |
+| Area of delivery and days closed | TD-46, TD-48 |
 
 ### What would make it a professional shop
 
@@ -193,6 +194,8 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 
 | Id | What was done | Where |
 |---|---|---|
+| SEC-14 | An order is taken at most 60 days after the earliest date (`MaxDeliveryDaysAhead`), one person, by e-mail, has at most two unpaid cash orders (`MaxOpenCashOrders`), and one network address tries at most 10 cash orders a day (`CASH_ORDERS_PER_ADDRESS_PER_DAY`). What it leaves open is SEC-18. | `OrderPlacer`, `CashOrderCap`, `CheckoutConfirmTests` |
+| TD-36 | nginx trusts the address and the protocol that a TLS terminator sends only when `TRUSTED_PROXY_CONF` names it. Checked with a temporary nginx: behind a trusted proxy ten clients had their own limits; without one, the header of the client is ignored. It takes effect once the deployment names its terminator (TD-37). | `nginx.conf`, `trusted-proxy.example.conf` |
 | TD-11 | The unit tests generate their dummy secrets when they run, so the scanner has no list of exceptions. What it found in the history is ignored by exact fingerprint. | `.gitleaksignore`, `AdminListBranchesTests` |
 | TD-27 | The upload reads the file into an array of its exact size: for 5 MB the endpoint allocates 5 MB instead of 10. The form is still kept in memory and hashed again; streaming waits for the object storage (FD-11). | `UploadProof` |
 | TD-13 | Every place in `dotnet/src` that sends SQL written by hand runs in the Host tests (236 places, measured on 30 December 2026 by tracing the commands of a full run), so a renamed column fails a test. The measurement is not repeated by the CI. | Host tests |

@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
 using ShopCart.Cart.Domain;
 using Shouldly;
 
@@ -450,6 +451,115 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
             Day(estimated.ToDateTime(TimeOnly.MinValue)).ShouldBe(
                 row["EstimatedDate"] is { } day ? Day(day) : Day(DeliveryWindow.LocalDay(now).AddDays(lead).ToDateTime(TimeOnly.MinValue)), at);
         }
+    }
+
+    [Fact]
+    public async Task An_order_is_taken_up_to_the_last_date_and_not_after_it()
+    {
+        var variant = await VariantAsync(10);
+        var last = DeliveryWindow.LocalDay(DateTime.UtcNow).AddDays(60);
+        var late = await CustomerAsync(null, (variant, 1));
+        var onTime = await CustomerAsync(null, (variant, 1));
+
+        Refused(await ConfirmAsync(late.User, Body(await StartAsync(late.User), "Pickup", _cash, null, date: last.AddDays(1))),
+            HttpStatusCode.UnprocessableEntity, "DELIVERY_DATE_TOO_FAR", "The requested delivery date is further ahead than orders are taken.");
+        var accepted = await ConfirmAsync(onTime.User, Body(await StartAsync(onTime.User), "Pickup", _cash, null, date: last));
+
+        accepted.Status.ShouldBe(HttpStatusCode.Created);
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {late.User}")).ShouldBe(0);
+        var offer = await ApiClient.GetAsync(
+            database, $"{MethodsPath}?fulfilment=Pickup&deliveryDate={last.AddDays(1):yyyy-MM-dd}", TestTokens.Sign("Customer", Number(late.User)));
+        offer.Body!["deliveryDateAllowed"]!.GetValue<bool>().ShouldBeFalse();
+        offer.Body["methods"]!.AsArray().ShouldAllBe(method => method!["reason"]!.GetValue<string>() == "DELIVERY_DATE_TOO_FAR");
+    }
+
+    [Fact]
+    public async Task A_person_has_two_unpaid_cash_orders_at_most()
+    {
+        var variant = await VariantAsync(20);
+        var customer = await CustomerAsync(null, (variant, 1));
+        (await CashOrderAsync(customer.User)).Status.ShouldBe(HttpStatusCode.Created);
+        await NewCartAsync(customer.User, variant);
+        (await CashOrderAsync(customer.User)).Status.ShouldBe(HttpStatusCode.Created);
+        await NewCartAsync(customer.User, variant);
+        var reservation = await StartAsync(customer.User);
+
+        Refused(await ConfirmAsync(customer.User, Body(reservation, "Pickup", _cash, null)),
+            HttpStatusCode.UnprocessableEntity, "CASH_ORDERS_LIMIT", "There are too many cash orders waiting to be paid.");
+
+        // Un invitado con el mismo correo es la misma persona; otra forma de pago no tiene tope; cancelar un pedido libera su lugar
+        var guest = await GuestAsync(customer.User, variant);
+        (await CashOrderAsync(guest)).Body!["error"]!["code"]!.GetValue<string>().ShouldBe("CASH_ORDERS_LIMIT");
+        (await ConfirmAsync(customer.User, Body(reservation, "Pickup", _deposit, null))).Status.ShouldBe(HttpStatusCode.Created);
+        await database.ExecuteAsync(
+            $"UPDATE TOP (1) dbo.Orders SET IDOrderStatus = 6 WHERE IDUser = {customer.User} AND IDOrder IN (SELECT IDOrder FROM dbo.Payments WHERE IDPaymentMethod = {_cash})");
+        await NewCartAsync(customer.User, variant);
+        (await CashOrderAsync(customer.User)).Status.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task Two_accounts_of_one_person_confirming_at_once_do_not_pass_the_limit()
+    {
+        var variant = await VariantAsync(20);
+        var customer = await CustomerAsync(null, (variant, 1));
+        (await CashOrderAsync(customer.User)).Status.ShouldBe(HttpStatusCode.Created);
+        var first = await GuestAsync(customer.User, variant);
+        var second = await GuestAsync(customer.User, variant);
+        var bodies = new[]
+        {
+            (User: first, Body: Body(await StartAsync(first), "Pickup", _cash, null)),
+            (User: second, Body: Body(await StartAsync(second), "Pickup", _cash, null)),
+        };
+
+        var replies = await Task.WhenAll(bodies.Select(each => ConfirmAsync(each.User, each.Body)));
+
+        replies.Count(reply => reply.Status == HttpStatusCode.Created).ShouldBe(1);
+        replies.Single(reply => reply.Status != HttpStatusCode.Created).Body!["error"]!["code"]!.GetValue<string>().ShouldBe("CASH_ORDERS_LIMIT");
+    }
+
+    [Fact]
+    public async Task One_address_has_a_daily_cap_of_cash_orders_whatever_the_account()
+    {
+        // El host compartido no cuenta nunca: este usa el contador real de la base
+        await using var factory = new DatabaseApiFactory(database.ConnectionString)
+            .WithWebHostBuilder(host => host.UseSetting("CASH_ORDERS_PER_ADDRESS_PER_DAY", "2"));
+        using var client = factory.CreateClient();
+        var variant = await VariantAsync(20);
+        var replies = new List<HttpResponseMessage>();
+
+        for (var i = 0; i < 3; i++)
+        {
+            var user = (await CustomerAsync(null, (variant, 1))).User;
+            var reservation = await StartAsync(user);
+            using var request = new HttpRequestMessage(HttpMethod.Post, ConfirmPath)
+            {
+                Content = new StringContent(Body(reservation, "Pickup", _cash, null), System.Text.Encoding.UTF8, "application/json"),
+            };
+            request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {TestTokens.Sign("Customer", Number(user))}");
+            request.Headers.TryAddWithoutValidation("Idempotency-Key", Key());
+            replies.Add(await client.SendAsync(request, TestContext.Current.CancellationToken));
+        }
+
+        replies.Select(reply => reply.StatusCode).ShouldBe([HttpStatusCode.Created, HttpStatusCode.Created, HttpStatusCode.UnprocessableEntity]);
+        (await replies[2].Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("CASH_ORDERS_LIMIT");
+        replies.ForEach(reply => reply.Dispose());
+    }
+
+    private async Task<ApiWriteResponse> CashOrderAsync(int user) =>
+        await ConfirmAsync(user, Body(await StartAsync(user), "Pickup", _cash, null));
+
+    private Task NewCartAsync(int user, int variant) => database.ExecuteAsync($"""
+        INSERT dbo.Carts (IDUser, Status) VALUES ({user}, N'Active');
+        INSERT dbo.CartItems (IDCart, IDVariant, Quantity) VALUES (SCOPE_IDENTITY(), {variant}, 1);
+        """);
+
+    // Otra cuenta de la misma persona: la de invitado, con el correo de la primera
+    private async Task<int> GuestAsync(int owner, int variant)
+    {
+        var guest = await CustomerAsync(null, (variant, 1));
+        await database.ExecuteAsync(
+            $"UPDATE dbo.Users SET IsGuest = 1, Email = (SELECT Email FROM dbo.Users WHERE IDUser = {owner}) WHERE IDUser = {guest.User}");
+        return guest.User;
     }
 
     private static JsonNode Method(JsonNode body, int id) =>

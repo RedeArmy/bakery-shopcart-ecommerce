@@ -276,6 +276,10 @@ $env:CSP_MODE = 'report-only'; docker compose up -d nginx
 
 Set `CSP_MODE=report-only` in `.env` to keep it that way, and remove it to enforce again. After the first deployment, read the reports during the first week: until then the policy has only been exercised by the browser tests.
 
+### Behind a TLS terminator
+
+Tell nginx which address to trust, or every visitor shares the address of the terminator and one rate limit for the whole shop. Copy `docker/nginx/trusted-proxy.example.conf`, write the address or network of the terminator in both of its lines, set `TRUSTED_PROXY_CONF` to the copy and restart `nginx`. Never trust a network that a client can connect from, and do not publish the port of nginx to the internet beside the terminator. To check it, sign in with a wrong password from two networks: each has its own limit, and the access log shows two addresses.
+
 The TLS terminator in front of this nginx must send `X-Forwarded-Proto: https`; nginx then adds `Strict-Transport-Security: max-age=31536000`. Without that header nothing is sent, as on a local stack over plain HTTP. `includeSubDomains` and `preload` are left out: they bind the whole domain and are hard to undo, so add them in the terminator only once every subdomain serves HTTPS.
 
 ## Reconciliation

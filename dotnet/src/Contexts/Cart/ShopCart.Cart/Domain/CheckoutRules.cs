@@ -44,6 +44,10 @@ public static class CheckoutRules
 
     public static readonly DomainError DateTooSoon = new("DELIVERY_DATE_TOO_SOON", "The requested delivery date is earlier than the lead time of the products allows.");
 
+    public static readonly DomainError DateTooFar = new("DELIVERY_DATE_TOO_FAR", "The requested delivery date is further ahead than orders are taken.");
+
+    public static readonly DomainError TooManyCashOrders = new("CASH_ORDERS_LIMIT", "There are too many cash orders waiting to be paid.");
+
     public static readonly DomainError BankAccountNotFound = new("NOT_FOUND", "Bank account not found.");
 
     public static readonly DomainError DepositWithoutAccount = new("DEPOSIT_UNAVAILABLE_NO_ACCOUNT", "There is no bank account to deposit into.");

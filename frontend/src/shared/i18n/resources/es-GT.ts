@@ -1555,6 +1555,9 @@ export const esGT = {
       COUPON_NOT_APPLICABLE: 'Ningún producto de su carrito aplica para este cupón.',
       DELIVERY_DATE_TOO_SOON:
         'Esa fecha no alcanza para preparar sus productos. Elija una posterior.',
+      DELIVERY_DATE_TOO_FAR: 'Todavía no tomamos pedidos para esa fecha. Elija una más cercana.',
+      CASH_ORDERS_LIMIT:
+        'Hay demasiados pedidos en efectivo por pagar. Pague o cancele uno, o elija otra forma de pago.',
       PAYMENT_METHOD_UNAVAILABLE: 'Ese método de pago no está disponible.',
       PAYMENT_METHOD_TITLE_IN_USE: 'Ya hay un método de pago activo con ese nombre.',
       PAYMENT_PROVIDER_UNAVAILABLE:

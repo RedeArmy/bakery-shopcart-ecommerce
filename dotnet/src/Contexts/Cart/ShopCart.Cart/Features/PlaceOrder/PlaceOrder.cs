@@ -24,12 +24,13 @@ public sealed record PlaceOrderCommand(
     DateOnly? DeliveryDate,
     string? DeliveryNotes,
     int IdPaymentMethod,
-    int? IdBankAccount);
+    int? IdBankAccount,
+    string ClientAddress);
 
 /// <summary>openapi.yaml, <c>CreatedOrder</c>.</summary>
 public sealed record CreatedOrderResponse(int IdOrder, int IdPayment, string OrderNumber, string PaymentExpiresAt);
 
-internal sealed class PlaceOrderHandler(CheckoutReader reader, OrderPlacer placer, PaymentKindRules kinds, IClock clock)
+internal sealed class PlaceOrderHandler(CheckoutReader reader, OrderPlacer placer, PaymentKindRules kinds, CashOrderCap cap, IClock clock)
     : ICommandHandler<PlaceOrderCommand, CreatedOrderResponse>
 {
     public async Task<Result<CreatedOrderResponse>> HandleAsync(PlaceOrderCommand command, CancellationToken cancellationToken)
@@ -58,6 +59,11 @@ internal sealed class PlaceOrderHandler(CheckoutReader reader, OrderPlacer place
         if (!isDelivery && command.DeliveryNotes is not null)
         {
             return Failed(CheckoutRules.NotesOnlyForDelivery);
+        }
+
+        if (kind.HoldsStockUnpaid && !await cap.AllowsAsync(command.ClientAddress, cancellationToken))
+        {
+            return Failed(CheckoutRules.TooManyCashOrders);
         }
 
         // A los milisegundos de la columna, para que la respuesta diga lo que se guardó
@@ -139,7 +145,7 @@ internal static class PlaceOrderEndpoint
                 var result = await handler.HandleAsync(
                     new PlaceOrderCommand(
                         context.ActorId(), context.Request.Headers["Idempotency-Key"].ToString(), reservation, fulfilment, address, branch,
-                        date, notes, method.Value, bank),
+                        date, notes, method.Value, bank, context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
                     cancellationToken);
                 return result.IsSuccess
                     ? Results.Json(result.Value, statusCode: StatusCodes.Status201Created)

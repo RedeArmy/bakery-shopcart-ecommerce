@@ -1,7 +1,9 @@
 namespace ShopCart.Cart.Domain;
 
 /// <summary>Los plazos configurables del cobro, con los valores que se usan cuando la configuración no los trae.</summary>
-public sealed record CheckoutSettings(int ReservationMinutes = 15, int MinDepositHours = 2, int DepositReservationHours = 24);
+public sealed record CheckoutSettings(
+    int ReservationMinutes = 15, int MinDepositHours = 2, int DepositReservationHours = 24, int MaxDeliveryDaysAhead = 60,
+    int MaxOpenCashOrders = 2);
 
 /// <summary>Hasta cuándo se puede pagar con depósito y los minutos que quedan, que pueden ser negativos.</summary>
 public sealed record DepositDeadline(DateTime At, int Minutes);
@@ -23,6 +25,13 @@ public static class DeliveryWindow
     public static DateTime StartOf(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue) - GuatemalaOffset, DateTimeKind.Utc);
 
     /// <summary>La menor entre las horas configuradas y el comienzo del día de entrega menos la anticipación del producto.</summary>
+    /// <summary>
+    /// La última fecha que se acepta, contada desde la primera posible. Sin ella, un pedido en efectivo fechado a años vista retiene sus
+    /// unidades hasta entonces.
+    /// </summary>
+    public static DateOnly LatestDate(int leadDays, DateTime now, CheckoutSettings settings) =>
+        LocalDay(now).AddDays(leadDays + settings.MaxDeliveryDaysAhead);
+
     public static DepositDeadline DepositFor(DateOnly delivery, int leadDays, DateTime now, CheckoutSettings settings)
     {
         var maximum = now.AddHours(settings.DepositReservationHours);

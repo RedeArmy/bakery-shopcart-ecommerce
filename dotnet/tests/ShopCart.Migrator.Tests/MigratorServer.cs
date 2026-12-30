@@ -23,9 +23,22 @@ public sealed class MigratorServer : IAsyncLifetime
 
         // El contenedor acepta conexiones antes de aplicar MSSQL_COLLATION: crear una base en esa ventana apaga el servidor (error 3434).
         // Se espera con la misma comprobación de la herramienta, antes de que ninguna prueba cree la suya
-        await using var settled = await SqlServer.ConnectAsync(
-            MigratorSettings.From(VariablesFor("master")), "master", TextWriter.Null, TestContext.Current.CancellationToken);
+        try
+        {
+            await using var settled = await SqlServer.ConnectAsync(
+                MigratorSettings.From(VariablesFor("master")), "master", TextWriter.Null, TestContext.Current.CancellationToken);
+        }
+        catch (SqlException failure)
+        {
+            // En el CI el servidor ha dejado de responder tras darse por listo, sin que se sepa por qué: el fallo lleva el final de su registro
+            var (stdout, stderr) = await _container.GetLogsAsync(ct: TestContext.Current.CancellationToken);
+            throw new InvalidOperationException(
+                $"SQL Server stopped answering (container {_container.State}).{Environment.NewLine}{Tail(stdout + stderr)}",
+                failure);
+        }
     }
+
+    private static string Tail(string log) => string.Join('\n', log.Split('\n').TakeLast(60));
 
     public async ValueTask DisposeAsync() => await _container.DisposeAsync();
 

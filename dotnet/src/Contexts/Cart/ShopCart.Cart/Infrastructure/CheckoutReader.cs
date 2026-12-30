@@ -29,7 +29,8 @@ internal sealed class CheckoutReader(CartDbContext database)
     {
         var values = (await database.Database.SqlQuery<SettingRow>($"""
             SELECT SettingKey, SettingValue FROM dbo.Configuration
-            WHERE SettingKey IN (N'ReservationMinutes', N'MinDepositHours', N'DepositReservationHours')
+            WHERE SettingKey IN (N'ReservationMinutes', N'MinDepositHours', N'DepositReservationHours', N'MaxDeliveryDaysAhead',
+                                 N'MaxOpenCashOrders')
             """).ToListAsync(cancellationToken)).ToDictionary(row => row.SettingKey, row => row.SettingValue, StringComparer.OrdinalIgnoreCase);
         var defaults = new CheckoutSettings();
         int Read(string key, int fallback) =>
@@ -39,8 +40,14 @@ internal sealed class CheckoutReader(CartDbContext database)
         return new CheckoutSettings(
             Read("ReservationMinutes", defaults.ReservationMinutes),
             Read("MinDepositHours", defaults.MinDepositHours),
-            Read("DepositReservationHours", defaults.DepositReservationHours));
+            Read("DepositReservationHours", defaults.DepositReservationHours),
+            // Un valor fuera de rango usa el predeterminado: un tope no puede quedar apagado ni desbordar las fechas por un dato mal escrito
+            Within(Read("MaxDeliveryDaysAhead", defaults.MaxDeliveryDaysAhead), 1, 730, defaults.MaxDeliveryDaysAhead),
+            Within(Read("MaxOpenCashOrders", defaults.MaxOpenCashOrders), 1, 100, defaults.MaxOpenCashOrders));
     }
+
+    private static int Within(int value, int minimum, int maximum, int fallback) =>
+        value >= minimum && value <= maximum ? value : fallback;
 
     /// <summary>Los métodos activos, en el orden en que se muestran.</summary>
     public Task<List<MethodRow>> ActiveMethodsAsync(CancellationToken cancellationToken) =>
