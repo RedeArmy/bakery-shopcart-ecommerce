@@ -372,6 +372,36 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClas
             .ShouldBe(200);
     }
 
+    // MaxDepositAttempts es 3: con dos rechazos queda un intento, con tres ya no hay ni intento nuevo ni comprobante
+    [Theory]
+    [InlineData(1, HttpStatusCode.Created)]
+    [InlineData(2, HttpStatusCode.UnprocessableEntity)]
+    public async Task Admits_another_attempt_only_below_the_limit_of_rejections(int earlier, HttpStatusCode status)
+    {
+        await RejectedBeforeAsync(earlier);
+        await RejectAsync();
+
+        var reply = await AttemptAsync($"/api/v1/orders/{_order}/payment/attempts");
+
+        reply.Status.ShouldBe(status);
+        if (status != HttpStatusCode.Created)
+        {
+            Code(reply).ShouldBe("DEPOSIT_ATTEMPTS_EXCEEDED");
+        }
+    }
+
+    [Fact]
+    public async Task Refuses_a_proof_when_the_order_used_all_its_attempts()
+    {
+        await RejectedBeforeAsync(3);
+
+        var reply = await UploadAsync(_order, Png(), "DEP-REF-1");
+
+        reply.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        Code(reply).ShouldBe("DEPOSIT_ATTEMPTS_EXCEEDED");
+        (await NumberAsync($"SELECT COUNT(*) FROM dbo.PaymentProofs WHERE IDPayment = {_payment}")).ShouldBe(0);
+    }
+
     // La cuenta del intento anterior solo se repite si sigue activa: si no, se elige al subir el comprobante
     [Fact]
     public async Task Does_not_repeat_a_removed_account_in_another_attempt()
@@ -487,6 +517,17 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClas
     // Un pago se rechaza desde la revisión: la base no admite el salto directo
     private Task RejectAsync() => database.ExecuteAsync(
         $"UPDATE dbo.Payments SET IDPaymentStatus = 2 WHERE IDPayment = {_payment}; UPDATE dbo.Payments SET IDPaymentStatus = 4 WHERE IDPayment = {_payment}");
+
+    private async Task RejectedBeforeAsync(int count)
+    {
+        for (var attempt = 0; attempt < count; attempt++)
+        {
+            await database.ExecuteAsync($"""
+                INSERT dbo.Payments (IDOrder, IDPaymentMethod, IDPaymentStatus, Amount, IdempotencyKey, ExpiresAt, CreatedAt)
+                VALUES ({_order}, 2, 4, 200.00, N'DEP-rejected-{_order}-{attempt}', '2030-01-01', '2026-03-01T09:00:00');
+                """);
+        }
+    }
 
     private async Task<int> NumberAsync(string query) => Convert.ToInt32((await database.QueryAsync($"SELECT Value = ({query})"))[0]["Value"], CultureInfo.InvariantCulture);
 }
