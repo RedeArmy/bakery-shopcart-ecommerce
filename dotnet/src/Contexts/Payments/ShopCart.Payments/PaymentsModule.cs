@@ -70,7 +70,7 @@ public static class PaymentsModule
         services.AddSingleton<CardReconciliation>();
         services.AddHostedService(provider => provider.GetRequiredService<CardReconciliation>());
         services.AddScoped<ICommandHandler<CreateCardCheckoutCommand, CardCheckoutResponse>, CreateCardCheckoutHandler>();
-        services.AddSingleton<ProofFiles>();
+        services.AddSingleton<IProofStore, DiskProofStore>();
         services.AddScoped<DepositWriter>();
         services.AddScoped<ICommandHandler<CreateDepositAttemptCommand, DepositAttemptResponse>, CreateDepositAttemptHandler>();
         services.AddScoped<ICommandHandler<UploadProofCommand, ProofStoredResponse>, UploadProofHandler>();

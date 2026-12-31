@@ -48,7 +48,7 @@ internal static class DownloadProofEndpoint
                 string id,
                 string proofId,
                 IQueryHandler<DownloadProofQuery, ProofFileResponse?> handler,
-                ProofFiles files,
+                IProofStore proofs,
                 CancellationToken cancellationToken) =>
             {
                 if (WriteRequests.ReadId(context, id, out var owner) is { } badOwner)
@@ -73,7 +73,7 @@ internal static class DownloadProofEndpoint
                 headers.XContentTypeOptions = "nosniff";
                 // El archivo lo subió un cliente: si un navegador lo abre como página, sin guiones ni acceso al origen (ADR-0018)
                 headers.ContentSecurityPolicy = "sandbox";
-                return Results.Stream(files.Open(found.StorageKey), found.MimeType);
+                return Results.Stream(await proofs.OpenAsync(found.StorageKey, cancellationToken), found.MimeType);
             })
             .RequireRoles(roles)
             .RequireRateLimit(Limit)
