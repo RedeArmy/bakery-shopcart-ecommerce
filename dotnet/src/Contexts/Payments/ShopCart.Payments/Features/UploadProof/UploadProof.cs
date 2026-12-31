@@ -24,7 +24,7 @@ public sealed record ProofStoredResponse(int IdPaymentProof, int IdPayment);
 /// El archivo se valida por sus bytes, se guarda con un nombre opaco fuera de la base de datos y se registra. Si la base de datos lo
 /// rechaza, se borra. Si falla de otra forma no se sabe si llegó a registrarse: se deja, y la limpieza de huérfanos decide después.
 /// </summary>
-internal sealed class UploadProofHandler(DepositWriter writer, ProofFiles files, IClock clock)
+internal sealed class UploadProofHandler(DepositWriter writer, IProofStore proofs, IClock clock)
     : ICommandHandler<UploadProofCommand, ProofStoredResponse>
 {
     public async Task<Result<ProofStoredResponse>> HandleAsync(UploadProofCommand command, CancellationToken cancellationToken)
@@ -47,7 +47,7 @@ internal sealed class UploadProofHandler(DepositWriter writer, ProofFiles files,
 
         var now = clock.UtcNow.UtcDateTime;
         now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMillisecond));
-        var key = await files.SaveAsync(command.Content, cancellationToken);
+        var key = await proofs.SaveAsync(command.Content, cancellationToken);
         var registered = await writer.RegisterAsync(
             new NewProof(
                 command.UserId, open.Value, ProofRules.SafeFileName(command.FileName), key, mimeType, command.Content.Length,
@@ -57,7 +57,8 @@ internal sealed class UploadProofHandler(DepositWriter writer, ProofFiles files,
             cancellationToken);
         if (!registered.IsSuccess)
         {
-            files.Remove(key);
+            // Aunque quien subió ya se haya ido: el rechazo está decidido
+            await proofs.RemoveAsync(key, CancellationToken.None);
             return Result.Failure<ProofStoredResponse>(registered.Error);
         }
 

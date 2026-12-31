@@ -46,3 +46,4 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0043](0043-revocable-access-tokens.md) | Revocable access tokens | Accepted |
 | [0044](0044-payment-kinds-as-strategies.md) | One strategy per payment kind | Accepted |
 | [0045](0045-migration-runner-in-dotnet.md) | The migration runner is a .NET console tool | Accepted |
+| [0046](0046-payment-proofs-in-s3-compatible-storage.md) | Payment proofs can live in S3-compatible storage | Accepted |

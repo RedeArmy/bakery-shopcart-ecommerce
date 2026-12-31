@@ -70,7 +70,7 @@ public static class PaymentsModule
         services.AddSingleton<CardReconciliation>();
         services.AddHostedService(provider => provider.GetRequiredService<CardReconciliation>());
         services.AddScoped<ICommandHandler<CreateCardCheckoutCommand, CardCheckoutResponse>, CreateCardCheckoutHandler>();
-        services.AddSingleton<ProofFiles>();
+        services.AddSingleton(provider => ProofStorage.From(provider.GetRequiredService<IConfiguration>()));
         services.AddScoped<DepositWriter>();
         services.AddScoped<ICommandHandler<CreateDepositAttemptCommand, DepositAttemptResponse>, CreateDepositAttemptHandler>();
         services.AddScoped<ICommandHandler<UploadProofCommand, ProofStoredResponse>, UploadProofHandler>();
@@ -101,6 +101,8 @@ public static class PaymentsModule
     {
         // Se lee al arrancar: una tarjeta encendida a medias detiene el host en lugar de fallar en el primer pedido
         _ = routes.ServiceProvider.GetRequiredService<CardSettings>();
+        // Y el almacén de comprobantes, por lo mismo
+        _ = routes.ServiceProvider.GetRequiredService<IProofStore>();
 
         var administration = routes
             .NewVersionedApi("PaymentMethods")

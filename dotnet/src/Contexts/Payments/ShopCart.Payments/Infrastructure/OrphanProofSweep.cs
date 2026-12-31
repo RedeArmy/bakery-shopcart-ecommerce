@@ -14,7 +14,7 @@ namespace ShopCart.Payments.Infrastructure;
 /// nadie y guarda datos bancarios.
 /// </summary>
 internal sealed partial class OrphanProofSweep(
-    IServiceScopeFactory scopes, ProofFiles files, IClock clock, IConfiguration configuration, ILogger<OrphanProofSweep> log)
+    IServiceScopeFactory scopes, IProofStore proofs, IClock clock, IConfiguration configuration, ILogger<OrphanProofSweep> log)
     : PurgeJob(configuration, log)
 {
     // Claves que se preguntan de una vez a la base de datos
@@ -41,7 +41,8 @@ internal sealed partial class OrphanProofSweep(
         await using var scope = scopes.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
         var orphans = new List<string>();
-        foreach (var keys in files.KeysOlderThan(clock.UtcNow.UtcDateTime - Grace).Chunk(BatchSize))
+        var stored = await proofs.KeysOlderThanAsync(clock.UtcNow.UtcDateTime - Grace, cancellationToken);
+        foreach (var keys in stored.Chunk(BatchSize))
         {
             var json = JsonSerializer.Serialize(keys);
             var recorded = await database.Database.SqlQuery<string>($"""
@@ -60,7 +61,7 @@ internal sealed partial class OrphanProofSweep(
 
         foreach (var key in orphans)
         {
-            files.Remove(key);
+            await proofs.RemoveAsync(key, cancellationToken);
         }
 
         if (orphans.Count > 0)
@@ -74,6 +75,6 @@ internal sealed partial class OrphanProofSweep(
     private static partial void Removed(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Error,
-        Message = "{Count} payment proofs have no record and none was removed; check that the database matches the volume")]
+        Message = "{Count} payment proofs have no record and none was removed; check that the database matches the store")]
     private static partial void TooMany(ILogger logger, int count);
 }

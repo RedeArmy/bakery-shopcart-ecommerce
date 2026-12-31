@@ -51,14 +51,14 @@ Each critical flow is walked with STRIDE (spoofing, tampering, repudiation, info
                   │                      │   ▲ webhook from Recurrente (planned)
                   └──────────┬───────────┘   │
                              ▼               │
-                       SQL Server  ◄── private volume for payment proofs
+                       SQL Server  ◄── private volume or bucket for payment proofs
 ```
 
 1. **Browser to edge.** Everything the browser sends is untrusted. TLS ends in front of nginx; this repository does not configure it, so HSTS and certificate handling belong to the deployment (G-06). The edge does enforce a content policy and sends a `Permissions-Policy`.
 2. **nginx to the backends.** nginx replaces `X-Forwarded-For` with the address it sees, so the client cannot forge it. Both backends trust exactly one hop. The backends are not published on their own ports.
 3. **Backend to database.** The backends connect as `shopcart_app`, with the roles `shopcart_reader` and `shopcart_writer`. The writer role cannot write what the schema forbids: views with `WITH CHECK OPTION` restrict what a registration or a guest account can insert.
 4. **Recurrente to Express (planned).** An outside system will call in; the only authentication will be the Svix signature.
-5. **Files.** Proofs are written to a private volume, never to a static directory.
+5. **Files.** Proofs are written to a private volume or, when configured, to a private bucket of an outside provider ([ADR-0046](../adr/0046-payment-proofs-in-s3-compatible-storage.md)), never to a static directory. The bucket keys reach every file of that project, so they are secrets of the deployment and nothing else is kept there.
 
 ## Flow 1 · Sign-in, sessions and guest accounts
 
@@ -103,7 +103,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | 3.1 | **S** A forged "payment succeeded" webhook | Not built. The design requires the Svix signature (HMAC-SHA256 over id, timestamp and body) checked in constant time against the raw body, before any state change | Planned (G-14) | High |
 | 3.2 | **T** Replaying a real webhook | Not built. The design requires a five-minute timestamp tolerance and storing the event id so a repeat changes nothing | Planned (G-14) | Medium |
 | 3.3 | **T** Paying less than the total, or paying twice | The amount is compared with the order total on the server; a payment moves through a state machine and the ledger only appends | Covered | High |
-| 3.4 | **T** Uploading a malicious file as a proof | Size limit, real type from the first bytes, a random storage name, a private volume, download only through the API with `nosniff` and `CSP: sandbox` (the panel shows the download from a `blob:` address, where the checked type is the protection); files that no payment uses are swept (ADR-0018) | Covered | Medium |
+| 3.4 | **T** Uploading a malicious file as a proof | Size limit, real type from the first bytes, a random storage name, a private volume or bucket, download only through the API with `nosniff` and `CSP: sandbox` (the panel shows the download from a `blob:` address, where the checked type is the protection); files that no payment uses are swept (ADR-0018) | Covered | Medium |
 | 3.5 | **T** Reusing the same proof or bank reference on two orders | SHA-256 of the file and a unique live bank reference | Covered | Medium |
 | 3.6 | **I** Reading another customer's proof | Owner, operator or administrator only; others get 404 | Covered | High |
 | 3.7 | **R** Staff approves a deposit and later denies it | The deposit stores the reviewer and the time of the review, and a rejection stores its reason. The review does not write to the audit log, so it has no previous and new value | Partial (G-16) | Medium |

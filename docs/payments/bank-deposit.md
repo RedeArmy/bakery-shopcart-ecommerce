@@ -26,7 +26,7 @@ The sequence diagram is in the [high-level design](../architecture/02-hld.md#ban
 
 ## Proof upload security
 
-Size limit 5 MB, validation by magic bytes (JPEG, PNG, PDF), opaque UUID storage key, private volume, authenticated download with `nosniff` and `Content-Security-Policy: sandbox`, removal of the file if the database refuses it, and a sweep of the orphans. Details in [security](../architecture/05-security.md#payment-proof-uploads) and [ADR-0018](../adr/0018-storage-of-payment-proofs.md). A human decides whether the content is genuine.
+Size limit 5 MB, validation by magic bytes (JPEG, PNG, PDF), opaque UUID storage key, private volume or private S3-compatible bucket, authenticated download with `nosniff` and `Content-Security-Policy: sandbox`, removal of the file if the database refuses it, and a sweep of the orphans. Details in [security](../architecture/05-security.md#payment-proof-uploads) and [ADR-0018](../adr/0018-storage-of-payment-proofs.md). A human decides whether the content is genuine.
 
 ## Review queue
 

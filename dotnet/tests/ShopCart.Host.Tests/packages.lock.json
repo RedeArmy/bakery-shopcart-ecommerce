@@ -88,6 +88,11 @@
           "Asp.Versioning.Http": "10.2.1"
         }
       },
+      "AWSSDK.Extensions.Numerics": {
+        "type": "Transitive",
+        "resolved": "4.1.100",
+        "contentHash": "NrBfkUSdDNYI3HmFqPiK0RDVbEnTaXiu29JIPUCqftLhLxaFAy1DaZCzSMQeMSYPI22u+C6mUW6GVOSp7L+lRA=="
+      },
       "BouncyCastle.Cryptography": {
         "type": "Transitive",
         "resolved": "2.7.0",
@@ -710,6 +715,11 @@
           "Microsoft.IdentityModel.Tokens": "8.19.2"
         }
       },
+      "System.IO.Hashing": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "U+Bv2qCYt6eONi+arSP0QIp4uTO6os6uceBsqiAwruZ+Wo2HrRhO/0tj38M9URJtS+4DhAtT3ka2TGNFYsnhyQ=="
+      },
       "System.Management": {
         "type": "Transitive",
         "resolved": "6.0.1",
@@ -945,6 +955,7 @@
       "shopcart.payments": {
         "type": "Project",
         "dependencies": {
+          "AWSSDK.S3": "[4.1.100.3, )",
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
           "ShopCart.PersistenceKernel": "[0.1.0, )",
@@ -1017,6 +1028,25 @@
           "Asp.Versioning.Mvc.ApiExplorer": "10.2.1",
           "Microsoft.AspNetCore.OpenApi": "10.0.10",
           "Microsoft.OpenApi": "[2.7.5, 3.0.0)"
+        }
+      },
+      "AWSSDK.Core": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.100.5, )",
+        "resolved": "4.1.100.5",
+        "contentHash": "SApw67FNdAZiCG9+99bLpP07sLWsnC8W4e7ddpO8f8GB37E2rRy8BBpStlTZK9EVSG0dwtBmiRvKAN2d1UsQGQ==",
+        "dependencies": {
+          "AWSSDK.Extensions.Numerics": "[4.1.100, 5.0.0)",
+          "System.IO.Hashing": "11.0.0"
+        }
+      },
+      "AWSSDK.S3": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.100.3, )",
+        "resolved": "4.1.100.3",
+        "contentHash": "ZfZ+0VtKJdUB2FR9xDuiRBJXnTOhbtdwUNUCTNxainIWvirQ60Zgq32KKOzDUhhIvfB0p2QZuNwMuL2viewfPw==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.100.4, 5.0.0)"
         }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {

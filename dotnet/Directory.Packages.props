@@ -33,6 +33,12 @@
     <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Storage">
+    <!-- Cliente de la interfaz S3: los comprobantes en Supabase Storage, o en cualquier almacén compatible -->
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.3" />
+    <PackageVersion Include="AWSSDK.Core" Version="4.1.100.5" />
+  </ItemGroup>
+
   <ItemGroup Label="Analysis">
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
   </ItemGroup>
