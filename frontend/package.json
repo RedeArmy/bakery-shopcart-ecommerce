@@ -16,8 +16,8 @@
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.1",
     "@fontsource-variable/inter": "^5.3.1",
-    "@hookform/resolvers": "^7.0.29",
-    "@tanstack/react-query": "^5.108.10",
+    "@hookform/resolvers": "^7.0.36",
+    "@tanstack/react-query": "^5.109.0",
     "i18next": "^26.7.2",
     "openapi-fetch": "^0.17.0",
     "react": "^18.3.1",
