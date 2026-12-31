@@ -42,6 +42,11 @@ All configuration comes from environment variables, read by each service at star
 | `CART_CREATIONS_PER_HOUR` | `60` | Carts that visitors of one address may open per hour, shared by the replicas of the .NET API (1 to 10 000) |
 | `CASH_ORDERS_PER_ADDRESS_PER_DAY` | `10` | Cash orders that one address may try per day, refused ones included, shared by the replicas (1 to 10 000). Each person also has at most `MaxOpenCashOrders` unpaid ones |
 | `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores, serves and sweeps them |
+| `PAYMENT_PROOFS_S3_ENDPOINT` | empty | S3-compatible storage for proofs instead of the directory ([ADR-0046](../adr/0046-payment-proofs-in-s3-compatible-storage.md)). Supabase: `https://<project_ref>.storage.supabase.co/storage/v1/s3`. `https` outside the machine itself |
+| `PAYMENT_PROOFS_S3_REGION` | empty | Region of the storage, as its S3 settings page shows it |
+| `PAYMENT_PROOFS_S3_BUCKET` | empty | A private bucket used by this environment only |
+| `PAYMENT_PROOFS_S3_ACCESS_KEY_ID` | empty | Secret. Access key of the storage |
+| `PAYMENT_PROOFS_S3_SECRET_ACCESS_KEY` | empty | Secret. The five `PAYMENT_PROOFS_S3_*` values go together: with only some, the API does not start |
 | `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB), read by the .NET backend; it can only lower the 5 MB of the column |
 | `CARD_PAYMENTS_ENABLED` | `false` | Offers the card (ADR-0042). The .NET backend does not start if it is `true` without a complete provider |
 | `CARD_PAYMENTS_PROVIDER` | blank | `Simulator` (charges nothing) or `Recurrente` |

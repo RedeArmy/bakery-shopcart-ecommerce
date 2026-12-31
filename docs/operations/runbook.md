@@ -145,9 +145,18 @@ COMMIT;
 
 `proofs-init` runs before the .NET API and gives the volume to the user of the .NET image (1654), including the files stored before the upload moved there. A backup restored into the volume needs the same owner: start the stack again, or run `docker compose run --rm proofs-init`.
 
+### Payment proofs in Supabase Storage
+
+1. Create a project that holds nothing but the proofs, and in it a bucket that is **not** public.
+2. In the storage settings, turn on the S3 connection and create an access key. Note the endpoint and the region shown there.
+3. Set the five `PAYMENT_PROOFS_S3_*` values ([reference](configuration-reference.md)) as secrets of the deployment and restart the API.
+4. Upload a proof from a test order, open it from the panel and check that the object appears in the bucket.
+
+One bucket serves one environment: the orphan sweep of another environment would remove its files. The free plan takes no backups of the files, and a project without activity for a week is paused: uploads and downloads fail until it is resumed. To move a deployment from the volume to a bucket, copy the files first, keeping each name.
+
 ### Orphan payment proofs
 
-The job `OrphanProofSweep` removes the stored files that no payment uses (ADR-0018). If it logs that there are too many, it has removed nothing: check that the database is the one that matches the proofs volume (for example after restoring a backup) before touching any file.
+The job `OrphanProofSweep` removes the stored files that no payment uses (ADR-0018). If it logs that there are too many, it has removed nothing: check that the database is the one that matches the proofs volume or bucket (for example after restoring a backup) before touching any file.
 
 ### Data retention
 
