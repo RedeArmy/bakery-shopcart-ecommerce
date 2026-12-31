@@ -5,6 +5,9 @@ namespace ShopCart.Migrator;
 /// <summary>Las variables con las que trabaja la herramienta y la carpeta <c>db</c> de donde lee los scripts.</summary>
 internal sealed record MigratorEnvironment(IReadOnlyDictionary<string, string> Variables, string ScriptsRoot)
 {
+    /// <summary>Solo para las pruebas, que no tienen un Azure SQL Database: recorren su camino sobre una base contenida.</summary>
+    public bool? AsAzureSqlDatabase { get; init; }
+
     /// <summary>
     /// Las variables del proceso más las del <c>.env</c> de la raíz del repositorio, que no pisan a las ya definidas. En la imagen no hay
     /// repositorio: <c>DB_SCRIPTS_ROOT</c> dice dónde están los scripts y no hay <c>.env</c>.

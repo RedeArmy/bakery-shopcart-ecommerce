@@ -9,6 +9,7 @@ internal static class SqlServer
     // 60 intentos de 2 segundos: cubren con margen el primer arranque del contenedor
     private const int ConnectAttempts = 60;
     private const int CommandTimeoutSeconds = 300;
+    private const int AzureSqlDatabaseEdition = 5;
     private static readonly TimeSpan ConnectDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan SettleConfirmation = TimeSpan.FromMilliseconds(1500);
 
@@ -51,6 +52,16 @@ internal static class SqlServer
         }
     }
 
+    /// <summary>
+    /// Azure SQL Database (edición 5) es una base suelta, no un servidor: no la crea la herramienta, no tiene registro de errores que
+    /// leer y la cuenta de la aplicación vive dentro de la base (ADR-0047).
+    /// </summary>
+    public static async Task<bool> IsAzureSqlDatabaseAsync(SqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = Command(connection, "SELECT CAST(SERVERPROPERTY('EngineEdition') AS INT);");
+        return await command.ExecuteScalarAsync(cancellationToken) is AzureSqlDatabaseEdition;
+    }
+
     public static SqlCommand Command(SqlConnection connection, string sql, SqlTransaction? transaction = null)
     {
 #pragma warning disable CA2100 // sentencias constantes o de los scripts del repositorio; los valores van como parámetros
@@ -79,7 +90,9 @@ internal static class SqlServer
     // Se da por asentado solo si dos lecturas separadas coinciden: una sola puede caer antes de que el registro anuncie el cambio
     private static async Task ConfirmSettledAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
-        if (await ReadStartupAsync(connection, cancellationToken) is not { } first)
+        // En Azure no hay primer arranque que esperar, y la sola mención de master.dbo.xp_readerrorlog ya falla
+        if (await IsAzureSqlDatabaseAsync(connection, cancellationToken)
+            || await ReadStartupAsync(connection, cancellationToken) is not { } first)
         {
             return;
         }

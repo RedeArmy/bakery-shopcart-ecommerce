@@ -26,7 +26,7 @@ internal static class MigratorCli
             var settings = MigratorSettings.From(environment.Variables);
             return command switch
             {
-                "migrate" => await MigrateAsync(settings, environment.ScriptsRoot, output, cancellationToken),
+                "migrate" => await MigrateAsync(settings, environment, output, cancellationToken),
                 "verify" => await VerifyAsync(settings, environment.ScriptsRoot, output, error, cancellationToken),
                 _ => await SeedAsync(settings, output, error, cancellationToken),
             };
@@ -44,12 +44,15 @@ internal static class MigratorCli
         }
     }
 
-    private static async Task<int> MigrateAsync(MigratorSettings settings, string root, TextWriter output, CancellationToken cancellationToken)
+    private static async Task<int> MigrateAsync(
+        MigratorSettings settings, MigratorEnvironment environment, TextWriter output, CancellationToken cancellationToken)
     {
-        var scripts = ScriptFile.Discover(root);
+        var scripts = ScriptFile.Discover(environment.ScriptsRoot);
+        bool azure;
         await using (var master = await SqlServer.ConnectAsync(settings, "master", output, cancellationToken))
         {
-            var options = await ProjectDatabase.PrepareAsync(master, settings.Database, cancellationToken);
+            azure = environment.AsAzureSqlDatabase ?? await SqlServer.IsAzureSqlDatabaseAsync(master, cancellationToken);
+            var options = await ProjectDatabase.PrepareAsync(master, settings.Database, azure, cancellationToken);
             if (options.Count > 0)
             {
                 await output.WriteLineAsync($"Database options applied: {string.Join(", ", options)}.");
@@ -71,8 +74,16 @@ internal static class MigratorCli
         // El login se alinea después de migrar: así ya existen los roles
         if (settings.AppLogin is { } login)
         {
-            await using var master = await SqlServer.ConnectAsync(settings, "master", output, cancellationToken);
-            await ProjectDatabase.ProvisionLoginAsync(master, database, login, cancellationToken);
+            if (azure)
+            {
+                await ProjectDatabase.ProvisionContainedUserAsync(database, login, cancellationToken);
+            }
+            else
+            {
+                await using var master = await SqlServer.ConnectAsync(settings, "master", output, cancellationToken);
+                await ProjectDatabase.ProvisionLoginAsync(master, database, login, cancellationToken);
+            }
+
             await output.WriteLineAsync($"Application login {login.User} is up to date.");
         }
 

@@ -22,7 +22,46 @@ internal static class ProjectDatabase
     ];
 
     /// <summary>Crea la base si falta y la deja con las opciones del sistema; devuelve las opciones que aplicó.</summary>
-    public static async Task<IReadOnlyList<string>> PrepareAsync(SqlConnection master, string name, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<string>> PrepareAsync(SqlConnection master, string name, bool azure, CancellationToken cancellationToken)
+    {
+        if (azure)
+        {
+            await RequireAsync(master, name, cancellationToken);
+        }
+        else
+        {
+            await CreateIfMissingAsync(master, name, cancellationToken);
+        }
+
+        var pending = await PendingOptionsAsync(master, name, cancellationToken);
+        foreach (var option in pending)
+        {
+            var clause = Options.Single(candidate => candidate.Name == option).Clause;
+            await using var alter = SqlServer.Command(master, $"""
+                DECLARE @statement NVARCHAR(500) = N'ALTER DATABASE ' + QUOTENAME(@name) + N' {clause};';
+                EXEC sys.sp_executesql @statement;
+                """).With("@name", SqlDbType.NVarChar, name, 128);
+            await alter.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return pending;
+    }
+
+    // En Azure la base se crea en el portal: un CREATE DATABASE sin objetivo de servicio la daría de pago
+    private static async Task RequireAsync(SqlConnection master, string name, CancellationToken cancellationToken)
+    {
+        await using var command = SqlServer.Command(master, "SELECT COUNT(*) FROM sys.databases WHERE name = @name;")
+            .With("@name", SqlDbType.NVarChar, name, 128);
+        if (await command.ExecuteScalarAsync(cancellationToken) is 0)
+        {
+            throw new MigrationException(
+                "DATABASE_MISSING",
+                $"{name} does not exist. In Azure SQL Database create it first, in the portal, with the collation {Collation}: the tool does "
+                + "not create it because it could not choose the free offer.");
+        }
+    }
+
+    private static async Task CreateIfMissingAsync(SqlConnection master, string name, CancellationToken cancellationToken)
     {
         try
         {
@@ -40,19 +79,6 @@ internal static class ProjectDatabase
                 $"SQL Server shut down while {name} was being created, which happens when the database is created before the server "
                 + "finishes its first start. Recreate the server (locally: docker compose down --volumes) and run the migrations again.");
         }
-
-        var pending = await PendingOptionsAsync(master, name, cancellationToken);
-        foreach (var option in pending)
-        {
-            var clause = Options.Single(candidate => candidate.Name == option).Clause;
-            await using var alter = SqlServer.Command(master, $"""
-                DECLARE @statement NVARCHAR(500) = N'ALTER DATABASE ' + QUOTENAME(@name) + N' {clause};';
-                EXEC sys.sp_executesql @statement;
-                """).With("@name", SqlDbType.NVarChar, name, 128);
-            await alter.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        return pending;
     }
 
     public static async Task<IReadOnlyList<string>> PendingOptionsAsync(SqlConnection connection, string name, CancellationToken cancellationToken)
@@ -97,9 +123,7 @@ internal static class ProjectDatabase
     }
 
     /// <summary>
-    /// Crea o actualiza el login de la aplicación en cada arranque: la contraseña de .env es la fuente de verdad. Lee y escribe tablas solo
-    /// por los roles <c>shopcart_reader</c> y <c>shopcart_writer</c>; el REVOKE retira de las bases existentes el EXECUTE de cuando había
-    /// procedimientos y los DENY de esquema antiguos, que vencen a los GRANT de los roles.
+    /// Crea o actualiza el login de la aplicación en cada arranque: la contraseña de .env es la fuente de verdad.
     /// </summary>
     public static async Task ProvisionLoginAsync(SqlConnection master, SqlConnection database, AppLogin login, CancellationToken cancellationToken)
     {
@@ -118,18 +142,54 @@ internal static class ProjectDatabase
             await server.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await using var user = SqlServer.Command(database, """
+        await using (var user = SqlServer.Command(database, """
+            DECLARE @statement NVARCHAR(MAX) = N'CREATE USER ' + QUOTENAME(@user) + N' FOR LOGIN ' + QUOTENAME(@user) + N';';
+            IF DATABASE_PRINCIPAL_ID(@user) IS NULL EXEC sys.sp_executesql @statement;
+            """).With("@user", SqlDbType.NVarChar, login.User, 128))
+        {
+            await user.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await GrantRolesAsync(database, login.User, cancellationToken);
+    }
+
+    /// <summary>
+    /// En Azure SQL Database la cuenta es un usuario contenido: su contraseña vive en la propia base y no hace falta un login en
+    /// <c>master</c> (ADR-0047).
+    /// </summary>
+    public static async Task ProvisionContainedUserAsync(SqlConnection database, AppLogin login, CancellationToken cancellationToken)
+    {
+        await using (var user = SqlServer.Command(database, """
+            DECLARE @quotedUser NVARCHAR(130) = QUOTENAME(@user);
+            DECLARE @quotedPassword NVARCHAR(260) = QUOTENAME(@password, '''');
+            DECLARE @statement NVARCHAR(MAX) = CASE
+              WHEN DATABASE_PRINCIPAL_ID(@user) IS NULL THEN N'CREATE USER ' ELSE N'ALTER USER '
+            END + @quotedUser + N' WITH PASSWORD = N' + @quotedPassword + N';';
+            EXEC sys.sp_executesql @statement;
+            """).With("@user", SqlDbType.NVarChar, login.User, 128).With("@password", SqlDbType.NVarChar, login.Password, 128))
+        {
+            await user.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await GrantRolesAsync(database, login.User, cancellationToken);
+    }
+
+    /// <summary>
+    /// La aplicación lee y escribe tablas solo por los roles <c>shopcart_reader</c> y <c>shopcart_writer</c>; el REVOKE retira de las
+    /// bases existentes el EXECUTE de cuando había procedimientos y los DENY de esquema antiguos, que vencen a los GRANT de los roles.
+    /// </summary>
+    private static async Task GrantRolesAsync(SqlConnection database, string name, CancellationToken cancellationToken)
+    {
+        await using var command = SqlServer.Command(database, """
             DECLARE @quotedUser NVARCHAR(130) = QUOTENAME(@user);
             DECLARE @statement NVARCHAR(MAX) = N'';
-            IF DATABASE_PRINCIPAL_ID(@user) IS NULL
-              SET @statement += N'CREATE USER ' + @quotedUser + N' FOR LOGIN ' + @quotedUser + N';';
             IF DATABASE_PRINCIPAL_ID(N'shopcart_reader') IS NOT NULL
               SET @statement += N'ALTER ROLE shopcart_reader ADD MEMBER ' + @quotedUser + N';';
             IF DATABASE_PRINCIPAL_ID(N'shopcart_writer') IS NOT NULL
               SET @statement += N'ALTER ROLE shopcart_writer ADD MEMBER ' + @quotedUser + N';';
             SET @statement += N'REVOKE EXECUTE, SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo FROM ' + @quotedUser + N';';
             EXEC sys.sp_executesql @statement;
-            """).With("@user", SqlDbType.NVarChar, login.User, 128);
-        await user.ExecuteNonQueryAsync(cancellationToken);
+            """).With("@user", SqlDbType.NVarChar, name, 128);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

@@ -9,11 +9,12 @@ public sealed class MigratorCliTests(MigratorServer server)
 
     private sealed record Run(int Exit, string Output, string Error);
 
-    private static async Task<Run> RunAsync(string command, IReadOnlyDictionary<string, string> variables, string? scripts = null)
+    private static async Task<Run> RunAsync(
+        string command, IReadOnlyDictionary<string, string> variables, string? scripts = null, bool? azure = null)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var environment = new MigratorEnvironment(variables, scripts ?? Repository.File("db"));
+        var environment = new MigratorEnvironment(variables, scripts ?? Repository.File("db")) { AsAzureSqlDatabase = azure };
         var exit = await MigratorCli.RunAsync([command], environment, output, error, Cancel);
         return new Run(exit, output.ToString(), error.ToString());
     }
@@ -62,6 +63,46 @@ public sealed class MigratorCliTests(MigratorServer server)
         (await read.ExecuteScalarAsync(Cancel)).ShouldBe(60);
         await using var alter = new SqlCommand("CREATE TABLE dbo.Intrusion (Id INT);", application);
         await Should.ThrowAsync<SqlException>(() => alter.ExecuteNonQueryAsync(Cancel));
+    }
+
+    // No hay un Azure SQL Database que probar: su camino se recorre sobre una base contenida, que admite los mismos usuarios
+    [Fact]
+    public async Task In_azure_the_application_account_lives_inside_the_database_and_its_password_can_be_rotated()
+    {
+        var database = server.NewDatabaseName();
+        await ScalarAsync<int>("master", "EXEC sys.sp_configure N'contained database authentication', 1; RECONFIGURE; SELECT 1;");
+        await ScalarAsync<int>(
+            "master", $"CREATE DATABASE [{database}] CONTAINMENT = PARTIAL COLLATE Latin1_General_100_CI_AS_SC; SELECT 1;");
+        var variables = server.VariablesFor(database);
+        var user = variables["DB_APP_USER"] = $"app_{database}";
+        variables["DB_APP_PASSWORD"] = "First-'password]-1";
+
+        var first = await RunAsync("migrate", variables, azure: true);
+        var changed = new Dictionary<string, string>(variables) { ["DB_APP_PASSWORD"] = "Second-password-2" };
+        var rotated = await RunAsync("migrate", changed, azure: true);
+
+        first.Exit.ShouldBe(MigratorCli.Ok, first.Error);
+        rotated.Exit.ShouldBe(MigratorCli.Ok, rotated.Error);
+        (await ScalarAsync<int>("master", $"SELECT COUNT(*) FROM sys.server_principals WHERE name = N'{user}';")).ShouldBe(0);
+
+        await using var application = new SqlConnection(server.ConnectionString(database, user, changed["DB_APP_PASSWORD"]));
+        await application.OpenAsync(Cancel);
+        await using var read = new SqlCommand("SELECT COUNT(*) FROM dbo.Products;", application);
+        (await read.ExecuteScalarAsync(Cancel)).ShouldBe(0);
+        await using var alter = new SqlCommand("CREATE TABLE dbo.Intrusion (Id INT);", application);
+        await Should.ThrowAsync<SqlException>(() => alter.ExecuteNonQueryAsync(Cancel));
+    }
+
+    [Fact]
+    public async Task In_azure_a_missing_database_is_reported_and_not_created()
+    {
+        var database = server.NewDatabaseName();
+
+        var migrated = await RunAsync("migrate", server.VariablesFor(database), azure: true);
+
+        migrated.Exit.ShouldBe(MigratorCli.ProblemsFound, migrated.Output);
+        migrated.Error.ShouldContain("DATABASE_MISSING");
+        (await ScalarAsync<int>("master", $"SELECT COUNT(*) FROM sys.databases WHERE name = N'{database}';")).ShouldBe(0);
     }
 
     // El ejecutor daba EXECUTE sobre el esquema cuando había procedimientos: una base ya creada lo conserva hasta que se revoca
