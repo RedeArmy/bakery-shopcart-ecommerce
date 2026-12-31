@@ -7,7 +7,7 @@ All configuration comes from environment variables, read by each service at star
 | `MSSQL_SA_PASSWORD` | generated | Password of the `sa` user in the SQL Server container |
 | `MIGRATION_HOST` | `DB_HOST` | Host the migrator connects to; set it to `localhost` when running from the host, because `DB_HOST` in `.env` is the compose service name |
 | `MIGRATION_PORT` | `DB_PORT` | Port the migrator connects to |
-| `MIGRATION_USER` | `sa` | Login with DDL permissions used by the migrator |
+| `MIGRATION_USER` | `sa` | Login with DDL permissions used by the migrator; in Azure SQL Database, the administrator of the server |
 | `MIGRATION_PASSWORD` | `MSSQL_SA_PASSWORD` | Password of the migration login |
 | `DB_SCRIPTS_ROOT` | `db` | Folder with `migrations`, `objects` and `seed` (tests point it at fixtures) |
 | `SQL_TEST_PASSWORD` | `MSSQL_SA_PASSWORD` | Password of the `sa` user of the throwaway tSQLt server (`CI_SA_PASSWORD` in CI) |
@@ -20,7 +20,7 @@ All configuration comes from environment variables, read by each service at star
 | `DB_PORT` | `1433` | Database port |
 | `DB_NAME` | `ShopCart` | Database name |
 | `DB_TRUST_SERVER_CERTIFICATE` | blank | Whether to trust the server certificate. The .NET API does only with `true`, which `docker-compose.yml` sets for the self-signed certificate of its database; the migration runner does unless it is `false`. Set `false` against a server with a real certificate |
-| `DB_APP_USER` | `shopcart_app` | Application login: only what the migrations grant |
+| `DB_APP_USER` | `shopcart_app` | Application account (a login, or a user of the database in Azure SQL Database): only what the migrations grant |
 | `DB_APP_PASSWORD` | generated | Application login password |
 | `DB_MAX_POOL_SIZE` | `50` | Connections each replica of the .NET API may open. The server receives the sum over every replica, which must stay under the SQL Server connection limit |
 | `DB_COMMAND_TIMEOUT_SECONDS` | `15` | How long a .NET query may run before it fails. A deadlock, a lock timeout or this timeout answers 503 `SERVICE_BUSY` with `Retry-After` |
