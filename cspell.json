@@ -190,6 +190,8 @@
     "healthz",
     "Pentandra",
     "Recurrente",
+    "Supabase",
+    "AWSSDK",
     "Svix",
     "whsec",
     "tSQLt",

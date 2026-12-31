@@ -3,13 +3,16 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Shouldly;
 
 namespace ShopCart.Host.Tests;
 
 /// <summary>Las escrituras del cliente sobre su depósito: el intento, la subida del comprobante y sus descargas.</summary>
 [Trait("Category", "Database")]
-public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClassFixture<ShopCartDatabaseFixture>, IAsyncLifetime
+public sealed class PaymentWritesTests(ShopCartDatabaseFixture database, S3Server storage)
+    : IClassFixture<ShopCartDatabaseFixture>, IClassFixture<S3Server>, IAsyncLifetime
 {
     private static readonly FixedClock Clock = new(new DateTimeOffset(2026, 3, 2, 9, 5, 0, TimeSpan.Zero));
 
@@ -35,6 +38,9 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClas
         DELETE FROM dbo.BankAccounts WHERE HolderName = N'Depositos de prueba';
         DROP TRIGGER IF EXISTS dbo.TR_Prueba_FalloAlRegistrar;
         """;
+
+    // Solo la prueba del almacén S3 usa otro Host que el compartido
+    private WebApplicationFactory<Program>? _host;
 
     private int _customer;
     private int _other;
@@ -337,6 +343,33 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClas
     }
 
     [Fact]
+    public async Task Stores_and_serves_a_proof_from_an_s3_bucket_without_writing_to_disk()
+    {
+        using var root = new DatabaseApiFactory(database.ConnectionString);
+        var settings = await storage.CreateBucketAsync();
+        using var host = _host = root.WithWebHostBuilder(builder =>
+        {
+            foreach (var (name, value) in settings)
+            {
+                builder.UseSetting(name, value);
+            }
+        });
+        var onDisk = Directory.Exists(database.ProofsDirectory) ? Directory.GetFiles(database.ProofsDirectory).Length : 0;
+        var content = Png();
+
+        var uploaded = await UploadAsync(_order, content, "DEP-REF-S3");
+
+        uploaded.Status.ShouldBe(HttpStatusCode.Created);
+        var proof = uploaded.Body!["idPaymentProof"]!.GetValue<int>();
+        using var response = await DownloadAsync($"/api/v1/orders/{_order}/payment/proofs/{proof}", Token(_customer, "Customer"));
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.ShouldBe("image/png");
+        response.Headers.GetValues("Content-Security-Policy").Single().ShouldBe("sandbox");
+        (await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).ShouldBe(content);
+        (Directory.Exists(database.ProofsDirectory) ? Directory.GetFiles(database.ProofsDirectory).Length : 0).ShouldBe(onDisk);
+    }
+
+    [Fact]
     public async Task Opens_another_attempt_after_a_rejection_and_only_one_at_a_time()
     {
         var path = $"/api/v1/orders/{_order}/payment/attempts";
@@ -477,7 +510,7 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClas
         int order, byte[] content, string reference, string date = "2026-03-01", string amount = "200.00", string name = "recibo.png",
         int? user = null, string? key = null, string? account = null)
     {
-        using var client = database.CreateClient(clock: Clock);
+        using var client = CreateClient();
         using var form = new MultipartFormDataContent
         {
             { new StringContent(reference), "referenceNumber" },
@@ -503,9 +536,11 @@ public sealed class PaymentWritesTests(ShopCartDatabaseFixture database) : IClas
             response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text), response.Headers.Contains("Idempotent-Replayed"), null);
     }
 
+    private HttpClient CreateClient() => _host?.CreateClient() ?? database.CreateClient(clock: Clock);
+
     private async Task<HttpResponseMessage> DownloadAsync(string path, string token)
     {
-        using var client = database.CreateClient(clock: Clock);
+        using var client = CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
