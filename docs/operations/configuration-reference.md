@@ -54,6 +54,7 @@ All configuration comes from environment variables, read by each service at star
 | `PRODUCT_IMAGES_DIR` | `/data/product-images` | Directory for the product photos (named volume) ([ADR-0052](../adr/0052-product-photos.md)) |
 | `PRODUCT_IMAGES_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | empty | The photos in an S3-compatible bucket instead, apart from the one of the proofs. The five go together; the keys are secrets. A disk does not survive a restart on Azure Container Apps |
 | `PRODUCT_IMAGE_MAX_BYTES` | `1572864` | Largest size of one of the three files of a photo; it can only lower the limit |
+| `PRODUCT_VIDEO_MAX_BYTES` | `20971520` | Largest size of a product video; it can only lower the limit. The videos are stored with the photos ([ADR-0053](../adr/0053-product-videos-and-gallery.md)) |
 | `MAIL_SMTP_HOST` | empty | Mail server for the notices ([ADR-0050](../adr/0050-notices-through-an-outbox.md)). Empty, the notices are discarded |
 | `MAIL_SMTP_PORT` | `587` | Port, with STARTTLS |
 | `MAIL_SMTP_USER`, `MAIL_SMTP_PASSWORD` | empty | Secrets. Both or neither |

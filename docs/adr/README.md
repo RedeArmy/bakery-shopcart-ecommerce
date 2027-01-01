@@ -53,3 +53,4 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0050](0050-notices-through-an-outbox.md) | Notices go out through an outbox | Accepted |
 | [0051](0051-password-recovery-and-email-verification.md) | Password recovery and email verification by single-use links | Accepted |
 | [0052](0052-product-photos.md) | Product photos resized by the browser | Accepted |
+| [0053](0053-product-videos-and-gallery.md) | Product videos and the gallery of the product page | Accepted |
