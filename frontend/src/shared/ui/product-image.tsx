@@ -14,6 +14,12 @@ const hash = (text: string): number => {
 // Las fotos subidas desde el panel tienen tres anchos; cualquier otra dirección se usa tal cual
 const UPLOADED = /^(\/api\/v1\/catalogue\/images\/[0-9a-f-]{36})\/medium$/;
 
+/** El otro tamaño de una foto subida; una dirección que no es de las subidas se queda como está. */
+export const photoSize = (url: string, size: 'small' | 'medium' | 'large'): string => {
+  const base = UPLOADED.exec(url)?.[1];
+  return base === undefined ? url : `${base}/${size}`;
+};
+
 const responsive = (url: string): string | undefined => {
   const base = UPLOADED.exec(url)?.[1];
   return base === undefined

@@ -14,6 +14,8 @@ import { AccountRequired } from '../../cart/components/account-required';
 import { AddToCart } from '../../cart/components/add-to-cart';
 import { useProduct } from '../hooks/use-catalogue-queries';
 import { stockState } from '../model/catalogue-query';
+import { mediaOf } from '../model/gallery';
+import { ProductGallery } from '../components/product-gallery';
 
 type Variant = components['schemas']['Variant'];
 
@@ -152,25 +154,27 @@ export function ProductPage() {
 
   const item = product.data;
   const variant = item.variants.find((candidate) => candidate.idVariant === selected);
-  const primary = item.images?.find((image) => image.isPrimary) ?? item.images?.[0];
+  const media = mediaOf(item);
 
   return (
     <article className="grid gap-8 md:grid-cols-2 md:gap-12">
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <Link
           to="/catalogue"
           className="text-xs font-semibold uppercase tracking-widest text-stone-600 hover:text-accent"
         >
           ← {t('product.back')}
         </Link>
-        <ProductImage
-          url={primary?.url}
-          name={item.name}
-          category={item.categoryName}
-          alt={primary?.altText ?? null}
-          sizes="(min-width: 768px) 50vw, 100vw"
-          className="md:aspect-square"
-        />
+        {media.length > 0 ? (
+          <ProductGallery key={item.idProduct} media={media} />
+        ) : (
+          <ProductImage
+            url={null}
+            name={item.name}
+            category={item.categoryName}
+            className="md:aspect-square"
+          />
+        )}
       </div>
 
       <div className="space-y-6">

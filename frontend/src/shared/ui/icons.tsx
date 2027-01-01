@@ -63,6 +63,24 @@ export const CakeIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
   </Icon>
 );
 
+export const ChevronLeftIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
+  <Icon {...props}>
+    <path d="M15 6l-6 6 6 6" />
+  </Icon>
+);
+
+export const ChevronRightIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
+  <Icon {...props}>
+    <path d="M9 6l6 6-6 6" />
+  </Icon>
+);
+
+export const PlayIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
+  <Icon {...props}>
+    <path d="M8 5l11 7-11 7z" />
+  </Icon>
+);
+
 export const ChevronDownIcon = (props: Readonly<SVGProps<SVGSVGElement>>) => (
   <Icon {...props}>
     <path d="M6 9l6 6 6-6" />
