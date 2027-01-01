@@ -71,8 +71,9 @@ export const ALLOWED_TOKENS: ReadonlySet<string> = new Set([
   'authorization', // nombre de la cabecera HTTP tal como la expone Node.js (en minúsculas)
 ]);
 
-/** Frases de vocabulario CSS/Tailwind de terceros que se eliminan de la línea antes de analizarla. */
+/** Frases de vocabulario de terceros (CSS/Tailwind, Playwright) que se eliminan de la línea antes de analizarla. */
 export const ALLOWED_PHRASES: readonly string[] = [
+  'route.fulfill',
   'text-center',
   'items-center',
   'justify-center',
