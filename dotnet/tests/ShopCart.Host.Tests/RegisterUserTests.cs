@@ -165,7 +165,6 @@ public sealed class RegisterUserTests(ShopCartDatabaseFixture database) : IClass
     }
 
     [Theory]
-    [InlineData("UPDATE dbo.Users SET PasswordHash = N'x'")]
     [InlineData("UPDATE dbo.Users SET IDRole = 3")]
     [InlineData("DELETE FROM dbo.Users")]
     public async Task The_application_account_cannot_change_nor_delete_an_account(string statement) =>

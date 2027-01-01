@@ -107,6 +107,8 @@ builder.Services.AddSingleton<OutboxDispatcher>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<OutboxDispatcher>());
 builder.Services.AddSingleton<OutboxPurge>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<OutboxPurge>());
+builder.Services.AddSingleton<UserTokenPurge>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<UserTokenPurge>());
 builder.Services.AddAccessTokenAuthentication();
 
 // «live» no toca ninguna dependencia (reiniciar el contenedor no arregla una base caída); «ready» sí, y decide si la réplica recibe tráfico

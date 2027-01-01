@@ -96,3 +96,7 @@ internal sealed partial class OutboxDispatcher(
 /// <summary>Borra los avisos cerrados hace más de treinta días.</summary>
 internal sealed class OutboxPurge(IConfiguration configuration, ApplicationDatabase database, ShopCart.SharedKernel.IClock clock, ILogger<OutboxPurge> log)
     : ExpiredRowsPurge(configuration, database, clock, log, "DELETE TOP (@Batch) FROM dbo.VW_Purge_Outbox", "outbox messages");
+
+/// <summary>Borra los enlaces vencidos hace más de un día.</summary>
+internal sealed class UserTokenPurge(IConfiguration configuration, ApplicationDatabase database, ShopCart.SharedKernel.IClock clock, ILogger<UserTokenPurge> log)
+    : ExpiredRowsPurge(configuration, database, clock, log, "DELETE TOP (@Batch) FROM dbo.VW_Purge_UserTokens", "account links");

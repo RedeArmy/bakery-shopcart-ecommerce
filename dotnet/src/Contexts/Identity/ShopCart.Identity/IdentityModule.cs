@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Identity.Features;
+using ShopCart.Identity.Features.AccountRecovery;
 using ShopCart.Identity.Features.CreateAddress;
 using ShopCart.Identity.Features.CurrentUser;
 using ShopCart.Identity.Features.ListAddresses;
@@ -67,6 +68,8 @@ public static class IdentityModule
         services.AddSingleton<RefreshTokenPurge>();
         services.AddHostedService(provider => provider.GetRequiredService<RefreshTokenPurge>());
         services.AddScoped<SessionStore>();
+        services.AddScoped<AccountSecurityStore>();
+        services.AddScoped<AccountRecoveryService>();
         services.AddScoped<SecondFactorStore>();
         services.AddScoped<SecondFactorAccess>();
         services.AddSingleton<SecondFactorKeys>();
@@ -114,6 +117,7 @@ public static class IdentityModule
         CurrentUserEndpoint.Map(authentication);
         StartGuestEndpoint.Map(authentication);
         SetGuestContactEndpoint.Map(authentication);
+        AccountRecoveryEndpoints.Map(authentication);
 
         var addresses = routes
             .NewVersionedApi("Addresses")

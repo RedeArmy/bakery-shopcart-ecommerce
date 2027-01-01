@@ -32,6 +32,11 @@ internal sealed class MailComposer(MailSettings settings)
                 $"Se agregó o modificó una cuenta bancaria donde pagan los clientes. Si no fue usted, revísela cuanto antes:\n{settings.ShopUrl}/admin/bank-accounts{Signature}"))];
         }
 
+        if (kind is OutboxKinds.PasswordResetRequested or OutboxKinds.EmailVerificationRequested or OutboxKinds.PasswordChanged)
+        {
+            return await AccountMailAsync(connection, kind, reference, cancellationToken);
+        }
+
         var order = await OrderAsync(connection, reference, cancellationToken);
         if (order is null)
         {
@@ -66,6 +71,51 @@ internal sealed class MailComposer(MailSettings settings)
             default:
                 return [];
         }
+    }
+
+    // El valor del enlace nace aquí, al enviarlo: la bandeja no guarda secretos. Viaja en el fragmento, que no llega a ningún servidor
+    private async Task<IReadOnlyList<Mail>> AccountMailAsync(SqlConnection connection, string kind, int user, CancellationToken cancellationToken)
+    {
+        string? email;
+        await using (var command = new SqlCommand("SELECT Email FROM dbo.Users WHERE IDUser = @User AND IsActive = 1 AND IsGuest = 0", connection))
+        {
+            command.Parameters.AddWithValue("@User", user);
+            email = await command.ExecuteScalarAsync(cancellationToken) as string;
+        }
+
+        if (email is null)
+        {
+            return [];
+        }
+
+        switch (kind)
+        {
+            case OutboxKinds.PasswordResetRequested:
+                var reset = await IssueAsync(connection, user, OneTimeToken.PasswordReset, minutes: 60, cancellationToken);
+                return [new Mail(email, "Elija una contraseña nueva",
+                    $"Para elegir una contraseña nueva abra este enlace en la próxima hora:\n{settings.ShopUrl}/reset-password#token={reset}\n\nSi no lo pidió, ignore este correo.{Signature}")];
+            case OutboxKinds.EmailVerificationRequested:
+                var verify = await IssueAsync(connection, user, OneTimeToken.EmailVerification, minutes: 48 * 60, cancellationToken);
+                return [new Mail(email, "Confirme su correo",
+                    $"Confirme que este correo es suyo abriendo el enlace:\n{settings.ShopUrl}/verify-email#token={verify}\n\nSi no creó una cuenta, ignore este correo.{Signature}")];
+            default:
+                return [new Mail(email, "Su contraseña cambió",
+                    $"La contraseña de su cuenta acaba de cambiar. Si no fue usted, elija otra aquí:\n{settings.ShopUrl}/forgot-password{Signature}")];
+        }
+    }
+
+    private static async Task<string> IssueAsync(SqlConnection connection, int user, string purpose, int minutes, CancellationToken cancellationToken)
+    {
+        var token = OneTimeToken.Create();
+        await using var command = new SqlCommand(
+            "INSERT dbo.UserTokens (IDUser, Purpose, TokenHash, ExpiresAt) VALUES (@User, @Purpose, @Hash, DATEADD(MINUTE, @Minutes, SYSUTCDATETIME()))",
+            connection);
+        command.Parameters.AddWithValue("@User", user);
+        command.Parameters.AddWithValue("@Purpose", purpose);
+        command.Parameters.AddWithValue("@Hash", OneTimeToken.Hash(token));
+        command.Parameters.AddWithValue("@Minutes", minutes);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return token;
     }
 
     private sealed record OrderSummary(string Number, string Total, string Status, string? Email, string Name);

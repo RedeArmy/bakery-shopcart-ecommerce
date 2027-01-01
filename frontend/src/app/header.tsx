@@ -41,10 +41,15 @@ export function Header() {
   const account =
     hasAccount(session) && session.user !== null ? (
       <div className="flex items-center gap-2">
-        <span className="hidden items-center gap-2 text-sm text-stone-700 md:flex">
+        {/* El nombre lleva a la cuenta propia; en el teléfono queda el icono */}
+        <Link
+          to="/account"
+          className="flex min-h-11 items-center gap-2 text-sm text-stone-700 hover:underline"
+        >
           <UserIcon />
-          <span className="max-w-40 truncate">{session.user.fullName}</span>
-        </span>
+          <span className="sr-only">{t('account.title')}: </span>
+          <span className="hidden max-w-40 truncate md:inline">{session.user.fullName}</span>
+        </Link>
         <Button variant="ghost" className="whitespace-nowrap" onClick={signOut}>
           {t('nav.signOut')}
         </Button>

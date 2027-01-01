@@ -26,15 +26,23 @@ export const loginSchema = z.object({
   password: z.string().min(1, { error: 'auth.validation.passwordRequired' }),
 });
 
-export const registerSchema = z.object({
-  fullName,
-  email,
-  phone,
-  password: z
-    .string()
-    .min(10, { error: 'auth.validation.passwordShort' })
-    .max(128, { error: 'auth.validation.passwordLong' }),
+const newPassword = z
+  .string()
+  .min(10, { error: 'auth.validation.passwordShort' })
+  .max(128, { error: 'auth.validation.passwordLong' });
+
+export const registerSchema = z.object({ fullName, email, phone, password: newPassword });
+
+export const forgotSchema = z.object({ email });
+export const resetSchema = z.object({ password: newPassword });
+export const changeSchema = z.object({
+  currentPassword: z.string().min(1, { error: 'auth.validation.passwordRequired' }),
+  password: newPassword,
 });
+
+export type ForgotValues = z.infer<typeof forgotSchema>;
+export type ResetValues = z.infer<typeof resetSchema>;
+export type ChangeValues = z.infer<typeof changeSchema>;
 
 /** Datos de contacto del invitado: lo que pide el checkout antes de crear el pedido. */
 export const guestContactSchema = z.object({ fullName, email, phone });

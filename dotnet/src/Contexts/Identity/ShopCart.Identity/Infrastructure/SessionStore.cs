@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ShopCart.Identity.Infrastructure;
 
 /// <summary>Lo que hace falta de una cuenta para comprobar una contraseña.</summary>
-internal sealed record Credentials(int Id, string RoleName, string Email, string PasswordHash, string FullName, string? Phone, bool IsActive, DateTime? LockedUntil, int TokenVersion);
+internal sealed record Credentials(int Id, string RoleName, string Email, string PasswordHash, string FullName, string? Phone, bool IsActive, DateTime? LockedUntil, int TokenVersion, bool EmailVerified);
 
 /// <summary>El perfil de una cuenta: lo que muestra el contrato (<c>UserProfile</c>), sin el hash.</summary>
-internal sealed record ProfileRow(int Id, string RoleName, string Email, string FullName, string? Phone, bool IsActive, bool IsGuest, int TokenVersion);
+internal sealed record ProfileRow(int Id, string RoleName, string Email, string FullName, string? Phone, bool IsActive, bool IsGuest, int TokenVersion, bool EmailVerified = false);
 
 /// <summary>Un token de refresco guardado, tal como está ahora.</summary>
 internal sealed record StoredRefreshToken(long Id, int UserId, Guid Family, DateTime? RevokedAt, DateTime ExpiresAt);
@@ -30,7 +30,8 @@ internal sealed class SessionStore(SessionDbContext database)
     public async Task<Credentials?> FindCredentialsAsync(string email, CancellationToken cancellationToken) =>
         (await database.Database
             .SqlQuery<Credentials>($"""
-                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil, u.TokenVersion
+                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil, u.TokenVersion,
+                    CAST(CASE WHEN u.EmailVerifiedAt IS NULL THEN 0 ELSE 1 END AS BIT) AS EmailVerified
                 FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
                 WHERE u.Email = {email} AND u.IsGuest = 0
                 """)
@@ -39,7 +40,8 @@ internal sealed class SessionStore(SessionDbContext database)
     public async Task<Credentials?> FindCredentialsByIdAsync(int id, CancellationToken cancellationToken) =>
         (await database.Database
             .SqlQuery<Credentials>($"""
-                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil, u.TokenVersion
+                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName, u.Phone, u.IsActive, u.LockedUntil, u.TokenVersion,
+                    CAST(CASE WHEN u.EmailVerifiedAt IS NULL THEN 0 ELSE 1 END AS BIT) AS EmailVerified
                 FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
                 WHERE u.IDUser = {id} AND u.IsGuest = 0
                 """)
@@ -48,7 +50,8 @@ internal sealed class SessionStore(SessionDbContext database)
     public async Task<ProfileRow?> FindProfileAsync(int id, CancellationToken cancellationToken) =>
         (await database.Database
             .SqlQuery<ProfileRow>($"""
-                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.FullName, u.Phone, u.IsActive, u.IsGuest, u.TokenVersion
+                SELECT u.IDUser AS Id, r.Name AS RoleName, u.Email, u.FullName, u.Phone, u.IsActive, u.IsGuest, u.TokenVersion,
+                    CAST(CASE WHEN u.EmailVerifiedAt IS NULL THEN 0 ELSE 1 END AS BIT) AS EmailVerified
                 FROM dbo.Users AS u JOIN dbo.Roles AS r ON r.IDRole = u.IDRole
                 WHERE u.IDUser = {id}
                 """)

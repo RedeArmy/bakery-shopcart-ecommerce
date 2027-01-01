@@ -241,7 +241,6 @@ public sealed class UserStatusTests(ShopCartDatabaseFixture database) : IClassFi
 
     [Theory]
     [InlineData("UPDATE dbo.Users SET IDRole = 3 WHERE IDUser = 0")]
-    [InlineData("UPDATE dbo.Users SET PasswordHash = N'x' WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.Users SET Email = Email WHERE IDUser = 0")]
     [InlineData("DELETE FROM dbo.Users WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.RefreshTokens SET IDUser = IDUser WHERE IDUser = 0")]

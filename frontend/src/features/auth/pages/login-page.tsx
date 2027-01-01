@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError, errorMessage } from '../../../shared/api';
 import { auth, hasAccount, useSession } from '../../../shared/auth';
 import type { SessionUser } from '../../../shared/auth';
@@ -128,6 +128,9 @@ export function LoginPage() {
           error={fieldError(t, errors.password?.message)}
           {...register('password')}
         />
+        <Link to="/forgot-password" className="block text-sm text-accent hover:underline">
+          {t('account.forgotLink')}
+        </Link>
         <FormAlert message={formError} />
         <SubmitButton submitting={isSubmitting} label={t('auth.signInSubmit')} />
       </form>

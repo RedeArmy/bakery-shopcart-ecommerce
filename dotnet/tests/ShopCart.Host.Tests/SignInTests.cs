@@ -302,6 +302,8 @@ public sealed class SignInTests(ShopCartDatabaseFixture database) : IClassFixtur
 
     [Theory]
     [InlineData("SELECT PasswordHash, FailedAttempts FROM dbo.Users")]
+    // Recuperar y cambiar la contraseña (TD-42, V0081)
+    [InlineData("UPDATE dbo.Users SET PasswordHash = N'x', EmailVerifiedAt = NULL WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.Users SET FailedAttempts = FailedAttempts + 1, LockedUntil = NULL WHERE IDUser = 0")]
     [InlineData("SELECT IDRefreshToken, IDUser, IDFamily, TokenHash, ExpiresAt, RevokedAt, IDReplacedBy FROM dbo.RefreshTokens")]
     [InlineData("INSERT dbo.RefreshTokens (IDUser, IDFamily, TokenHash, ExpiresAt) SELECT 0, NEWID(), REPLICATE('a', 64), SYSUTCDATETIME() WHERE 1 = 0")]
@@ -310,7 +312,6 @@ public sealed class SignInTests(ShopCartDatabaseFixture database) : IClassFixtur
         (await database.AsApplicationAsync(statement)).ShouldBeNull();
 
     [Theory]
-    [InlineData("UPDATE dbo.Users SET PasswordHash = N'x' WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.Users SET IDRole = 3 WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.Users SET Email = Email WHERE IDUser = 0")]
     [InlineData("UPDATE dbo.RefreshTokens SET TokenHash = TokenHash WHERE IDRefreshToken = 0")]
