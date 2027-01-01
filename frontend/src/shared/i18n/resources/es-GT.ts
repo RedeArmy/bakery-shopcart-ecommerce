@@ -31,6 +31,7 @@ export const esGT = {
     bankAccounts: 'Cuentas bancarias',
     audit: 'Bitácora',
     users: 'Usuarios',
+    shopSettings: 'Ajustes',
     coupons: 'Cupones',
     refunds: 'Reembolsos',
     catalogueAdmin: 'Catálogos',
@@ -406,6 +407,30 @@ export const esGT = {
     leadTimeNote_one: 'Se prepara por encargo: pídalo con {{count}} día de anticipación.',
     leadTimeNote_other: 'Se prepara por encargo: pídalo con {{count}} días de anticipación.',
     sameDayNote: 'Se prepara por encargo y puede estar listo el mismo día.',
+  },
+  shopSettings: {
+    title: 'Ajustes de la tienda',
+    intro:
+      'El envío y los plazos de pago. Se aplican a los pedidos nuevos; los ya hechos conservan lo que se les ofreció.',
+    save: 'Guardar ajustes',
+    saved: 'Los ajustes se guardaron.',
+    amountHint: 'En quetzales, con dos decimales',
+    range: 'De {{min}} a {{max}}',
+    fields: {
+      shippingCost: 'Costo de envío',
+      freeShippingFrom: 'Envío gratis desde',
+      reservationMinutes: 'Minutos para pagar con tarjeta',
+      depositReservationHours: 'Horas para pagar con depósito',
+      minDepositHours: 'Horas mínimas para ofrecer depósito',
+      rejectionGraceHours: 'Horas de gracia tras rechazar un depósito',
+      maxDepositAttempts: 'Intentos de depósito',
+      maxDeliveryDaysAhead: 'Días de anticipación como máximo',
+      maxOpenCashOrders: 'Pedidos en efectivo sin pagar por persona',
+    },
+    validation: {
+      amount: 'Escriba un importe como 25.00, de 10000.00 como máximo.',
+      range: 'El número está fuera del rango permitido.',
+    },
   },
   branches: {
     title: 'Sucursales',

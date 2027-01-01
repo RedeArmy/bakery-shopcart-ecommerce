@@ -10,6 +10,8 @@ servers:
   - url: /
     description: Same origin as the web application (nginx proxies /api and /health)
 tags:
+  - name: Settings
+    description: Business settings that the administrator changes
   - name: Health
     description: Liveness and readiness probes
   - name: Security
@@ -254,6 +256,56 @@ paths:
           $ref: '#/components/responses/Conflict'
         '423':
           $ref: '#/components/responses/Locked'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/admin/shop-settings:
+    get:
+      tags:
+        - Settings
+      summary: Read the shipping cost and the payment deadlines
+      operationId: adminGetShopSettings
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The settings that the panel can change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags:
+        - Settings
+      summary: Change the shipping cost and the payment deadlines
+      description: Every field is required. Amounts are at most 10000.00. The change is written to the audit log.
+      operationId: adminUpdateShopSettings
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShopSettings'
+      responses:
+        '200':
+          description: The settings as they are now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/platform/client-errors:
@@ -3833,6 +3885,52 @@ components:
             type: integer
       content: *a4
   schemas:
+    ShopSettings:
+      type: object
+      required:
+        - shippingCost
+        - freeShippingFrom
+        - reservationMinutes
+        - depositReservationHours
+        - minDepositHours
+        - rejectionGraceHours
+        - maxDepositAttempts
+        - maxDeliveryDaysAhead
+        - maxOpenCashOrders
+      properties:
+        shippingCost:
+          type: string
+          description: Quetzales with two decimals
+        freeShippingFrom:
+          type: string
+        reservationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        depositReservationHours:
+          type: integer
+          minimum: 1
+          maximum: 168
+        minDepositHours:
+          type: integer
+          minimum: 1
+          maximum: 72
+        rejectionGraceHours:
+          type: integer
+          minimum: 1
+          maximum: 168
+        maxDepositAttempts:
+          type: integer
+          minimum: 1
+          maximum: 10
+        maxDeliveryDaysAhead:
+          type: integer
+          minimum: 1
+          maximum: 730
+        maxOpenCashOrders:
+          type: integer
+          minimum: 1
+          maximum: 100
     CspReport:
       type: object
       description: 'The report of `report-uri`, an object with a `csp-report` member. The fields are those of the CSP specification; only the directive, the blocked address, the document address, the disposition and the source file are read.'

@@ -133,6 +133,13 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'admin/settings',
+            lazy: async () => ({
+              Component: (await import('../features/shop-settings/pages/shop-settings-page'))
+                .ShopSettingsPage,
+            }),
+          },
+          {
             path: 'admin/bank-accounts',
             lazy: async () => ({
               Component: (await import('../features/bank-accounts/pages/bank-accounts-page'))
