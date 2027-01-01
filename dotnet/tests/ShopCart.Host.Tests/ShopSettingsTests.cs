@@ -28,10 +28,8 @@ public sealed class ShopSettingsTests(ShopCartDatabaseFixture database) : IClass
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private static JsonObject Body(string shipping = "30.00", int attempts = 4) => new()
+    private static JsonObject Body(int attempts = 4) => new()
     {
-        ["shippingCost"] = shipping,
-        ["freeShippingFrom"] = "400.00",
         ["reservationMinutes"] = 20,
         ["depositReservationHours"] = 48,
         ["minDepositHours"] = 3,
@@ -50,29 +48,28 @@ public sealed class ShopSettingsTests(ShopCartDatabaseFixture database) : IClass
         var reply = await PutAsync(Body());
 
         reply.Status.ShouldBe(HttpStatusCode.OK);
-        reply.Body!["shippingCost"]!.GetValue<string>().ShouldBe("30.00");
+        reply.Body!["reservationMinutes"]!.GetValue<int>().ShouldBe(20);
         OpenApiContract.Load().Check("PUT", Path, 200, reply.Body).ShouldBeEmpty();
-        var stored = await database.QueryAsync("SELECT SettingValue FROM dbo.Configuration WHERE SettingKey = N'ShippingCost'");
-        stored[0]["SettingValue"].ShouldBe("30.00");
+        var stored = await database.QueryAsync("SELECT SettingValue FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes'");
+        stored[0]["SettingValue"].ShouldBe("20");
         var read = await ApiClient.GetAsync(database, Path, Token);
         read.Body!["maxDepositAttempts"]!.GetValue<int>().ShouldBe(4);
         var audit = await database.QueryAsync("SELECT TOP (1) NewValue, IDUser FROM dbo.AuditLog WHERE EntityName = N'ShopSettings' ORDER BY IDAuditLog DESC");
         audit[0]["IDUser"].ShouldBe(_administrator);
-        ((string)audit[0]["NewValue"]!).ShouldContain("\"ShippingCost\":\"30.00\"");
+        ((string)audit[0]["NewValue"]!).ShouldContain("\"ReservationMinutes\":\"20\"");
     }
 
     [Theory]
-    [InlineData("10000.01", 3)]
-    [InlineData("1.5", 3)]
-    [InlineData("25.00", 11)]
-    public async Task A_value_outside_the_limits_changes_nothing(string shipping, int attempts)
+    [InlineData(0)]
+    [InlineData(11)]
+    public async Task A_value_outside_the_limits_changes_nothing(int attempts)
     {
-        var before = await database.QueryAsync("SELECT SettingValue FROM dbo.Configuration WHERE SettingKey = N'ShippingCost'");
+        var before = await database.QueryAsync("SELECT SettingValue FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes'");
 
-        var reply = await PutAsync(Body(shipping, attempts));
+        var reply = await PutAsync(Body(attempts));
 
         reply.Status.ShouldBe(HttpStatusCode.BadRequest);
-        var after = await database.QueryAsync("SELECT SettingValue FROM dbo.Configuration WHERE SettingKey = N'ShippingCost'");
+        var after = await database.QueryAsync("SELECT SettingValue FROM dbo.Configuration WHERE SettingKey = N'ReservationMinutes'");
         after[0]["SettingValue"].ShouldBe(before[0]["SettingValue"]);
     }
 
@@ -87,7 +84,7 @@ public sealed class ShopSettingsTests(ShopCartDatabaseFixture database) : IClass
 
     [Theory]
     [InlineData("UPDATE dbo.Configuration SET SettingValue = N'0' WHERE SettingKey = N'VatRate'")]
-    [InlineData("UPDATE dbo.VW_ShopSettings SET SettingKey = N'VatRate' WHERE SettingKey = N'ShippingCost'")]
+    [InlineData("UPDATE dbo.VW_ShopSettings SET SettingKey = N'VatRate' WHERE SettingKey = N'ReservationMinutes'")]
     public async Task The_application_account_cannot_reach_the_other_settings(string statement) =>
         (await database.AsApplicationAsync(statement)).ShouldNotBeNull();
 }

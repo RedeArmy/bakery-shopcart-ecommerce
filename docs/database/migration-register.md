@@ -1567,10 +1567,10 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Field | Value |
 |---|---|
 | File | `db/migrations/V0079__let_the_application_change_the_shop_settings.sql` |
-| SHA-256 | `f4df64da8f0f78a855b1168c35bcd35929a87f6be5cfa64cc97085bae99b5e24` |
-| Description | The shipping cost and the payment deadlines are changed from the panel (TD-47) |
+| SHA-256 | `2caa2fbcc809eeb05ab6442b0d4dea45fbce3bc515c97c40a92bfcfcb511d74f` |
+| Description | The payment deadlines and the order limits are changed from the panel (TD-47) |
 | Objects created, altered or dropped | Creates `VW_ShopSettings`; grants `SELECT` and `UPDATE (SettingValue)` on it to `shopcart_writer` |
-| Key rules | The view holds nine keys, with check option; VAT and retention stay out of reach |
+| Key rules | The view holds seven keys, with check option; VAT and retention stay out of reach |
 | Depends on | `V0008` |
 | Data migration | None |
 | Online impact | None |

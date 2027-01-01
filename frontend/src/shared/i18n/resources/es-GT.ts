@@ -436,14 +436,11 @@ export const esGT = {
   shopSettings: {
     title: 'Ajustes de la tienda',
     intro:
-      'El envío y los plazos de pago. Se aplican a los pedidos nuevos; los ya hechos conservan lo que se les ofreció.',
+      'Los plazos de pago y los límites de los pedidos. Se aplican a los pedidos nuevos; los ya hechos conservan lo que se les ofreció.',
     save: 'Guardar ajustes',
     saved: 'Los ajustes se guardaron.',
-    amountHint: 'En quetzales, con dos decimales',
     range: 'De {{min}} a {{max}}',
     fields: {
-      shippingCost: 'Costo de envío',
-      freeShippingFrom: 'Envío gratis desde',
       reservationMinutes: 'Minutos para pagar con tarjeta',
       depositReservationHours: 'Horas para pagar con depósito',
       minDepositHours: 'Horas mínimas para ofrecer depósito',
@@ -453,7 +450,6 @@ export const esGT = {
       maxOpenCashOrders: 'Pedidos en efectivo sin pagar por persona',
     },
     validation: {
-      amount: 'Escriba un importe como 25.00, de 10000.00 como máximo.',
       range: 'El número está fuera del rango permitido.',
     },
   },

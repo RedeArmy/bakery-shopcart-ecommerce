@@ -88,8 +88,8 @@ Rate-limit variables per policy group are added with the rate-limit module (Stag
 | `MaxDeliveryDaysAhead` | `60` | Days after the earliest possible date for which an order is still taken (1 to 730) |
 | `MaxOpenCashOrders` | `2` | Unpaid cash orders one person, by e-mail, may have at once (1 to 100) |
 | `AbandonedCartHours` | `24` | Inactivity before a cart counts as abandoned |
-| `ShippingCost` | `25.00` | Flat shipping |
-| `FreeShippingFrom` | `300.00` | Free shipping threshold |
+| `ShippingCost` | `25.00` | Not used: delivery is free and every order is placed with no shipping charge |
+| `FreeShippingFrom` | `300.00` | Not used, for the same reason |
 | `VatRate` | `12` | VAT percentage, included in prices |
 | `IdempotencyKeyHours` | `24` | Retention of idempotency keys |
 | `RetentionRefreshTokenDays` | `30` | Days after the last expiry of a refresh token family before it is deleted |

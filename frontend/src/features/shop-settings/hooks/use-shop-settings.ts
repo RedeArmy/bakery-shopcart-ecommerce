@@ -16,8 +16,6 @@ export function useShopSettings() {
 }
 
 const toBody = (values: SettingsValues): ShopSettings => ({
-  shippingCost: values.shippingCost,
-  freeShippingFrom: values.freeShippingFrom,
   reservationMinutes: Number(values.reservationMinutes),
   depositReservationHours: Number(values.depositReservationHours),
   minDepositHours: Number(values.minDepositHours),

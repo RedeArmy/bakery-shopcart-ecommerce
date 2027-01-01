@@ -11,8 +11,6 @@ import { RANGES, settingsSchema } from '../model/schema';
 import type { SettingsValues } from '../model/schema';
 
 const FIELDS: readonly (keyof SettingsValues)[] = [
-  'shippingCost',
-  'freeShippingFrom',
   'reservationMinutes',
   'depositReservationHours',
   'minDepositHours',
@@ -37,14 +35,6 @@ function SettingsForm({ settings }: Readonly<{ settings: ShopSettings }>) {
     defaultValues: valuesOf(settings),
   });
 
-  const hint = (name: keyof SettingsValues): string =>
-    name in RANGES
-      ? t('shopSettings.range', {
-          min: RANGES[name as keyof typeof RANGES][0],
-          max: RANGES[name as keyof typeof RANGES][1],
-        })
-      : t('shopSettings.amountHint');
-
   return (
     <form
       onSubmit={(event) =>
@@ -60,9 +50,9 @@ function SettingsForm({ settings }: Readonly<{ settings: ShopSettings }>) {
           <TextField
             key={name}
             label={t(`shopSettings.fields.${name}`)}
-            hint={hint(name)}
+            hint={t('shopSettings.range', { min: RANGES[name][0], max: RANGES[name][1] })}
             error={fieldError(t, errors[name]?.message)}
-            inputMode={name in RANGES ? 'numeric' : 'decimal'}
+            inputMode="numeric"
             {...register(name)}
           />
         ))}
@@ -87,7 +77,7 @@ function SettingsForm({ settings }: Readonly<{ settings: ShopSettings }>) {
   );
 }
 
-/** El administrador ajusta el envío y los plazos de pago; los pedidos ya hechos no cambian. */
+/** El administrador ajusta los plazos de pago y los límites de los pedidos; los pedidos ya hechos no cambian. */
 export function ShopSettingsPage() {
   const { t } = useTranslation();
   const query = useShopSettings();

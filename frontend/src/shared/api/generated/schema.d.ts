@@ -151,11 +151,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the shipping cost and the payment deadlines */
+        /** Read the payment deadlines and the order limits */
         get: operations["adminGetShopSettings"];
         /**
-         * Change the shipping cost and the payment deadlines
-         * @description Every field is required. Amounts are at most 10000.00. The change is written to the audit log.
+         * Change the payment deadlines and the order limits
+         * @description Every field is required. The change is written to the audit log.
          */
         put: operations["adminUpdateShopSettings"];
         post?: never;
@@ -1726,9 +1726,6 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         ShopSettings: {
-            /** @description Quetzales with two decimals */
-            shippingCost: string;
-            freeShippingFrom: string;
             reservationMinutes: number;
             depositReservationHours: number;
             minDepositHours: number;

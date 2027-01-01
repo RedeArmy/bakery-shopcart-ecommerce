@@ -14,7 +14,7 @@ Figures measured again on 1 January 2027.
 
 | Area | State |
 |---|---|
-| .NET API | The whole API. 1 572 tests |
+| .NET API | The whole API. 1 571 tests |
 | Frontend | React, 753 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 82 migrations, 15 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
 | Jobs | All of them in .NET, like the migration runner |
@@ -155,7 +155,7 @@ Each wave ends with something that can be checked. The sizes are pull requests, 
 |---|---|---|---|---|
 | 1 | **Close the holes** (done) | SEC-14, SEC-15 and TD-36 | A distant or repeated cash order is refused, each client behind the terminator has its own limit, and GitHub refuses a pushed secret | Done |
 | 2 | **Put it somewhere** (built; deployment postponed) | TD-37, TD-39, TD-40, TD-53, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 1 to 2 left |
-| 3 | **Able to sell** (built) | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the shipping cost | Done; TD-54 left |
+| 3 | **Able to sell** (built) | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the payment deadlines | Done; TD-54 left |
 | 4 | **Legal** | TD-44, TD-45, TD-49 | Texts published and accepted at checkout; the accountant agrees with the invoicing | 2 to 3 |
 | 5 | **Gate** | TD-51, FD-07, FD-08 | Load test (200 carts over 20 hot variants) on staging, an automated security scan, the browser suite against staging, a week of real orders by invitation | 1 to 2 |
 
@@ -186,7 +186,7 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 
 | Id | What was done | Where |
 |---|---|---|
-| TD-47 | The shipping cost and the payment deadlines are changed from the panel, audited; the application account writes only those nine keys, through a view. | `ShopSettings`, `V0079` |
+| TD-47 | The payment deadlines and the order limits are changed from the panel, audited; the application account writes only those seven keys, through a view. Delivery is free, so there is no shipping cost to change. | `ShopSettings`, `V0079` |
 | TD-41, FD-03, FD-13 | Every notice is recorded with the change that causes it and sent afterwards by a job, so no request waits for the mail server. | `V0080`, `OutboxDispatcher`, [ADR-0050](../adr/0050-notices-through-an-outbox.md) |
 | TD-42 | Recovery and change of password and verification of the address, by single-use links. G-08 stays open. | `AccountRecoveryTests`, `V0081`, [ADR-0051](../adr/0051-password-recovery-and-email-verification.md) |
 | TD-43 | Photos are uploaded from the panel in three sizes, to a volume or a bucket, and shown in the catalogue. | `ProductPhotoTests`, `V0082`, [ADR-0052](../adr/0052-product-photos.md) |

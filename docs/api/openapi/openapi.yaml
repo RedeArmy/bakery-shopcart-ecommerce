@@ -262,7 +262,7 @@ paths:
     get:
       tags:
         - Settings
-      summary: Read the shipping cost and the payment deadlines
+      summary: Read the payment deadlines and the order limits
       operationId: adminGetShopSettings
       security:
         - bearerAuth: []
@@ -280,8 +280,8 @@ paths:
     put:
       tags:
         - Settings
-      summary: Change the shipping cost and the payment deadlines
-      description: Every field is required. Amounts are at most 10000.00. The change is written to the audit log.
+      summary: Change the payment deadlines and the order limits
+      description: Every field is required. The change is written to the audit log.
       operationId: adminUpdateShopSettings
       security:
         - bearerAuth: []
@@ -4217,8 +4217,6 @@ components:
     ShopSettings:
       type: object
       required:
-        - shippingCost
-        - freeShippingFrom
         - reservationMinutes
         - depositReservationHours
         - minDepositHours
@@ -4227,11 +4225,6 @@ components:
         - maxDeliveryDaysAhead
         - maxOpenCashOrders
       properties:
-        shippingCost:
-          type: string
-          description: Quetzales with two decimals
-        freeShippingFrom:
-          type: string
         reservationMinutes:
           type: integer
           minimum: 5

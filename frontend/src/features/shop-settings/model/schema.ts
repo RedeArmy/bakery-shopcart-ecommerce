@@ -1,12 +1,6 @@
 import { z } from 'zod';
 
 // Los límites repiten los del API (docs/api/openapi): el servidor sigue decidiendo.
-const amount = z
-  .string()
-  .trim()
-  .regex(/^[0-9]{1,5}\.[0-9]{2}$/, { error: 'shopSettings.validation.amount' })
-  .refine((value) => Number(value) <= 10_000, { error: 'shopSettings.validation.amount' });
-
 const whole = (min: number, max: number) =>
   z
     .string()
@@ -27,8 +21,6 @@ export const RANGES = {
 } as const;
 
 export const settingsSchema = z.object({
-  shippingCost: amount,
-  freeShippingFrom: amount,
   reservationMinutes: whole(...RANGES.reservationMinutes),
   depositReservationHours: whole(...RANGES.depositReservationHours),
   minDepositHours: whole(...RANGES.minDepositHours),

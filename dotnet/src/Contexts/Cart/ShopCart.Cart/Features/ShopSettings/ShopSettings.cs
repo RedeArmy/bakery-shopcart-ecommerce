@@ -13,10 +13,8 @@ using ShopCart.WebKernel.RateLimiting;
 
 namespace ShopCart.Cart.Features.ShopSettings;
 
-/// <summary>Lo que el administrador ajusta sin desplegar (TD-47). Los importes viajan como texto con dos decimales (ADR-0020).</summary>
+/// <summary>Lo que el administrador ajusta sin desplegar (TD-47). El envío es gratis: no hay costo que ajustar.</summary>
 public sealed record ShopSettingsResponse(
-    string ShippingCost,
-    string FreeShippingFrom,
     int ReservationMinutes,
     int DepositReservationHours,
     int MinDepositHours,
@@ -43,20 +41,14 @@ internal static class ShopSettingKeys
         ("MaxOpenCashOrders", "maxOpenCashOrders", 1, 100),
     ];
 
-    public static readonly (string Key, string Field)[] Money = [("ShippingCost", "shippingCost"), ("FreeShippingFrom", "freeShippingFrom")];
-
-    public const decimal MaxAmount = 10_000m;
-
     public static readonly DomainError NotAdministrator = new("FORBIDDEN", "Only an administrator can change the shop settings");
 
     public static ShopSettingsResponse ToResponse(IReadOnlyDictionary<string, string> values)
     {
-        string Amount(string key) => values.GetValueOrDefault(key, "0.00");
         int Number(string key) => int.TryParse(values.GetValueOrDefault(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
         return new ShopSettingsResponse(
-            Amount("ShippingCost"), Amount("FreeShippingFrom"), Number("ReservationMinutes"), Number("DepositReservationHours"),
-            Number("MinDepositHours"), Number("RejectionGraceHours"), Number("MaxDepositAttempts"), Number("MaxDeliveryDaysAhead"),
-            Number("MaxOpenCashOrders"));
+            Number("ReservationMinutes"), Number("DepositReservationHours"), Number("MinDepositHours"), Number("RejectionGraceHours"),
+            Number("MaxDepositAttempts"), Number("MaxDeliveryDaysAhead"), Number("MaxOpenCashOrders"));
     }
 }
 
@@ -108,7 +100,7 @@ internal static class ShopSettingsEndpoints
             .RequireRoles(AccessRoles.Administrator)
             .WithName("adminGetShopSettings")
             .WithTags("Settings")
-            .WithSummary("Read the shipping cost and the payment deadlines")
+            .WithSummary("Read the payment deadlines and the order limits")
             .Produces<ShopSettingsResponse>();
 
         group.MapPut("/", async (
@@ -138,7 +130,7 @@ internal static class ShopSettingsEndpoints
             .RequireIdempotency(required: false)
             .WithName("adminUpdateShopSettings")
             .WithTags("Settings")
-            .WithSummary("Change the shipping cost and the payment deadlines")
+            .WithSummary("Change the payment deadlines and the order limits")
             .Produces<ShopSettingsResponse>()
             .Produces<ApiErrorBody>(StatusCodes.Status400BadRequest);
     }
@@ -146,17 +138,6 @@ internal static class ShopSettingsEndpoints
     private static Dictionary<string, string> Read(BodyReader body)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (key, field) in ShopSettingKeys.Money)
-        {
-            var amount = body.RequiredMoney(field);
-            if (decimal.Parse(amount, CultureInfo.InvariantCulture) > ShopSettingKeys.MaxAmount)
-            {
-                body.Fail(field, $"{field} must be at most {ShopSettingKeys.MaxAmount.ToString(CultureInfo.InvariantCulture)}.00");
-            }
-
-            values[key] = amount;
-        }
-
         foreach (var (key, field, minimum, maximum) in ShopSettingKeys.Whole)
         {
             values[key] = body.RequiredWhole(field, minimum, maximum).ToString(CultureInfo.InvariantCulture);

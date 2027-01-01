@@ -17,8 +17,6 @@ afterEach(async () => {
 });
 
 const settings = {
-  shippingCost: '25.00',
-  freeShippingFrom: '300.00',
   reservationMinutes: 15,
   depositReservationHours: 24,
   minDepositHours: 2,
@@ -33,12 +31,12 @@ describe('the shop settings', () => {
     await signInAs('Administrator');
     installFakeApi({
       'GET /api/v1/admin/shop-settings': json(settings),
-      'PUT /api/v1/admin/shop-settings': json({ ...settings, shippingCost: '30.00' }),
+      'PUT /api/v1/admin/shop-settings': json({ ...settings, reservationMinutes: 30 }),
     });
     const user = userEvent.setup();
     renderApp('/admin/settings');
 
-    const shipping = await screen.findByLabelText('Costo de envío');
+    const minutes = await screen.findByLabelText('Minutos para pagar con tarjeta');
     const attempts = screen.getByLabelText('Intentos de depósito');
     await user.clear(attempts);
     await user.type(attempts, '11');
@@ -47,8 +45,8 @@ describe('the shop settings', () => {
 
     await user.clear(attempts);
     await user.type(attempts, '3');
-    await user.clear(shipping);
-    await user.type(shipping, '30.00');
+    await user.clear(minutes);
+    await user.type(minutes, '30');
     await user.click(screen.getByRole('button', { name: 'Guardar ajustes' }));
 
     expect(await screen.findByText('Los ajustes se guardaron.')).toBeDefined();
