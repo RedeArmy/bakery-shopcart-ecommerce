@@ -97,6 +97,10 @@ public static class PaymentsModule
         return services;
     }
 
+    /// <summary>La copia de seguridad de los comprobantes, desde el almacén que diga la configuración: el disco o el depósito S3.</summary>
+    public static Task<(int Copied, int Present)> CopyProofsAsync(this IServiceProvider services, string folder, CancellationToken cancellationToken) =>
+        ProofBackup.CopyAsync(services.GetRequiredService<IProofStore>(), folder, cancellationToken);
+
     public static IEndpointRouteBuilder MapPayments(this IEndpointRouteBuilder routes)
     {
         // Se lee al arrancar: una tarjeta encendida a medias detiene el host en lugar de fallar en el primer pedido
