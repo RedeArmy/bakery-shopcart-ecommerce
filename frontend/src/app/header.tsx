@@ -35,6 +35,8 @@ export function Header() {
   }, [location.pathname]);
 
   const signOut = (): void => {
+    // En la portada la ruta no cambia al salir: el menú se cierra aquí
+    setOpen(false);
     void auth.logout().then(() => navigate('/'));
   };
 
@@ -50,9 +52,12 @@ export function Header() {
           <span className="sr-only">{t('account.title')}: </span>
           <span className="max-w-40 truncate">{session.user.fullName}</span>
         </Link>
-        <Button variant="ghost" className="whitespace-nowrap" onClick={signOut}>
-          {t('nav.signOut')}
-        </Button>
+        {/* En el teléfono va en el menú, igual que "Iniciar sesión" */}
+        <span className="hidden sm:block">
+          <Button variant="ghost" className="whitespace-nowrap" onClick={signOut}>
+            {t('nav.signOut')}
+          </Button>
+        </span>
       </div>
     ) : (
       <div className="flex items-center gap-1">
@@ -60,9 +65,12 @@ export function Header() {
         {isGuestSession(session) ? (
           <span className="hidden text-sm text-stone-600 lg:block">{t('nav.guest')}</span>
         ) : null}
-        <ButtonLink to="/login" variant="ghost" className="whitespace-nowrap">
-          {t('nav.signIn')}
-        </ButtonLink>
+        {/* En el teléfono "Iniciar sesión" no cabe junto al logo y el carrito: va en el menú */}
+        <span className="hidden sm:block">
+          <ButtonLink to="/login" variant="ghost" className="whitespace-nowrap">
+            {t('nav.signIn')}
+          </ButtonLink>
+        </span>
         {/* Envuelto: `hidden` y `inline-flex` en el mismo elemento se pisan. "Crear cuenta" cabe desde pantallas grandes; antes va en el menú o en la pantalla de iniciar sesión */}
         <span className="hidden lg:block">
           <ButtonLink to="/register" variant="secondary">
@@ -150,18 +158,37 @@ export function Header() {
             </li>
           ))}
           {inAccount ? (
-            <li>
-              <NavLink to="/account" className={`${LINK} flex min-h-11 items-center`}>
-                {t('account.title')}
-              </NavLink>
-            </li>
+            <>
+              <li>
+                <NavLink to="/account" className={`${LINK} flex min-h-11 items-center`}>
+                  {t('account.title')}
+                </NavLink>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className={`${LINK} flex min-h-11 w-full items-center`}
+                  onClick={signOut}
+                >
+                  {t('nav.signOut')}
+                </button>
+              </li>
+            </>
           ) : null}
-          {session.status === 'authenticated' ? null : (
-            <li>
-              <NavLink to="/register" className={`${LINK} flex min-h-11 items-center`}>
-                {t('nav.register')}
-              </NavLink>
-            </li>
+          {/* También para el invitado: tiene sesión, pero no cuenta */}
+          {inAccount ? null : (
+            <>
+              <li>
+                <NavLink to="/login" className={`${LINK} flex min-h-11 items-center`}>
+                  {t('nav.signIn')}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink to="/register" className={`${LINK} flex min-h-11 items-center`}>
+                  {t('nav.register')}
+                </NavLink>
+              </li>
+            </>
           )}
         </ul>
       </nav>

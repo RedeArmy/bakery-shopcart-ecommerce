@@ -6,7 +6,15 @@ import { ProtectedRoute } from '../../src/app/protected-route';
 import '../../src/shared/i18n';
 import { auth } from '../../src/shared/auth';
 import { installFakeApi, json, session } from './support/fake-api';
-import { category, page, renderApp, renderRoutes, resetSession, signInAs } from './support/render';
+import {
+  category,
+  page,
+  renderApp,
+  renderRoutes,
+  resetSession,
+  signInAs,
+  signInAsGuest,
+} from './support/render';
 
 afterEach(async () => {
   cleanup();
@@ -30,6 +38,33 @@ describe('header and menu', () => {
     expect(within(header).queryByRole('button', { name: 'Cerrar sesión' })).toBeNull();
   });
 
+  it.each([
+    ['a visitor', async () => {}],
+    ['a guest', () => signInAsGuest()],
+  ])('keeps sign in and register in the phone menu for %s', async (_who, arrive) => {
+    await arrive();
+    installFakeApi(home);
+    const { router } = renderApp('/');
+    await userEvent.click(await screen.findByRole('button', { name: 'Menú' }));
+    const menu = within(document.getElementById('mobile-menu') as HTMLElement);
+    expect(menu.getByRole('link', { name: 'Crear cuenta' }).getAttribute('href')).toBe('/register');
+
+    await userEvent.click(menu.getByRole('link', { name: 'Iniciar sesión' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+  });
+
+  it('leaves sign in and register out of the phone menu once there is an account', async () => {
+    await signInAs('Customer');
+    installFakeApi(home);
+    renderApp('/');
+    await userEvent.click(await screen.findByRole('button', { name: 'Menú' }));
+    const menu = within(document.getElementById('mobile-menu') as HTMLElement);
+    expect(menu.queryByRole('link', { name: 'Iniciar sesión' })).toBeNull();
+    expect(menu.queryByRole('link', { name: 'Crear cuenta' })).toBeNull();
+  });
+
   it('shows the name of a signed-in customer and lets them sign out', async () => {
     await signInAs('Customer', 'Ana López');
     const { calls } = installFakeApi({
@@ -46,6 +81,24 @@ describe('header and menu', () => {
     expect(calls.some((call) => call.path === '/api/v1/auth/logout')).toBe(true);
     expect(router.state.location.pathname).toBe('/');
     expect(await screen.findAllByRole('link', { name: 'Iniciar sesión' })).toBeDefined();
+  });
+
+  it('signs out from the phone menu and closes it, even without leaving the home page', async () => {
+    await signInAs('Customer');
+    const { calls } = installFakeApi({
+      ...home,
+      'POST /api/v1/auth/logout': new Response(null, { status: 204 }),
+    });
+    renderApp('/');
+    const toggle = await screen.findByRole('button', { name: 'Menú' });
+    await userEvent.click(toggle);
+    const menu = within(document.getElementById('mobile-menu') as HTMLElement);
+
+    await userEvent.click(menu.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => {
+      expect(calls.some((call) => call.path === '/api/v1/auth/logout')).toBe(true);
+    });
   });
 
   it('opens and closes the phone menu, announcing its state', async () => {
