@@ -34,6 +34,8 @@ All configuration comes from environment variables, read by each service at star
 | `ACCESS_TOKEN_MINUTES` | `15` | Access token lifetime in minutes (.NET backend) |
 | `REFRESH_TOKEN_DAYS` | `7` | Refresh token lifetime in days, also the `Max-Age` of its cookie (.NET backend) |
 | `APP_PUBLIC_URL` | `http://localhost:8080` | Public shop URL. The .NET backend marks the session cookie `Secure` when it is `https` |
+| `EDGE_PROXY_SECRET` | empty | Secret, at least 32 characters. Set it only behind a proxy that is not nginx and sends it in `X-Edge-Secret`: the .NET API then refuses what lacks it and does the work of the edge ([ADR-0048](../adr/0048-the-api-behind-a-proxy-that-is-not-nginx.md)) |
+| `API_ORIGIN` | empty | Read by Vercel, not by the application: where `vercel.json` forwards the API |
 | `JOBS_ENABLED` | `true` | `false` stops this instance from running the background jobs (the other replicas keep running them) |
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry in the .NET API (10 to 3600) |
 | `JOB_PURGE_HOURS` | `24` | Hours between runs of the data purges and of the orphan proof sweep in the .NET API (1 to 168) |

@@ -273,3 +273,46 @@ jobs:
       - run: npm run test:unit
       # Los archivos de tSQLt llevan CRLF y se guardan sin conversión: en Windows (autocrlf activo) deben conservar sus checksums
       - run: npm run sql:lint
+
+  # La imagen que se despliega (ADR-0048): solo desde main y solo cuando todo lo anterior pasó. Se etiqueta con el commit, que es lo que
+  # se despliega, y con latest
+  publish:
+    name: publish (api image)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - lint
+      - audit
+      - typecheck
+      - dotnet
+      - unit
+      - secrets
+      - sql-lint
+      - compose-validate
+      - sonarcloud
+      - images
+      - sql-tests
+      - e2e
+      - windows-smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/shopcart-api"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker build --file dotnet/Dockerfile \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$image:$GITHUB_SHA" --tag "$image:latest" .
+      - name: Scan the image
+        run: bash tools/scripts/scan-image.sh "$IMAGE:$GITHUB_SHA"
+      - name: Push the image
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"

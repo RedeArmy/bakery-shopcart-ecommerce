@@ -56,6 +56,7 @@ All documents are British English. The only Spanish files are the root `README.m
 | [quality/technical-audit-stage-2](quality/technical-audit-stage-2.md) | Dated audit of November 2026, kept as a record; the current debt is in the register below |
 | [operations/runbook](operations/runbook.md) | Running, resetting and troubleshooting |
 | [operations/environment-windows-linux](operations/environment-windows-linux.md) | Windows and Linux setup |
+| [operations/deployment-free-tier](operations/deployment-free-tier.md) | Deploying on the free tiers of Vercel, Azure and Supabase |
 | [operations/configuration-reference](operations/configuration-reference.md) | Every environment variable |
 | [operations/performance](operations/performance.md) | Database figures at 50,000 orders, what was changed and rejected, and how to repeat it |
 | [operations/baseline-measurements](operations/baseline-measurements.md) | API latency, bundle size and Lighthouse before the move to .NET, and how to repeat them |
