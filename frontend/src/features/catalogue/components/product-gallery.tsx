@@ -33,6 +33,71 @@ function ZoomPane({ url, lens }: Readonly<{ url: string; lens: { left: number; t
 }
 
 /**
+ * Una diapositiva de la tira: el video que se está viendo, o un botón que abre el visor con la foto (o la portada de un video que
+ * no es el actual) y la lupa encima.
+ */
+function Slide({
+  slide,
+  current,
+  first,
+  lens,
+  onOpen,
+  onPoint,
+  onLeave,
+}: Readonly<{
+  slide: Media;
+  current: boolean;
+  first: boolean;
+  lens: { left: number; top: number } | null;
+  onOpen: () => void;
+  onPoint: (event: PointerEvent<HTMLElement>) => void;
+  onLeave: () => void;
+}>) {
+  const { t } = useTranslation();
+  if (slide.kind === 'video' && current) return <Video item={slide} />;
+
+  const photo = slide.kind === 'photo' ? slide.url : null;
+  const large = photo === null ? null : photoSize(photo, 'large');
+  return (
+    <button
+      type="button"
+      tabIndex={current ? 0 : -1}
+      aria-label={t('gallery.open', { name: slide.alt })}
+      onClick={onOpen}
+      onPointerMove={photo === null ? undefined : onPoint}
+      onPointerLeave={onLeave}
+      className="relative block size-full cursor-zoom-in"
+    >
+      <img
+        src={slide.kind === 'video' ? slide.poster : photoSize(slide.url, 'medium')}
+        srcSet={
+          photo === null || photo === large
+            ? undefined
+            : `${photoSize(photo, 'medium')} 800w, ${photoSize(photo, 'large')} 1600w`
+        }
+        sizes="(min-width: 768px) 45vw, 100vw"
+        alt={slide.alt}
+        loading={first ? 'eager' : 'lazy'}
+        className="size-full object-contain"
+      />
+      {lens === null ? null : (
+        <span
+          data-testid="lens"
+          aria-hidden="true"
+          className="pointer-events-none absolute hidden border border-stone-900 bg-sky/40 md:block"
+          style={{
+            left: percent(lens.left),
+            top: percent(lens.top),
+            width: percent(1 / ZOOM),
+            height: percent(1 / ZOOM),
+          }}
+        />
+      )}
+    </button>
+  );
+}
+
+/**
  * La galería de la ficha: miniaturas al lado, una foto o video grande que se pasa con las flechas o deslizando, lupa al pasar el
  * ratón y visor a pantalla completa al hacer clic.
  */
@@ -99,49 +164,19 @@ export function ProductGallery({ media }: Readonly<{ media: readonly Media[] }>)
                 aria-hidden={position !== current}
                 className="size-full shrink-0 snap-start"
               >
-                {slide.kind === 'video' && position === current ? (
-                  <Video item={slide} />
-                ) : (
-                  <button
-                    type="button"
-                    tabIndex={position === current ? 0 : -1}
-                    aria-label={t('gallery.open', { name: slide.alt })}
-                    onClick={() => {
-                      setViewing(true);
-                    }}
-                    onPointerMove={slide.kind === 'photo' ? follow : undefined}
-                    onPointerLeave={() => {
-                      setLens(null);
-                    }}
-                    className="relative block size-full cursor-zoom-in"
-                  >
-                    <img
-                      src={slide.kind === 'video' ? slide.poster : photoSize(slide.url, 'medium')}
-                      srcSet={
-                        slide.kind === 'photo' && slide.url !== photoSize(slide.url, 'large')
-                          ? `${photoSize(slide.url, 'medium')} 800w, ${photoSize(slide.url, 'large')} 1600w`
-                          : undefined
-                      }
-                      sizes="(min-width: 768px) 45vw, 100vw"
-                      alt={slide.alt}
-                      loading={position === 0 ? 'eager' : 'lazy'}
-                      className="size-full object-contain"
-                    />
-                    {lens !== null && position === current ? (
-                      <span
-                        data-testid="lens"
-                        aria-hidden="true"
-                        className="pointer-events-none absolute hidden border border-stone-900 bg-sky/40 md:block"
-                        style={{
-                          left: percent(lens.left),
-                          top: percent(lens.top),
-                          width: percent(1 / ZOOM),
-                          height: percent(1 / ZOOM),
-                        }}
-                      />
-                    ) : null}
-                  </button>
-                )}
+                <Slide
+                  slide={slide}
+                  current={position === current}
+                  first={position === 0}
+                  lens={position === current ? lens : null}
+                  onOpen={() => {
+                    setViewing(true);
+                  }}
+                  onPoint={follow}
+                  onLeave={() => {
+                    setLens(null);
+                  }}
+                />
               </li>
             ))}
           </ul>
