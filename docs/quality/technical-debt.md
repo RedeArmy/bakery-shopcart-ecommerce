@@ -10,12 +10,12 @@ The audit for production read the deployment files, the public surfaces (sign-in
 
 ## 1. Where the system stands
 
-Figures measured again on 30 December 2026.
+Figures measured again on 31 December 2026.
 
 | Area | State |
 |---|---|
-| .NET API | The whole API. 1 530 tests |
-| Frontend | React, 741 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
+| .NET API | The whole API. 1 553 tests |
+| Frontend | React, 744 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 78 migrations, 12 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
 | Jobs | All of them in .NET, like the migration runner |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
@@ -44,9 +44,9 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-12 | **A flaky Windows job** seen once. | L | PR 141 | Replace the timing dependency with a condition wait if it returns. |
 | TD-31 | **The history of schema changes is never deleted**, and `RetentionDdlHistoryDays` is still seeded but no longer read. It grows only with deployments. | L | `DdlHistory`, `S0006` | Leave it, or have the migration runner purge it, never the application. |
 | TD-37 | **It has never been deployed.** There is a guide for free tiers, the API image is published from `main` and the API can stand behind Vercel ([ADR-0048](../adr/0048-the-api-behind-a-proxy-that-is-not-nginx.md)), but none of it has run on those services: no domain, no staging, and the free plan of Vercel forbids commercial use. | H | [guide](../operations/deployment-free-tier.md) | Deploy it, go through the checks of the guide and correct what they find; a plan that allows selling before it sells. |
-| TD-38 | **The database runs as Developer edition**, the default of the image since no `MSSQL_PID` is set. Its licence does not allow production use. | H | `docker-compose.yml`, service `db` | Decide the edition: Express (free, with limits of size and memory), Standard, or a managed service. |
-| TD-39 | **Backups are a paragraph.** The runbook says what to do and nothing does it; the proofs have no backup at all, neither on the volume nor in a free bucket, and neither do the keys without which a restore is useless (`MFA_ENCRYPTION_KEY`, `JWT_REFRESH_PEPPER`). No restore has been rehearsed. | H | `docs/operations/runbook.md` | Scheduled backups off the host, the proofs and the keys included, and a restore drill with its time written down. |
-| TD-40 | **Nobody would know it is down.** Metrics and traces leave only if a collector is configured; the one in compose has no configuration and no destination. No alert, no uptime check, no error tracking in the browser. | H | `TelemetryConfiguration`, service `otel-collector`, `frontend/src` | A destination, alerts on readiness, job runs, 5xx and disk, an external uptime check, and error reporting in the frontend. |
+| TD-39 | **No backup has been taken and no restore rehearsed.** There are procedures for the free tiers and `--copy-proofs` ([ADR-0049](../adr/0049-watching-and-backing-up-a-deployment-on-free-tiers.md)), but the copies run by hand, the export of the database was never tried and the drill needs a deployment. | H | [runbook](../operations/runbook.md#backups-of-a-deployment-on-free-tiers) | With TD-37: do the drill, write down its time and schedule the copies. |
+| TD-40 | **Little would be noticed.** The browser reports its errors to the log of the API and the `uptime` workflow checks the web hourly and the API daily, but nothing is deployed to check, nobody reads the log by itself and there is no alert on errors, job runs or storage. | H | `uptime.yml`, `ReportClientErrorEndpoint` | With TD-37: set `SHOP_URL` and raise alerts from the logs and metrics in the platform. |
+| TD-53 | **The free database cannot stay on all month.** It has 100 000 vCore seconds, about 55 hours at half a vCore, and pauses after 15 idle minutes. Any request to the API wakes it and its jobs query the database, so a few visits spread over the day, a bot or an open `/health/ready` use it up; then the shop is down until the next month. | H | `RecurringJob`, `EdgeMiddleware`, [ADR-0049](../adr/0049-watching-and-backing-up-a-deployment-on-free-tiers.md) | Measure the use in the first week. Before selling: a paid database, or jobs that run on a schedule instead of on every start. |
 | TD-41 | **The shop never writes to anyone.** No order confirmation, no payment approved or rejected, no notice to the staff of a new order or proof. | H | No mail or message adapter in `dotnet/src` | A mail port with a provider, sent through the outbox (FD-03). |
 | TD-42 | **A forgotten password loses the account.** There is no recovery and no change of password, and the address is never verified, so anyone can register with another person's. | H | `Identity/Features` | Recovery and verification by single-use links, change of password, and then close G-08. |
 | TD-43 | **A product cannot have a photo.** `ProductImages` is only read: no endpoint, screen or seed writes it. | H | `CatalogueDbContext`, `features/inventory` | Upload in the panel to object storage, several sizes, alternative text. |
@@ -72,7 +72,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | FD-12 | **A second card provider** needs the changes listed in ADR-0044: the provider of each payment is stored, but the settings and the pause are one for the deployment. | A rushed second adapter that breaks the first. | Only once one is chosen. |
 | FD-13 | **Email and invoicing are external calls on the path of an order.** | An order that fails, or is duplicated, because a provider is slow. | With TD-41 and TD-45: after the commit, through the outbox. |
 | FD-14 | **Server rendering changes the session and the content policy.** | A token in server memory shared between visitors, or a policy loosened to make it work. | **10.** Decide it in an ADR before the first line. |
-| FD-15 | **One database server is the whole shop.** | A failure of the host is an outage until the last backup is restored. | With TD-37: a managed database, or an accepted recovery time written down. |
+| FD-15 | **One database server is the whole shop.** | A failure of the host is an outage until the last backup is restored. | With TD-37: Azure SQL is a managed database; the recovery time is accepted once the drill of TD-39 measures it. |
 
 ## 4. Security
 
@@ -160,7 +160,7 @@ Each wave ends with something that can be checked. The sizes are pull requests, 
 | Wave | Work | Closes | Done when | PRs |
 |---|---|---|---|---|
 | 1 | **Close the holes** (done) | SEC-14, SEC-15 and TD-36 | A distant or repeated cash order is refused, each client behind the terminator has its own limit, and GitHub refuses a pushed secret | Done |
-| 2 | **Put it somewhere** | TD-37, TD-38, TD-39, TD-40, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 4 to 5 |
+| 2 | **Put it somewhere** (built; deployment postponed) | TD-37, TD-39, TD-40, TD-53, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 1 to 2 left |
 | 3 | **Able to sell** | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the shipping cost | 5 to 6 |
 | 4 | **Legal** | TD-44, TD-45, TD-49 | Texts published and accepted at checkout; the accountant agrees with the invoicing | 2 to 3 |
 | 5 | **Gate** | TD-51, FD-07, FD-08 | Load test (200 carts over 20 hot variants) on staging, an automated security scan, the browser suite against staging, a week of real orders by invitation | 1 to 2 |
@@ -238,6 +238,7 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 | TD-33 | The retention rules are written once: the purge jobs delete what the `VW_Purge_*` views hold, and no longer read the periods from `Configuration` themselves. The cart purge locks by key the rows the view names and asks the view again with them locked. | `CartRetentionPurge`, `PurgeJobTests` |
 | TD-30 | Every background job publishes its runs by outcome and how long they took, the items a run could not handle, and every purge what it removed. | `RecurringJob`, `ShopCartMetrics`, `JobMetricsTests` |
 | TD-10 (isolation) | Each test class gets its own copy of the schema, restored from a template on one SQL Server, and the classes run in parallel: the whole suite went from 13 min 53 s to 10 min 36 s on 4 CPUs. The clean-ups by hand stay, now only between the tests of a class. | `DatabaseServer`, `ShopCartDatabaseFixture` |
+| TD-38 | The edition of the SQL Server container is set by `MSSQL_PID`, `Developer` for development; production uses Azure SQL, and a self-hosted one must choose Express or Standard. | `docker-compose.yml`, [ADR-0049](../adr/0049-watching-and-backing-up-a-deployment-on-free-tiers.md) |
 | TD-52 | The migrator no longer stops a new SQL Server. While it waited for the first start to change the default collation, it copied the error log into a table variable; that lives in `tempdb`, whose system tables the change is rebuilding, and the two deadlocked: the server chose the change as victim (error 1205) and shut down (error 3434). It now reads the log as it arrives and creates nothing in `tempdb`. It could happen to any first installation, not only to the tests. Measured on 31 December 2026 on new containers: the old query asked without a pause stopped 7 of 25 servers and the new one none of 18; the real migrator stopped 3 of 10 before and none of 20 after. Another client that creates temporary objects during that step could still cause it. | `SqlServer.ReadStartupAsync`, `MigratorCliTests` |
 
 Worked without an id, after the phases:
