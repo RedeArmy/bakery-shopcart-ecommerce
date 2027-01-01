@@ -1,6 +1,7 @@
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import i18n from '../shared/i18n';
+import { reportClientError } from '../shared/lib/report-error';
 
 interface State {
   hasError: boolean;
@@ -16,6 +17,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('Unhandled rendering error', error, info.componentStack);
+    reportClientError('render', error);
   }
 
   override render(): ReactNode {

@@ -256,6 +256,51 @@ paths:
           $ref: '#/components/responses/Locked'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /api/v1/platform/client-errors:
+    post:
+      tags:
+        - Security
+      summary: Receive an error of the browser
+      description: Where the web sends the errors it could not handle. Public, without credentials or Idempotency-Key, limited per address and to 8 KiB. Only the known fields are logged, one line per report, without e-mail addresses or the query and fragment of any address. A report without a message is ignored.
+      operationId: reportClientError
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - message
+              properties:
+                kind:
+                  type: string
+                  enum: [render, error, unhandledrejection]
+                message:
+                  type: string
+                page:
+                  type: string
+                  description: The path of the page
+                stack:
+                  type: string
+      responses:
+        '204':
+          description: The report was read
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: The report is above 8 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: The body is not JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/platform/csp-reports:
     post:
       tags:

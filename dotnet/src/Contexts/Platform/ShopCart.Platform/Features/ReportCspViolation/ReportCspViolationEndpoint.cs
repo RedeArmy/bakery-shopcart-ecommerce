@@ -35,7 +35,7 @@ internal static class ReportCspViolationEndpoint
             return ApiResults.Failure(context, StatusCodes.Status415UnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "A CSP report is application/csp-report or application/reports+json");
         }
 
-        var body = await ReadAtMostAsync(context.Request.Body, MaxBodyBytes, cancellationToken);
+        var body = await BoundedBody.ReadAtMostAsync(context.Request.Body, MaxBodyBytes, cancellationToken);
         if (body is null)
         {
             return ApiResults.Failure(context, StatusCodes.Status413PayloadTooLarge, "PAYLOAD_TOO_LARGE", "The report is above 16 KiB");
@@ -67,23 +67,4 @@ internal static class ReportCspViolationEndpoint
     }
 
     private static string MediaTypeOf(string? contentType) => contentType?.Split(';', 2)[0].Trim().ToLowerInvariant() ?? string.Empty;
-
-    /// <summary>Lee el cuerpo hasta el máximo; devuelve null si lo pasa, sin haber guardado más de lo permitido.</summary>
-    private static async Task<byte[]?> ReadAtMostAsync(Stream stream, int maximum, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[4096];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + read > maximum)
-            {
-                return null;
-            }
-
-            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
-        }
-
-        return buffer.ToArray();
-    }
 }
