@@ -128,6 +128,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0082 | `V0082__let_the_application_keep_product_photos.sql` | Keep product photos | Permissions | Medium | Draft |
 | V0083 | `V0083__add_videos_to_the_product_media.sql` | Videos among the product media | Schema, additive | Low | Draft |
 | V0084 | `V0084__purge_idle_guest_accounts.sql` | Purge idle guest accounts | Schema, security | Medium | Draft |
+| V0085 | `V0085__let_a_customer_erase_the_account.sql` | Let a customer erase the account | Security | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1660,6 +1661,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Drop the four views |
 | Tests | `PurgeJobTests` |
 
+### V0085: Let a customer erase the account
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0085__let_a_customer_erase_the_account.sql` |
+| SHA-256 | `a738a243f4ad3f6fa60a735819693c90060857bc89ed1e0dee61f135c2cdde62` |
+| Description | A registered customer can erase the account (TD-49) |
+| Objects created, altered or dropped | Creates `VW_Customer_Erasure` and grants `UPDATE (Email, FullName, Phone)` on it |
+| Key rules | Only registered customers are in the view; staff and guests cannot be changed through it |
+| Depends on | `V0084` |
+| Data migration | None |
+| Online impact | A view only |
+| Compatibility | Additive |
+| Rollback | Drop the view |
+| Tests | `PersonalDataTests` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1782,3 +1799,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 1 January 2027 | V0082 added: the product photos for the .NET role | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0083 added: videos among the product media | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0084 added: purge idle guest accounts | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0085 added: let a customer erase the account | Eder Yafeth Garcia Quiroa |
