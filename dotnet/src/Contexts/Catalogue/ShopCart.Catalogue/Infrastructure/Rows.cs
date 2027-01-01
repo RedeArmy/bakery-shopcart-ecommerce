@@ -31,11 +31,20 @@ internal sealed class ProductRow
     public byte[] RowVersion { get; init; } = [];
 }
 
+internal static class MediaKinds
+{
+    public const string Image = "Image";
+    public const string Video = "Video";
+}
+
 internal sealed class ProductImageRow
 {
     public int Id { get; init; }
 
     public int ProductId { get; init; }
+
+    /// <summary>«Image» o «Video» (V0083).</summary>
+    public string Kind { get; init; } = MediaKinds.Image;
 
     public string Url { get; init; } = string.Empty;
 

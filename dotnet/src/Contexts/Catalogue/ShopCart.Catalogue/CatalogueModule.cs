@@ -93,6 +93,7 @@ public static class CatalogueModule
         UpdateVariantEndpoint.Map(administration, WriteRequests.Policy);
         ChangeVariantPriceEndpoint.Map(administration, WriteRequests.Policy);
         ProductPhotoEndpoints.MapAdministration(administration, WriteRequests.Policy);
+        ProductPhotoEndpoints.MapVideoAdministration(administration, WriteRequests.Policy);
 
         // Las fotos van fuera del tope de lectura del catálogo: una vitrina pide muchas a la vez y el navegador las guarda
         ProductPhotoEndpoints.MapPublic(routes

@@ -6,13 +6,16 @@ using Microsoft.Extensions.Configuration;
 
 namespace ShopCart.Catalogue.Infrastructure;
 
-/// <summary>Dónde viven las fotos de producto: un directorio o un bucket privado compatible con S3. Las entrega la API.</summary>
+/// <summary>Dónde viven las fotos y los videos de producto: un directorio o un bucket privado compatible con S3. Las entrega la API.</summary>
 internal interface IImageStore
 {
     Task SaveAsync(string name, byte[] content, CancellationToken cancellationToken);
 
     /// <summary>El contenido, o nulo si no existe.</summary>
     Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken);
+
+    /// <summary>Un flujo con posición, para servir trozos de un video sin cargarlo entero; nulo si no existe.</summary>
+    Task<Stream?> OpenAsync(string name, CancellationToken cancellationToken);
 
     Task RemoveAsync(string name, CancellationToken cancellationToken);
 }
@@ -22,12 +25,17 @@ internal static partial class ImageNames
 {
     public static readonly IReadOnlyList<string> Sizes = ["small", "medium", "large"];
 
+    public const string Video = "video";
+    public const string Poster = "poster";
+
     public static string Of(string key, string size) =>
-        KeyFormat().IsMatch(key) && Sizes.Contains(size, StringComparer.Ordinal)
+        KeyFormat().IsMatch(key) && (Sizes.Contains(size, StringComparer.Ordinal) || size is Video or Poster)
             ? $"{key}-{size}"
             : throw new InvalidOperationException("Invalid image name");
 
-    public static bool IsValid(string key, string size) => KeyFormat().IsMatch(key) && Sizes.Contains(size, StringComparer.Ordinal);
+    public static bool IsValid(string key, string size) => IsKey(key) && Sizes.Contains(size, StringComparer.Ordinal);
+
+    public static bool IsKey(string key) => KeyFormat().IsMatch(key);
 
     [GeneratedRegex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z")]
     private static partial Regex KeyFormat();
@@ -46,6 +54,14 @@ internal sealed class DiskImageStore(string directory) : IImageStore
     {
         var path = Path.Combine(directory, name);
         return File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellationToken) : null;
+    }
+
+    public Task<Stream?> OpenAsync(string name, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(directory, name);
+        return Task.FromResult<Stream?>(File.Exists(path)
+            ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true)
+            : null);
     }
 
     public Task RemoveAsync(string name, CancellationToken cancellationToken)
@@ -84,9 +100,101 @@ internal sealed class S3ImageStore(IAmazonS3 client, string bucket) : IImageStor
         }
     }
 
+    public async Task<Stream?> OpenAsync(string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var metadata = await client.GetObjectMetadataAsync(bucket, name, cancellationToken);
+            return new S3RangeStream(client, bucket, name, metadata.ContentLength);
+        }
+        catch (AmazonS3Exception exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
     public Task RemoveAsync(string name, CancellationToken cancellationToken) => client.DeleteObjectAsync(bucket, name, cancellationToken);
 
     public void Dispose() => client.Dispose();
+}
+
+/// <summary>
+/// Un objeto del bucket leído desde la posición que se pida: solo se descarga a partir de ahí, así que adelantar un video no vuelve
+/// a bajar lo que ya pasó (la descarga del bucket se cobra).
+/// </summary>
+internal sealed class S3RangeStream(IAmazonS3 client, string bucket, string name, long length) : Stream
+{
+    private GetObjectResponse? _response;
+    private long _position;
+
+    public override bool CanRead => true;
+
+    public override bool CanSeek => true;
+
+    public override bool CanWrite => false;
+
+    public override long Length => length;
+
+    public override long Position
+    {
+        get => _position;
+        set => Seek(value, SeekOrigin.Begin);
+    }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (_position >= length)
+        {
+            return 0;
+        }
+
+        _response ??= await client.GetObjectAsync(
+            new GetObjectRequest { BucketName = bucket, Key = name, ByteRange = new ByteRange(_position, length - 1) }, cancellationToken);
+        var read = await _response.ResponseStream.ReadAsync(buffer, cancellationToken);
+        _position += read;
+        return read;
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException("Read it asynchronously");
+
+    public override long Seek(long offset, SeekOrigin origin)
+    {
+        var target = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => _position + offset,
+            _ => length + offset,
+        };
+        if (target != _position)
+        {
+            _response?.Dispose();
+            _response = null;
+            _position = target;
+        }
+
+        return _position;
+    }
+
+    public override void Flush()
+    {
+    }
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _response?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
 }
 
 /// <summary>Elige el almacén por la configuración; a medias no arranca, como el de los comprobantes.</summary>

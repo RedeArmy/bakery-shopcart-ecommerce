@@ -35,7 +35,7 @@ internal sealed class SearchProductsHandler(CatalogueDbContext database)
                 row.LeadTimeDays,
                 row.IsActive,
                 PrimaryImageUrl = database.ProductImages
-                    .Where(image => image.ProductId == row.Id)
+                    .Where(image => image.ProductId == row.Id && image.Kind == MediaKinds.Image)
                     .OrderByDescending(image => image.IsPrimary)
                     .ThenBy(image => image.SortOrder)
                     .ThenBy(image => image.Id)

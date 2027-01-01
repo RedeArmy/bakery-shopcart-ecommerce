@@ -13,7 +13,12 @@ public sealed record ProductDetailResponse(
     bool IsActive,
     byte[] RowVer,
     IReadOnlyList<ProductImageResponse> Images,
-    IReadOnlyList<VariantResponse> Variants);
+    IReadOnlyList<VariantResponse> Variants,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProductVideoResponse>? Videos = null);
+
+/// <summary>Un video del producto con su portada (ADR-0053). Sin videos el campo no se envía.</summary>
+public sealed record ProductVideoResponse(int IdProductVideo, string Url, string PosterUrl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AltText);
 
 public sealed record ProductImageResponse(int IdProductImage, string Url, int SortOrder, bool IsPrimary,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AltText);

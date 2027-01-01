@@ -8,6 +8,9 @@ import { apiError, installFakeApi, json } from './support/fake-api';
 import { category, page, product, renderApp, resetSession, signInAs } from './support/render';
 
 // jsdom no dibuja: la reducción se sustituye por tres archivos cualquiera
+vi.mock('../../src/shared/lib/images/poster', () => ({
+  videoPoster: () => Promise.resolve(new Blob(['x'], { type: 'image/webp' })),
+}));
 vi.mock('../../src/shared/lib/images/resize', () => ({
   resizePhoto: () => {
     const blob = new Blob(['x'], { type: 'image/webp' });
@@ -57,7 +60,7 @@ describe('the product photos', () => {
     const user = userEvent.setup();
     renderApp('/admin/catalogue?view=products&category=1');
 
-    await user.click(await screen.findByRole('button', { name: 'Fotos' }));
+    await user.click(await screen.findByRole('button', { name: 'Fotos y videos' }));
     await user.upload(
       await screen.findByLabelText('Foto nueva'),
       new File(['x'], 'pastel.jpg', { type: 'image/jpeg' }),
@@ -87,7 +90,7 @@ describe('the product photos', () => {
     });
     const user = userEvent.setup();
     renderApp('/admin/catalogue?view=products&category=1');
-    await user.click(await screen.findByRole('button', { name: 'Fotos' }));
+    await user.click(await screen.findByRole('button', { name: 'Fotos y videos' }));
     return { api, user };
   }
 
@@ -121,5 +124,69 @@ describe('the product photos', () => {
 
     expect(await screen.findByRole('alert')).toBeDefined();
     expect(api.calls.some((call) => call.method === 'DELETE')).toBe(true);
+  });
+
+  const video = { idProductVideo: 9, url: '/v', posterUrl: '/v/poster', altText: 'Horneado' };
+
+  it('uploads a video with the still taken from it', async () => {
+    const { api, user } = await openPhotos([], {
+      'POST /api/v1/admin/products/7/videos': json(video, { status: 201 }),
+    });
+
+    await user.upload(
+      await screen.findByLabelText('Video nuevo'),
+      new File(['x'], 'pastel.mp4', { type: 'video/mp4' }),
+    );
+    await user.type(screen.getByLabelText('Descripción del video'), 'Horneado');
+    await user.click(screen.getByRole('button', { name: 'Subir video' }));
+
+    await waitFor(() => {
+      expect(api.calls.some((call) => call.method === 'POST')).toBe(true);
+    });
+  });
+
+  it('refuses a video over the limit before sending it', async () => {
+    const { user } = await openPhotos([]);
+    const heavy = new File(['x'], 'largo.mp4', { type: 'video/mp4' });
+    Object.defineProperty(heavy, 'size', { value: 21 * 1024 * 1024 });
+
+    await user.upload(await screen.findByLabelText('Video nuevo'), heavy);
+
+    expect(await screen.findByText('El video pasa de 20 MB.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Subir video' })).toHaveProperty('disabled', true);
+  });
+
+  it('removes a video', async () => {
+    await signInAs('Administrator');
+    const api = installFakeApi({
+      'GET /api/v1/categories': json([category(1, 'Pasteles')]),
+      'GET /api/v1/admin/products': json(page([product(7, 'Pastel', '10.00', '10.00')])),
+      'GET /api/v1/admin/products/7': json({
+        idProduct: 7,
+        name: 'Pastel',
+        variants: [],
+        images: [],
+        videos: [video, { ...video, idProductVideo: 10 }],
+      }),
+      'DELETE /api/v1/admin/products/7/videos/9': new Response(null, { status: 204 }),
+    });
+    const user = userEvent.setup();
+    renderApp('/admin/catalogue?view=products&category=1');
+    await user.click(await screen.findByRole('button', { name: 'Fotos y videos' }));
+
+    expect(await screen.findByText('2 de 2 videos')).toBeDefined();
+    expect(screen.queryByLabelText('Video nuevo')).toBeNull();
+    await user.click(screen.getAllByRole('button', { name: 'Quitar video' })[0] as HTMLElement);
+
+    await waitFor(() => {
+      expect(api.calls.some((call) => call.method === 'DELETE')).toBe(true);
+    });
+  });
+
+  it('takes no sixth photo', async () => {
+    await openPhotos([1, 2, 3, 4, 5].map((id) => photo(id, id === 1)));
+
+    expect(await screen.findByText('5 de 5 fotos')).toBeDefined();
+    expect(screen.queryByLabelText('Foto nueva')).toBeNull();
   });
 });

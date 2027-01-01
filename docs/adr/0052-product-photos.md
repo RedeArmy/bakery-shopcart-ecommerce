@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2027-01-01
+- **Amended by:** [ADR-0053](0053-product-videos-and-gallery.md): five photos per product, not eight
 
 ## Context
 

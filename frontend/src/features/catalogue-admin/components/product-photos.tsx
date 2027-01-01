@@ -10,6 +10,9 @@ import {
   useRemovePhoto,
   useUploadPhoto,
 } from '../hooks/use-product-photos';
+import { ProductVideos } from './product-videos';
+
+const MAX_PHOTOS = 5;
 
 /** Las fotos de un producto: subir una, elegir la principal y quitarlas. */
 export function ProductPhotos({ idProduct, name }: Readonly<{ idProduct: number; name: string }>) {
@@ -38,75 +41,83 @@ export function ProductPhotos({ idProduct, name }: Readonly<{ idProduct: number;
   };
 
   return (
-    <section className="space-y-4 border-t border-stone-200 pt-4">
-      <ul className="flex flex-wrap gap-3">
-        {photos.data?.map((photo) => (
-          <li key={photo.idProductImage} className="w-40 space-y-2">
-            <img
-              src={photo.url}
-              alt={photo.altText ?? name}
-              className="aspect-[4/3] w-full rounded-control object-cover"
-            />
-            {photo.isPrimary === true ? (
-              <Badge tone="success">{t('photos.primary')}</Badge>
-            ) : (
+    <>
+      <section className="space-y-4 border-t border-stone-200 pt-4">
+        <p className="text-sm text-stone-600">
+          {t('photos.count', { total: photos.data?.length ?? 0, max: MAX_PHOTOS })}
+        </p>
+        <ul className="flex flex-wrap gap-3">
+          {photos.data?.map((photo) => (
+            <li key={photo.idProductImage} className="w-40 space-y-2">
+              <img
+                src={photo.url}
+                alt={photo.altText ?? name}
+                className="aspect-[4/3] w-full rounded-control object-cover"
+              />
+              {photo.isPrimary === true ? (
+                <Badge tone="success">{t('photos.primary')}</Badge>
+              ) : (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    primary.mutate({
+                      idImage: photo.idProductImage ?? 0,
+                      altText: photo.altText ?? null,
+                    });
+                  }}
+                >
+                  {t('photos.makePrimary')}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 onClick={() => {
-                  primary.mutate({
-                    idImage: photo.idProductImage ?? 0,
-                    altText: photo.altText ?? null,
-                  });
+                  remove.mutate(photo.idProductImage ?? 0);
                 }}
               >
-                {t('photos.makePrimary')}
+                {t('photos.remove')}
               </Button>
-            )}
-            <Button
-              variant="ghost"
-              onClick={() => {
-                remove.mutate(photo.idProductImage ?? 0);
+            </li>
+          ))}
+        </ul>
+        {photos.data?.length === 0 ? (
+          <p className="text-sm text-stone-600">{t('photos.empty')}</p>
+        ) : null}
+        {(photos.data?.length ?? 0) < MAX_PHOTOS ? (
+          <div className="space-y-3">
+            <label className="block space-y-1 text-sm font-medium text-stone-800">
+              {t('photos.file')}
+              <input
+                ref={input}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="block w-full text-sm"
+                onChange={(event) => {
+                  setFile(event.target.files?.[0] ?? null);
+                }}
+              />
+            </label>
+            <TextField
+              label={t('photos.altText')}
+              hint={t('photos.altHint')}
+              maxLength={200}
+              value={altText}
+              onChange={(event) => {
+                setAltText(event.target.value);
               }}
-            >
-              {t('photos.remove')}
+            />
+            <Button disabled={file === null} loading={upload.isPending} onClick={send}>
+              {t('photos.upload')}
             </Button>
-          </li>
-        ))}
-      </ul>
-      {photos.data?.length === 0 ? (
-        <p className="text-sm text-stone-600">{t('photos.empty')}</p>
-      ) : null}
-      <div className="space-y-3">
-        <label className="block space-y-1 text-sm font-medium text-stone-800">
-          {t('photos.file')}
-          <input
-            ref={input}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="block w-full text-sm"
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
-            }}
-          />
-        </label>
-        <TextField
-          label={t('photos.altText')}
-          hint={t('photos.altHint')}
-          maxLength={200}
-          value={altText}
-          onChange={(event) => {
-            setAltText(event.target.value);
-          }}
-        />
+          </div>
+        ) : null}
         {failure === null ? null : (
           <p role="alert" className="text-sm text-red-900">
             {errorMessage(failure)}
           </p>
         )}
-        <Button disabled={file === null} loading={upload.isPending} onClick={send}>
-          {t('photos.upload')}
-        </Button>
-      </div>
-    </section>
+      </section>
+      <ProductVideos idProduct={idProduct} />
+    </>
   );
 }

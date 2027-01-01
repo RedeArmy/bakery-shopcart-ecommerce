@@ -1526,6 +1526,162 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /api/v1/admin/products/{id}/videos:
+    post:
+      tags:
+        - Catalogue
+      summary: Upload a product video and its poster
+      description: A product keeps at most two videos.
+      operationId: adminAddProductVideo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductVideoUpload'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductVideo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/admin/products/{id}/videos/{videoId}:
+    delete:
+      tags:
+        - Catalogue
+      summary: Remove a video
+      operationId: adminDeleteProductVideo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      responses:
+        '204':
+          description: Removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/catalogue/videos/{key}:
+    get:
+      tags:
+        - Catalogue
+      summary: A product video
+      description: Public and cacheable for a year. It honours the Range header, so the browser can seek.
+      operationId: getProductVideo
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The whole video
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            video/webm:
+              schema:
+                type: string
+                format: binary
+        '206':
+          description: The requested part of the video
+          content:
+            video/mp4:
+              schema:
+                type: string
+                format: binary
+            video/webm:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '416':
+          description: The requested range is outside the video
+  /api/v1/catalogue/videos/{key}/poster:
+    get:
+      tags:
+        - Catalogue
+      summary: The still image of a product video
+      operationId: getProductVideoPoster
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The image
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/admin/products/{id}:
     get:
       tags:
@@ -4730,6 +4886,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Variant'
+        videos:
+          type: array
+          description: Omitted when the product has no videos
+          items:
+            $ref: '#/components/schemas/ProductVideo'
       required:
         - idProduct
         - name
@@ -5739,6 +5900,39 @@ components:
         large:
           type: string
           format: binary
+        altText:
+          type: string
+          maxLength: 200
+    ProductVideo:
+      type: object
+      properties:
+        idProductVideo:
+          $ref: '#/components/schemas/Id'
+        url:
+          type: string
+        posterUrl:
+          type: string
+        altText:
+          type: string
+          nullable: true
+      required:
+        - idProductVideo
+        - url
+        - posterUrl
+    ProductVideoUpload:
+      type: object
+      required:
+        - video
+        - poster
+      properties:
+        video:
+          type: string
+          format: binary
+          description: MP4 or WebM up to 20 MB, checked by its first bytes
+        poster:
+          type: string
+          format: binary
+          description: JPEG or WebP taken from the video by the browser
         altText:
           type: string
           maxLength: 200
