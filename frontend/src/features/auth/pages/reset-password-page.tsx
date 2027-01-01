@@ -54,7 +54,7 @@ export function ResetPasswordPage() {
     <AuthLayout
       title={t('account.resetTitle')}
       subtitle={t('account.resetSubtitle')}
-      question={t('account.linkProblem')}
+      question={done ? t('auth.hasAccount') : t('account.linkProblem')}
       switchLabel={done ? t('auth.signInTitle') : t('account.forgotSubmit')}
       switchTo={done ? '/login' : '/forgot-password'}
       switchState={null}

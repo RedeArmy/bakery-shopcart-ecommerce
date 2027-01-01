@@ -56,6 +56,14 @@ describe('the account pages', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('El enlace no sirve');
   });
 
+  it('says a truncated link does not work, without sending it', async () => {
+    const api = installFakeApi({});
+    renderApp(`/reset-password#token=${token.slice(0, 30)}`);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('El enlace no sirve');
+    expect(api.calls.length).toBe(0);
+  });
+
   it('confirms the address only when the button is pressed', async () => {
     const api = installFakeApi({
       'POST /api/v1/auth/email/verify': new Response(null, { status: 204 }),

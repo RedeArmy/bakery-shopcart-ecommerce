@@ -41,14 +41,14 @@ export function Header() {
   const account =
     hasAccount(session) && session.user !== null ? (
       <div className="flex items-center gap-2">
-        {/* El nombre lleva a la cuenta propia; en el teléfono queda el icono */}
+        {/* El nombre lleva a la cuenta propia; en el teléfono no cabe junto al logo y va en el menú */}
         <Link
           to="/account"
-          className="flex min-h-11 items-center gap-2 text-sm text-stone-700 hover:underline"
+          className="hidden min-h-11 items-center gap-2 text-sm text-stone-700 hover:underline md:flex"
         >
           <UserIcon />
           <span className="sr-only">{t('account.title')}: </span>
-          <span className="hidden max-w-40 truncate md:inline">{session.user.fullName}</span>
+          <span className="max-w-40 truncate">{session.user.fullName}</span>
         </Link>
         <Button variant="ghost" className="whitespace-nowrap" onClick={signOut}>
           {t('nav.signOut')}
@@ -149,6 +149,13 @@ export function Header() {
               </NavLink>
             </li>
           ))}
+          {inAccount ? (
+            <li>
+              <NavLink to="/account" className={`${LINK} flex min-h-11 items-center`}>
+                {t('account.title')}
+              </NavLink>
+            </li>
+          ) : null}
           {session.status === 'authenticated' ? null : (
             <li>
               <NavLink to="/register" className={`${LINK} flex min-h-11 items-center`}>
