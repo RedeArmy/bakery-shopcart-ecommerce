@@ -15,7 +15,8 @@ public sealed record ProductDetailResponse(
     IReadOnlyList<ProductImageResponse> Images,
     IReadOnlyList<VariantResponse> Variants);
 
-public sealed record ProductImageResponse(int IdProductImage, string Url, int SortOrder, bool IsPrimary);
+public sealed record ProductImageResponse(int IdProductImage, string Url, int SortOrder, bool IsPrimary,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AltText);
 
 /// <summary>
 /// Una presentación del producto. Las existencias se miden en unidades y las comparten las variantes que toman del mismo

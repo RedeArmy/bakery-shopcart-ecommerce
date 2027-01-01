@@ -20,6 +20,10 @@ public static class SingleFileUploadFilter
 
     /// <param name="setting">La variable que puede bajar el tamaño máximo; nunca lo sube por encima de <paramref name="ceiling"/>.</param>
     public static TBuilder RequireSingleFileUpload<TBuilder>(this TBuilder builder, string field, string setting, int ceiling)
+        where TBuilder : IEndpointConventionBuilder => builder.RequireFileUpload([field], setting, ceiling);
+
+    /// <summary>Como el anterior, con un archivo como máximo en cada uno de los campos; el tope es por archivo.</summary>
+    public static TBuilder RequireFileUpload<TBuilder>(this TBuilder builder, IReadOnlyList<string> fields, string setting, int ceiling)
         where TBuilder : IEndpointConventionBuilder =>
         builder.AddEndpointFilter(async (invocation, next) =>
         {
@@ -33,21 +37,22 @@ public static class SingleFileUploadFilter
             var maxBytes = int.TryParse(configured, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0
                 ? Math.Min(value, ceiling)
                 : ceiling;
-            if (context.Request.ContentLength > maxBytes + Overhead)
+            var total = (maxBytes * fields.Count) + Overhead;
+            if (context.Request.ContentLength > total)
             {
                 return TooLarge(context, maxBytes);
             }
 
             if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
             {
-                size.MaxRequestBodySize = maxBytes + Overhead;
+                size.MaxRequestBodySize = total;
             }
 
             context.Features.Set<IFormFeature>(new FormFeature(context.Request, new FormOptions
             {
-                MultipartBodyLengthLimit = maxBytes + Overhead,
+                MultipartBodyLengthLimit = total,
                 // Se queda en memoria: el contenedor no escribe en disco salvo en su volumen
-                MemoryBufferThreshold = maxBytes + Overhead,
+                MemoryBufferThreshold = total,
                 ValueCountLimit = MaxFields,
                 ValueLengthLimit = MaxFieldLength,
             }));
@@ -70,9 +75,11 @@ public static class SingleFileUploadFilter
                 return Invalid(context, "Invalid upload: the body is incomplete");
             }
 
-            if (form.Files.Count > 1 || form.Files.Any(file => file.Name != field))
+            if (form.Files.Any(file => !fields.Contains(file.Name)) || form.Files.GroupBy(file => file.Name).Any(group => group.Count() > 1))
             {
-                return Invalid(context, $"Invalid upload: only one file, in the field {field}");
+                return Invalid(context, fields.Count == 1
+                    ? $"Invalid upload: only one file, in the field {fields[0]}"
+                    : $"Invalid upload: one file in each of the fields {string.Join(", ", fields)}");
             }
 
             return form.Files.Any(file => file.Length > maxBytes) ? TooLarge(context, maxBytes) : await next(invocation);

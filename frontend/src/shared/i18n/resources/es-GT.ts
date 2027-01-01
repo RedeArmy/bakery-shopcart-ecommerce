@@ -774,6 +774,17 @@ export const esGT = {
       referenceTooLong: 'La referencia es demasiado larga (80 caracteres como máximo).',
     },
   },
+  photos: {
+    title: 'Fotos',
+    empty: 'Todavía no tiene fotos.',
+    primary: 'Principal',
+    makePrimary: 'Usar como principal',
+    remove: 'Quitar foto',
+    file: 'Foto nueva',
+    altText: 'Descripción de la foto',
+    altHint: 'Lo que se ve, para quien no puede verla.',
+    upload: 'Subir foto',
+  },
   catalogueAdmin: {
     title: 'Mantenimiento del catálogo',
     intro:

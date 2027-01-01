@@ -42,6 +42,11 @@ internal sealed class ProductImageRow
     public byte SortOrder { get; init; }
 
     public bool IsPrimary { get; init; }
+
+    public string? AltText { get; init; }
+
+    // Nula en las imágenes que no se subieron desde el panel
+    public string? StorageKey { get; init; }
 }
 
 internal sealed class VariantRow

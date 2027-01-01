@@ -11,6 +11,16 @@ const hash = (text: string): number => {
   return total;
 };
 
+// Las fotos subidas desde el panel tienen tres anchos; cualquier otra dirección se usa tal cual
+const UPLOADED = /^(\/api\/v1\/catalogue\/images\/[0-9a-f-]{36})\/medium$/;
+
+const responsive = (url: string): string | undefined => {
+  const base = UPLOADED.exec(url)?.[1];
+  return base === undefined
+    ? undefined
+    : `${base}/small 320w, ${base}/medium 800w, ${base}/large 1600w`;
+};
+
 /**
  * Foto del producto o, mientras no la haya, una ilustración pastel que mantiene la proporción de la tarjeta.
  * `category` ayuda a elegir el dibujo (cupcake, galleta, pan…).
@@ -19,11 +29,16 @@ export function ProductImage({
   url,
   name,
   category,
+  alt,
+  sizes = '(min-width: 1024px) 25vw, 50vw',
   className = '',
 }: Readonly<{
   url: string | null | undefined;
   name: string;
   category?: string | null;
+  alt?: string | null | undefined;
+  /** Cuánto ocupa en pantalla, para que el navegador elija el ancho */
+  sizes?: string;
   className?: string;
 }>) {
   const background = BACKGROUNDS[hash(name) % BACKGROUNDS.length];
@@ -32,7 +47,14 @@ export function ProductImage({
       className={`relative aspect-[4/3] overflow-hidden rounded-card border-2 border-stone-900 ${background} ${className}`.trim()}
     >
       {url ? (
-        <img src={url} alt={name} loading="lazy" className="size-full object-cover" />
+        <img
+          src={url}
+          srcSet={responsive(url)}
+          sizes={responsive(url) === undefined ? undefined : sizes}
+          alt={alt ?? name}
+          loading="lazy"
+          className="size-full object-cover"
+        />
       ) : (
         <div className="grid size-full place-items-center p-4">
           <Treat

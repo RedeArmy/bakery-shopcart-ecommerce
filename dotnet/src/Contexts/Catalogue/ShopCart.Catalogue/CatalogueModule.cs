@@ -3,6 +3,7 @@ using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Catalogue.Features;
 using ShopCart.Catalogue.Features.AdminListCategories;
@@ -14,6 +15,7 @@ using ShopCart.Catalogue.Features.DeactivateCategory;
 using ShopCart.Catalogue.Features.DeactivateProduct;
 using ShopCart.Catalogue.Features.GetProduct;
 using ShopCart.Catalogue.Features.ListCategories;
+using ShopCart.Catalogue.Features.ProductPhotos;
 using ShopCart.Catalogue.Features.SearchProducts;
 using ShopCart.Catalogue.Features.UpdateCategory;
 using ShopCart.Catalogue.Features.UpdateProduct;
@@ -37,6 +39,8 @@ public static class CatalogueModule
         services.AddDbContext<CatalogueDbContext>((provider, options) => options
             .UseSqlServer(connectionString(provider), sql => sql.EnableRetryOnFailure())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddSingleton(provider => ImageStorage.From(provider.GetRequiredService<IConfiguration>()));
+        services.AddScoped<ProductPhotoService>();
         services
             .AddScoped<CategoryWriter>()
             .AddScoped<ICommandHandler<CreateCategoryCommand, CategoryIdResponse>, CreateCategoryHandler>()
@@ -88,6 +92,15 @@ public static class CatalogueModule
         CreateVariantEndpoint.Map(administration, WriteRequests.Policy);
         UpdateVariantEndpoint.Map(administration, WriteRequests.Policy);
         ChangeVariantPriceEndpoint.Map(administration, WriteRequests.Policy);
+        ProductPhotoEndpoints.MapAdministration(administration, WriteRequests.Policy);
+
+        // Las fotos van fuera del tope de lectura del catálogo: una vitrina pide muchas a la vez y el navegador las guarda
+        ProductPhotoEndpoints.MapPublic(routes
+            .NewVersionedApi("Catalogue")
+            .MapGroup("/api/v{version:apiVersion}")
+            .HasApiVersion(new ApiVersion(1, 0)));
+        // Se crea al arrancar: un almacén a medio configurar debe impedirlo
+        _ = routes.ServiceProvider.GetRequiredService<IImageStore>();
         return routes;
     }
 }

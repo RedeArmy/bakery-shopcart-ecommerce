@@ -7,6 +7,7 @@ import { RemoveConfirmation, useCardMode } from '../../../shared/ui/remove-confi
 import { useDeactivateProduct } from '../hooks/use-catalogue-admin';
 import type { ProductSummary } from '../model/maintenance';
 import { ProductForm } from './product-form';
+import { ProductPhotos } from './product-photos';
 import { VariantPrices } from './variant-prices';
 
 /**
@@ -19,6 +20,7 @@ export function ProductAdminCard({ product }: Readonly<{ product: ProductSummary
   const deactivate = useDeactivateProduct(product.idProduct);
   const { mode, edit, remove, close } = useCardMode();
   const [showPrices, setShowPrices] = useState(false);
+  const [showPhotos, setShowPhotos] = useState(false);
   const active = product.isActive !== false;
 
   if (mode === 'edit') {
@@ -65,6 +67,15 @@ export function ProductAdminCard({ product }: Readonly<{ product: ProductSummary
             >
               {t('catalogueAdmin.prices')}
             </Button>
+            <Button
+              variant={showPhotos ? 'primary' : 'secondary'}
+              aria-expanded={showPhotos}
+              onClick={() => {
+                setShowPhotos((open) => !open);
+              }}
+            >
+              {t('photos.title')}
+            </Button>
             {active ? (
               <>
                 <Button variant="secondary" onClick={edit}>
@@ -86,6 +97,7 @@ export function ProductAdminCard({ product }: Readonly<{ product: ProductSummary
         />
       ) : null}
       {showPrices ? <VariantPrices idProduct={product.idProduct} /> : null}
+      {showPhotos ? <ProductPhotos idProduct={product.idProduct} name={product.name} /> : null}
     </li>
   );
 }
