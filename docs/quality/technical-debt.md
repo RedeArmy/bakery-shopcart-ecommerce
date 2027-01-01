@@ -15,7 +15,7 @@ Figures measured again on 1 January 2027.
 | Area | State |
 |---|---|
 | .NET API | The whole API. 1 571 tests |
-| Frontend | React, 753 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
+| Frontend | React, 766 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 82 migrations, 15 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
 | Jobs | All of them in .NET, like the migration runner |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
