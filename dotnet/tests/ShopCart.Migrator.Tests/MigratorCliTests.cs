@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using ShopCart.Migrator.Database;
 using Shouldly;
 
 namespace ShopCart.Migrator.Tests;
@@ -66,6 +67,19 @@ public sealed class MigratorCliTests(MigratorServer server)
     }
 
     // No hay un Azure SQL Database que probar: su camino se recorre sobre una base contenida, que admite los mismos usuarios
+    // Un objeto en tempdb mientras el servidor cambia de collation puede interbloquearlo y apagarlo (TD-52)
+    [Fact]
+    public async Task Waiting_for_the_server_takes_nothing_from_tempdb()
+    {
+        var settings = MigratorSettings.From(server.VariablesFor("master"));
+        await using var connection = await SqlServer.ConnectAsync(settings, "master", TextWriter.Null, Cancel);
+
+        await using var command = new SqlCommand(
+            "SELECT CAST(user_objects_alloc_page_count AS INT) FROM sys.dm_db_session_space_usage WHERE session_id = @@SPID;", connection);
+
+        (await command.ExecuteScalarAsync(Cancel)).ShouldBe(0);
+    }
+
     [Fact]
     public async Task In_azure_the_application_account_lives_inside_the_database_and_its_password_can_be_rotated()
     {
