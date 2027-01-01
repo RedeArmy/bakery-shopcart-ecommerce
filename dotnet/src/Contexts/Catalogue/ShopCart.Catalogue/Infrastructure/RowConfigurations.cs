@@ -42,6 +42,7 @@ internal sealed class ProductImageRowConfiguration : IEntityTypeConfiguration<Pr
         builder.Property(row => row.Id).HasColumnName("IDProductImage");
         builder.Property(row => row.ProductId).HasColumnName("IDProduct");
         builder.Property(row => row.Url).HasColumnName("Url");
+        builder.Property(row => row.Kind).HasColumnName("Kind");
         builder.Property(row => row.SortOrder).HasColumnName("SortOrder");
         builder.Property(row => row.IsPrimary).HasColumnName("IsPrimary");
         builder.Property(row => row.AltText).HasColumnName("AltText");

@@ -110,6 +110,104 @@ public sealed class ProductPhotoTests(ShopCartDatabaseFixture database) : IClass
         _folder.GetFiles().ShouldBeEmpty();
     }
 
+    private static readonly byte[] Mp4 = [0, 0, 0, 24, .. "ftypisom"u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+    private string Videos => $"/api/v1/admin/products/{_product}/videos";
+
+    private static MultipartFormDataContent Video(byte[] video, byte[]? poster = null)
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(video), "video", "video.mp4" },
+            { new StringContent("Horneado"), "altText" },
+        };
+        form.Add(new ByteArrayContent(poster ?? Jpeg), "poster", "poster.jpg");
+        return form;
+    }
+
+    [Fact]
+    public async Task A_video_is_uploaded_served_in_parts_and_removed()
+    {
+        var created = await SendAsync(HttpMethod.Post, Videos, Video(Mp4), _administrator);
+        created.Status.ShouldBe(HttpStatusCode.Created);
+        OpenApiContract.Load().Check("POST", "/api/v1/admin/products/{id}/videos", 201, created.Body).ShouldBeEmpty();
+        var url = created.Body!["url"]!.GetValue<string>();
+
+        var product = await SendAsync(HttpMethod.Get, $"/api/v1/products/{_product}");
+        product.Body!["videos"]![0]!["posterUrl"]!.GetValue<string>().ShouldBe($"{url}/poster");
+        product.Body["images"]!.AsArray().ShouldBeEmpty();
+        (await SendAsync(HttpMethod.Get, url)).Status.ShouldBe(HttpStatusCode.OK);
+        (await SendAsync(HttpMethod.Get, $"{url}/poster")).Status.ShouldBe(HttpStatusCode.OK);
+        await using (var factory = new DatabaseApiFactory(database.ConnectionString))
+        await using (var host = factory.WithWebHostBuilder(builder => builder.UseSetting("PRODUCT_IMAGES_DIR", _folder.FullName)))
+        {
+            using var client = host.CreateClient();
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Range = new RangeHeaderValue(4, 7);
+            using var part = await client.SendAsync(request, TestContext.Current.CancellationToken);
+            part.StatusCode.ShouldBe(HttpStatusCode.PartialContent);
+            part.Content.Headers.ContentType!.MediaType.ShouldBe("video/mp4");
+            (await part.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).ShouldBe("ftyp"u8.ToArray());
+        }
+
+        // Un video no es una foto: ni se describe ni se borra por la ruta de las fotos
+        var asPhoto = await SendAsync(HttpMethod.Delete, $"{Path}/{created.Body["idProductVideo"]}", token: _administrator);
+        asPhoto.Status.ShouldBe(HttpStatusCode.NotFound);
+        var removed = await SendAsync(HttpMethod.Delete, $"{Videos}/{created.Body["idProductVideo"]}", token: _administrator);
+        removed.Status.ShouldBe(HttpStatusCode.NoContent);
+        _folder.GetFiles().ShouldBeEmpty();
+        (await SendAsync(HttpMethod.Delete, $"{Videos}/{created.Body["idProductVideo"]}", token: _administrator)).Status.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_product_keeps_two_videos_and_five_photos()
+    {
+        for (var index = 0; index < 2; index++)
+        {
+            (await SendAsync(HttpMethod.Post, Videos, Video(Mp4), _administrator)).Status.ShouldBe(HttpStatusCode.Created);
+        }
+
+        for (var index = 0; index < 5; index++)
+        {
+            (await SendAsync(HttpMethod.Post, Path, Photo(Jpeg), _administrator)).Status.ShouldBe(HttpStatusCode.Created);
+        }
+
+        var files = _folder.GetFiles().Length;
+        var video = await SendAsync(HttpMethod.Post, Videos, Video(Mp4), _administrator);
+        var photo = await SendAsync(HttpMethod.Post, Path, Photo(Jpeg), _administrator);
+
+        video.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        photo.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        _folder.GetFiles().Length.ShouldBe(files);
+    }
+
+    [Fact]
+    public async Task What_is_not_a_video_is_refused_and_leaves_nothing()
+    {
+        byte[] quickTime = [0, 0, 0, 20, .. "ftypqt  "u8];
+        var text = await SendAsync(HttpMethod.Post, Videos, Video("<svg onload=x>"u8.ToArray()), _administrator);
+        var mov = await SendAsync(HttpMethod.Post, Videos, Video(quickTime), _administrator);
+        var badPoster = await SendAsync(HttpMethod.Post, Videos, Video(Mp4, [1, 2, 3]), _administrator);
+        var noPoster = await SendAsync(HttpMethod.Post, Videos, new MultipartFormDataContent { { new ByteArrayContent(Mp4), "video", "v.mp4" } }, _administrator);
+        var noVideo = await SendAsync(HttpMethod.Post, Videos, new MultipartFormDataContent { { new ByteArrayContent(Jpeg), "poster", "p.jpg" } }, _administrator);
+        var tooBig = await SendAsync(HttpMethod.Post, Videos, Video([.. Mp4, .. new byte[21 * 1024 * 1024]]), _administrator);
+
+        text.Status.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        mov.Status.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        badPoster.Status.ShouldBe(HttpStatusCode.UnsupportedMediaType);
+        noPoster.Status.ShouldBe(HttpStatusCode.BadRequest);
+        noVideo.Status.ShouldBe(HttpStatusCode.BadRequest);
+        tooBig.Status.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+        _folder.GetFiles().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/api/v1/catalogue/videos/..%2Fetc")]
+    [InlineData("/api/v1/catalogue/videos/00000000-0000-0000-0000-000000000000")]
+    [InlineData("/api/v1/catalogue/videos/00000000-0000-0000-0000-000000000000/poster")]
+    public async Task An_unknown_video_is_not_found(string path) =>
+        (await SendAsync(HttpMethod.Get, path)).Status.ShouldBe(HttpStatusCode.NotFound);
+
     [Theory]
     [InlineData("/api/v1/catalogue/images/..%2F..%2Fetc/small")]
     [InlineData("/api/v1/catalogue/images/00000000-0000-0000-0000-000000000000/huge")]

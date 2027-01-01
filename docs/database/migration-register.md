@@ -126,6 +126,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0080 | `V0080__create_the_outbox.sql` | Create the outbox | Tables | Low | Draft |
 | V0081 | `V0081__add_password_recovery_and_email_verification.sql` | Password recovery and email verification | Permissions | High | Draft |
 | V0082 | `V0082__let_the_application_keep_product_photos.sql` | Keep product photos | Permissions | Medium | Draft |
+| V0083 | `V0083__add_videos_to_the_product_media.sql` | Videos among the product media | Schema, additive | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1626,6 +1627,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Revoke the grants and drop the columns |
 | Tests | `ProductPhotoTests` |
 
+### V0083: Add videos to the product media
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0083__add_videos_to_the_product_media.sql` |
+| SHA-256 | `570b644779588b8b3f7db0b86fa5c293f6fa8cfdfbc01fc10c7cf03a1fdc533b` |
+| Description | A product shows videos beside its photos ([ADR-0053](../adr/0053-product-videos-and-gallery.md)) |
+| Objects created, altered or dropped | Adds `ProductImages.Kind` with its default and two check constraints |
+| Key rules | Only a photo can be the main picture |
+| Depends on | `V0082` |
+| Data migration | None: the existing rows are photos by the default |
+| Online impact | A column with a default and two checks over a small table |
+| Compatibility | Additive |
+| Rollback | Drop the constraints and the column, after removing the video rows |
+| Tests | `ProductPhotoTests` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1746,3 +1763,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 1 January 2027 | V0080 added: the outbox | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0081 added: password recovery and email verification | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0082 added: the product photos for the .NET role | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0083 added: videos among the product media | Eder Yafeth Garcia Quiroa |

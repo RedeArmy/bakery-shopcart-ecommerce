@@ -26,11 +26,18 @@ internal sealed class GetProductHandler(CatalogueDbContext database)
         }
 
         var images = await database.ProductImages
-            .Where(image => image.ProductId == query.ProductId)
+            .Where(image => image.ProductId == query.ProductId && image.Kind == MediaKinds.Image)
             .OrderByDescending(image => image.IsPrimary)
             .ThenBy(image => image.SortOrder)
             .ThenBy(image => image.Id)
             .Select(image => new ProductImageResponse(image.Id, image.Url, image.SortOrder, image.IsPrimary, image.AltText))
+            .ToListAsync(cancellationToken);
+
+        var videos = await database.ProductImages
+            .Where(video => video.ProductId == query.ProductId && video.Kind == MediaKinds.Video)
+            .OrderBy(video => video.SortOrder)
+            .ThenBy(video => video.Id)
+            .Select(video => new ProductVideoResponse(video.Id, video.Url, video.Url + "/poster", video.AltText))
             .ToListAsync(cancellationToken);
 
         var variants = await (
@@ -80,6 +87,7 @@ internal sealed class GetProductHandler(CatalogueDbContext database)
                 v.OnHandStock % v.UnitsPerPack,
                 (v.OnHandStock - v.ReservedStock) / v.UnitsPerPack,
                 v.IsActive,
-                attributes.Contains(v.Id) ? [.. attributes[v.Id]] : null))]));
+                attributes.Contains(v.Id) ? [.. attributes[v.Id]] : null))],
+            videos.Count > 0 ? videos : null));
     }
 }
