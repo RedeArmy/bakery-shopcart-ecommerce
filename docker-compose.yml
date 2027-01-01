@@ -10,6 +10,8 @@ services:
     environment:
       ACCEPT_EULA: 'Y'
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      # Developer no admite uso en producción: un despliegue propio con datos reales pone Express o Standard
+      MSSQL_PID: ${MSSQL_PID:-Developer}
       # Mismo collation que la base de datos del proyecto (ADR-0025): así tempdb coincide y los #temp no chocan.
       # Solo se aplica al crear el volumen; con un volumen anterior hay que recrearlo (docker compose down --volumes)
       MSSQL_COLLATION: Latin1_General_100_CI_AS_SC
