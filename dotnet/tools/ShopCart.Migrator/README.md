@@ -30,6 +30,8 @@ It also aligns the application login and, only when `SEED_DEMO_DATA` is `true`, 
 
 `READ_COMMITTED_SNAPSHOT`, Query Store and `PAGE_VERIFY CHECKSUM` are not migrations, because `ALTER DATABASE` cannot run inside the transaction of a script. Only what is missing is applied (enabling the snapshot option waits up to 30 seconds for the other sessions, once) and `db:verify` reports it.
 
+Against Azure SQL Database it does not create the database, and the application account is a user of the database instead of a login ([ADR-0047](../../../docs/adr/0047-azure-sql-database-in-the-migrator.md), [runbook](../../../docs/operations/runbook.md#azure-sql-database)).
+
 Exit codes: 0 correct, 1 a problem in the scripts or the database, 2 a failure of the tool itself.
 
 ## Rules it enforces

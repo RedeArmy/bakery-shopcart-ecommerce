@@ -96,6 +96,34 @@ To stop the jobs of one instance (for example while restoring a backup) set `JOB
 
 Run these in `sqlcmd` or any client connected to the `ShopCart` database as an administrator. The performance figures behind them are in [performance](performance.md).
 
+### Azure SQL Database
+
+The migrator recognises it by itself ([ADR-0047](../adr/0047-azure-sql-database-in-the-migrator.md)).
+
+1. In the portal, create the database with the free offer, the behaviour at its limit set to pause until next month, and the collation `Latin1_General_100_CI_AS_SC` (it cannot be changed later).
+2. In the firewall of the server, allow the address you migrate from and whatever runs the API.
+3. Set the values in the shell that runs the migrator, so that they win over the local `.env`. `SEED_DEMO_DATA` must be `false`: the local `.env` sets it to `true` and would create the demo accounts with their local passwords. `DB_APP_PASSWORD` must meet the password policy of Azure.
+
+```powershell
+$env:MIGRATION_HOST = '<server>.database.windows.net'
+$env:MIGRATION_PORT = '1433'
+$env:MIGRATION_USER = '<server administrator>'
+$env:MIGRATION_PASSWORD = Read-Host 'Administrator password'
+$env:DB_APP_PASSWORD = Read-Host 'Application account password'
+$env:DB_NAME = '<database>'
+$env:DB_TRUST_SERVER_CERTIFICATE = 'false'
+$env:SEED_DEMO_DATA = 'false'
+npm run db:migrate
+```
+
+4. Close that shell, so the passwords do not stay in it.
+
+A paused database takes about a minute to resume; the migrator retries until it does. Without demo data there is no administrator: register an account in the shop and give it the role, then sign in again.
+
+```sql
+UPDATE dbo.Users SET IDRole = (SELECT IDRole FROM dbo.Roles WHERE Name = N'Administrator') WHERE Email = N'<email>';
+```
+
 ### Backups and recovery
 
 A new database starts in the `FULL` recovery model, and a `FULL` database whose transaction log is never backed up never truncates it: the log grows until the disk is full. Pick one on purpose.
