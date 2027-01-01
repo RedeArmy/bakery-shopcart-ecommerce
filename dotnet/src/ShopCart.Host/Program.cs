@@ -120,6 +120,14 @@ builder.Services.AddPayments(connectionString);
 
 var app = builder.Build();
 
+// Modo de copia de seguridad: copia los comprobantes a una carpeta y termina sin atender peticiones ni arrancar trabajos (ADR-0049)
+if (app.Configuration["copy-proofs"] is { Length: > 0 } backupFolder)
+{
+    var (copied, present) = await app.Services.CopyProofsAsync(backupFolder, CancellationToken.None);
+    Console.WriteLine($"Proofs copied: {copied}. Already in the folder: {present}.");
+    return 0;
+}
+
 app.UseForwardedHeaders();
 app.UseMiddleware<RequestIdMiddleware>();
 app.UseMiddleware<AccessLogMiddleware>();

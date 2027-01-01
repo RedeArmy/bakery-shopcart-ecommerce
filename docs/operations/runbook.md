@@ -135,6 +135,42 @@ A new database starts in the `FULL` recovery model, and a `FULL` database whose 
 
 After any restore, run `docker compose run --rm db-migrate` (it applies what the restored copy lacks and realigns the application login) and then `npm run db:verify`. Both are idempotent.
 
+### Backups of a deployment on free tiers
+
+Three things have to survive, and Azure only takes care of part of the first.
+
+| What | How | How far back |
+|---|---|---|
+| Database | Point-in-time restore of Azure, automatic | Seven days, in the same region; no long-term backup on the free offer |
+| Database, older or outside Azure | An export that you keep, at least monthly | Whatever you keep |
+| Payment proofs | `--copy-proofs`, at least weekly | Every file ever copied |
+| `MFA_ENCRYPTION_KEY`, `JWT_REFRESH_PEPPER`, `JWT_ACCESS_SECRET` | In a password manager, the day you create them | Without the first two a restored database loses every second factor and session |
+
+The export uses [SqlPackage](https://learn.microsoft.com/sql/tools/sqlpackage/sqlpackage-export), which this repository does not install; it has not been tried here. An export of a database in use may not be consistent, so run it when nobody is buying.
+
+```powershell
+$password = Read-Host 'Administrator password'
+SqlPackage /Action:Export /SourceServerName:<server>.database.windows.net /SourceDatabaseName:<database> /SourceUser:<administrator> /SourcePassword:$password /TargetFile:shopcart.bacpac
+```
+
+To copy the proofs, set the five `PAYMENT_PROOFS_S3_*` values in a shell and run the command from the root of the repository. It adds what the folder lacks and never deletes. Close the shell afterwards.
+
+```powershell
+dotnet run --project dotnet/src/ShopCart.Host --no-launch-profile -- --copy-proofs C:\backups\shopcart-proofs
+```
+
+The export and the copy hold personal and bank data: keep them on an encrypted disk, out of any shared or synchronised folder.
+
+**Restore drill**, after the first deployment and then every quarter: restore the database to a new one from the portal, point the migrator at it and run `npm run db:verify`, count the orders, open a copied proof, then delete the new database. Write down how long it took: that, not this table, is the recovery time.
+
+## Watching the deployment
+
+The workflow `uptime` checks the shop when the repository variable `SHOP_URL` holds its address, for example `https://<project>.vercel.app`: the web every hour, the API and the database once a day. A failure arrives as the e-mail GitHub sends for a failed workflow. Run it by hand from the Actions tab after setting the variable.
+
+Do not point another monitor at the API. Every visit wakes it, its jobs wake the database, and the database stays on for at least 15 minutes: a check every few minutes uses up the free month in a few days.
+
+Errors of the browser are in the log of the API, under `ShopCart.Browser.Errors`; anyone can send one, so treat the text as a claim and not as a fact.
+
 ### Maintenance
 
 Automatic statistics are on. The rest is manual on purpose; nothing here runs by itself.

@@ -65,6 +65,7 @@
     "/^.*<!--\\s*spelling-ignore\\s*-->.*$/gm"
   ],
   "words": [
+    "bacpac",
     "ASPNETCORE",
     "Luca",
     "tmpfs",

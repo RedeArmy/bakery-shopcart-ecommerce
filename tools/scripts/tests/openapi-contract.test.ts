@@ -63,6 +63,7 @@ describe('OpenAPI contract', () => {
       'POST /api/v1/auth/guest',
       // Un informe del navegador: no lleva credenciales ni cabeceras propias y no cambia ningún dato
       'POST /api/v1/platform/csp-reports',
+      'POST /api/v1/platform/client-errors',
       // Los pasos del segundo factor devuelven la sesión o el secreto: tampoco se guardan para repetirlos
       'POST /api/v1/auth/second-factor/verify',
       'POST /api/v1/auth/second-factor/enrolment',

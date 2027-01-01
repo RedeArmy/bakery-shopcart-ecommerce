@@ -6,7 +6,7 @@ The Hobby plan of Vercel is for personal, non-commercial use: a shop that sells 
 
 ## What you need
 
-Accounts in Azure, Supabase and Vercel. Keep every secret in the settings of each service, never in the repository or in a chat. This command prints a random value; run it once for each of `JWT_ACCESS_SECRET`, `JWT_REFRESH_PEPPER`, `MFA_ENCRYPTION_KEY` and `EDGE_PROXY_SECRET`, and keep a copy of the three first: without them a restored database is of little use.
+Accounts in Azure, Supabase and Vercel. Keep every secret in the settings of each service, never in the repository or in a chat. This command prints a random value; run it once for each of `JWT_ACCESS_SECRET`, `JWT_REFRESH_PEPPER`, `MFA_ENCRYPTION_KEY` and `EDGE_PROXY_SECRET`. Keep a copy of the first three in a password manager: without them a restored database is of little use.
 
 ```powershell
 $bytes = New-Object byte[] 48; (New-Object Security.Cryptography.RNGCryptoServiceProvider).GetBytes($bytes); [Convert]::ToBase64String($bytes)
@@ -69,8 +69,13 @@ curl.exe -s -D - -o NUL https://<project>.vercel.app/api/v1/categories
 4. Sign in, place an order paid by deposit and upload a proof close to 5 MB. Vercel does not document the largest body it forwards: if the upload fails, lower `PAYMENT_PROOF_MAX_BYTES` in the API.
 5. Reload a page other than the home page, and search in a panel list, to see that routes and query strings arrive.
 
+## 6. Watch and back up
+
+Set the repository variable `SHOP_URL` to the address of the web and run the `uptime` workflow once by hand. Then follow the [backups](runbook.md#backups-of-a-deployment-on-free-tiers) and do the restore drill.
+
 ## Limits of this setup
 
 - The API sleeps without traffic and the database pauses: the first visit is slow.
 - Background jobs run only while the API runs.
-- No backup of the proofs, no alert and no uptime check (TD-39, TD-40).
+- The free database has about 55 hours a month of use at its smallest size, and any request to the API, a bot included, keeps it on for at least 15 minutes. When the month is used up, the shop stops until the next one (TD-53).
+- Backups of the proofs and exports of the database run by hand, and the only alerts are those of the `uptime` workflow (TD-39, TD-40).

@@ -16,6 +16,7 @@ All configuration comes from environment variables, read by each service at star
 | `SQL_TEST_DATABASE` | `ShopCart_CI` | Test database, created if missing and kept between runs (tSQLt is uninstalled after each run); the name must end in `_CI` |
 | `SQL_TEST_REPORT` | `test-results/tsqlt-junit.xml` | Where the JUnit XML is written |
 | `MSSQL_MEMORY_LIMIT_MB` | `2048` | Memory ceiling of SQL Server |
+| `MSSQL_PID` | `Developer` | Edition of the SQL Server container; Developer is not licensed for production |
 | `DB_HOST` | `db` (compose) | Database host |
 | `DB_PORT` | `1433` | Database port |
 | `DB_NAME` | `ShopCart` | Database name |
@@ -36,6 +37,7 @@ All configuration comes from environment variables, read by each service at star
 | `APP_PUBLIC_URL` | `http://localhost:8080` | Public shop URL. The .NET backend marks the session cookie `Secure` when it is `https` |
 | `EDGE_PROXY_SECRET` | empty | Secret, at least 32 characters. Set it only behind a proxy that is not nginx and sends it in `X-Edge-Secret`: the .NET API then refuses what lacks it and does the work of the edge ([ADR-0048](../adr/0048-the-api-behind-a-proxy-that-is-not-nginx.md)) |
 | `API_ORIGIN` | empty | Read by Vercel, not by the application: where `vercel.json` forwards the API |
+| `SHOP_URL` | empty | A variable of the GitHub repository, not of the application: the address the `uptime` workflow checks |
 | `JOBS_ENABLED` | `true` | `false` stops this instance from running the background jobs (the other replicas keep running them) |
 | `JOB_EXPIRE_SECONDS` | `60` | Seconds between runs of the payment and reservation expiry in the .NET API (10 to 3600) |
 | `JOB_PURGE_HOURS` | `24` | Hours between runs of the data purges and of the orphan proof sweep in the .NET API (1 to 168) |

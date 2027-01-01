@@ -1,0 +1,34 @@
+# Comprueba desde fuera que la tienda desplegada responde; un fallo llega por correo como cualquier trabajo fallido (ADR-0049).
+# No hace nada mientras la variable SHOP_URL del repositorio esté vacía.
+# cspell:ignore vars
+name: uptime
+
+on:
+  schedule:
+    # Cada hora, solo la web: es estática y no despierta ni la API ni la base
+    - cron: '23 * * * *'
+    # Una vez al día, la API y la base (07:41 en Guatemala). No más seguido: cada visita consume el cupo gratuito de Azure SQL
+    - cron: '41 13 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: vars.SHOP_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SHOP_URL: ${{ vars.SHOP_URL }}
+    steps:
+      - name: The web answers
+        run: curl --fail --silent --show-error --output /dev/null --max-time 30 --retry 3 --retry-all-errors "$SHOP_URL/"
+
+      - name: The API reaches its database
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 13 * * *'
+        # Una base en pausa tarda alrededor de un minuto en volver: se insiste antes de darlo por caído
+        run: curl --fail --silent --show-error --max-time 30 --retry 8 --retry-delay 30 --retry-all-errors "$SHOP_URL/health/ready"
