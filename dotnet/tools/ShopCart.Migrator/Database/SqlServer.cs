@@ -113,23 +113,38 @@ internal static class SqlServer
         }
     }
 
-    // La tabla es una variable de tabla para no crear objetos en tempdb mientras el servidor lo está reconstruyendo
+    // Nada de esto puede crear objetos en tempdb, ni siquiera una variable de tabla: el cambio de collation reconstruye sus tablas de
+    // sistema y, si otra sesión las tiene tomadas, se interbloquean, SQL Server elige al cambio como víctima y se apaga (1205 y 3434).
+    // Por eso el registro se recorre tal como llega, sin guardarlo antes en una tabla (TD-52)
     private static async Task<ServerStartup?> ReadStartupAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
         try
         {
             await using var command = Command(connection, """
-                DECLARE @ErrorLog TABLE (LogDate DATETIME, ProcessInfo NVARCHAR(50), LogText NVARCHAR(MAX));
-                INSERT INTO @ErrorLog EXEC master.dbo.xp_readerrorlog 0, 1, N'default collation';
-                SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM @ErrorLog WHERE LogText LIKE N'Attempting to change default collation%') THEN 1 ELSE 0 END AS BIT),
-                       CAST(CASE WHEN EXISTS (SELECT 1 FROM @ErrorLog WHERE LogText LIKE N'The default collation was successfully changed%') THEN 1 ELSE 0 END AS BIT),
-                       CAST(SERVERPROPERTY('Collation') AS NVARCHAR(128)),
+                EXEC master.dbo.xp_readerrorlog 0, 1, N'default collation';
+                SELECT CAST(SERVERPROPERTY('Collation') AS NVARCHAR(128)),
                        DATEDIFF(SECOND, (SELECT sqlserver_start_time FROM sys.dm_os_sys_info), SYSDATETIME());
                 """);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            return await reader.ReadAsync(cancellationToken)
-                ? new ServerStartup(reader.GetBoolean(0), reader.GetBoolean(1), reader.GetString(2), reader.GetInt32(3))
-                : null;
+            var (started, finished) = (false, false);
+            do
+            {
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    // Las filas del registro traen fecha, proceso y texto; la última consulta, el collation y los segundos en marcha
+                    if (reader.FieldCount == 2)
+                    {
+                        return new ServerStartup(started, finished, reader.GetString(0), reader.GetInt32(1));
+                    }
+
+                    var line = reader.GetString(2);
+                    started |= line.StartsWith("Attempting to change default collation", StringComparison.Ordinal);
+                    finished |= line.StartsWith("The default collation was successfully changed", StringComparison.Ordinal);
+                }
+            }
+            while (await reader.NextResultAsync(cancellationToken));
+
+            return null;
         }
         catch (SqlException denied) when (PermissionDenied.Contains(denied.Number))
         {
