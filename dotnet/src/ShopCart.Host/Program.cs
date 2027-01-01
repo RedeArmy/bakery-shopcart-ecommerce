@@ -79,8 +79,9 @@ builder.Services.ConfigureAll<OpenApiOptions>(options => options.AddDocumentTran
     return Task.CompletedTask;
 }));
 
-// nginx es la única entrada (el puerto de este servicio no se publica) y reemplaza X-Forwarded-For con la dirección que ve, así que el
-// cliente no puede falsearla. Se confía en un salto y en cualquier origen de ese salto, igual que `trust proxy 1` en Express.
+// Lo que está justo delante (nginx, o la entrada de la plataforma) pone la dirección que ve al final de X-Forwarded-For, así que el
+// cliente no puede falsearla. Se confía en un salto y en cualquier origen de ese salto. Detrás de un proxy ajeno la dirección del
+// cliente la dice EdgeMiddleware, y solo a quien trae el secreto (ADR-0048).
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
@@ -88,6 +89,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
+builder.Services.AddSingleton(provider => EdgeSettings.From(provider.GetRequiredService<IConfiguration>()));
 builder.Services.AddRateLimiting();
 builder.Services.AddSingleton<SqlRateLimitStore>();
 builder.Services.AddSingleton<ISharedRateLimitStore>(provider => provider.GetRequiredService<SqlRateLimitStore>());
@@ -123,6 +125,12 @@ app.UseMiddleware<RequestIdMiddleware>();
 app.UseMiddleware<AccessLogMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// Se lee al arrancar: un secreto demasiado corto detiene el host
+if (app.Services.GetRequiredService<EdgeSettings>().Enabled)
+{
+    app.UseMiddleware<EdgeMiddleware>();
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
 
