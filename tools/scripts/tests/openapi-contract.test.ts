@@ -58,6 +58,12 @@ describe('OpenAPI contract', () => {
       'POST /api/v1/auth/login',
       'POST /api/v1/auth/refresh',
       'POST /api/v1/auth/logout',
+      // Los de la cuenta: repetirlos no hace daño (el enlace se gasta y los correos se limitan)
+      'POST /api/v1/auth/password/forgot',
+      'POST /api/v1/auth/password/reset',
+      'POST /api/v1/auth/password/change',
+      'POST /api/v1/auth/email/verify',
+      'POST /api/v1/auth/email/verification',
       'POST /api/v1/cart/merge',
       // Devuelven un token: repetirlos desde un almacén de respuestas lo dejaría guardado en claro
       'POST /api/v1/auth/guest',

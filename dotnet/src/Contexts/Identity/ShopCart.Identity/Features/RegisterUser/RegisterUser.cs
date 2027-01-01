@@ -5,6 +5,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using ShopCart.Identity.Domain;
 using ShopCart.Identity.Infrastructure;
+using ShopCart.PersistenceKernel;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel;
 using ShopCart.WebKernel.RateLimiting;
@@ -41,10 +42,9 @@ internal sealed class RegisterUserHandler(
             FullName = command.FullName,
             Phone = command.Phone,
         };
-        registrations.Accounts.Add(row);
         try
         {
-            await registrations.SaveChangesAsync(cancellationToken);
+            await CreateAsync(row, cancellationToken);
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
@@ -54,6 +54,18 @@ internal sealed class RegisterUserHandler(
 
         return Result.Success(new RegisteredUserResponse(row.Id));
     }
+
+    // La cuenta y el aviso con el enlace de verificación se confirman juntos
+    private Task CreateAsync(RegistrationRow row, CancellationToken cancellationToken) =>
+        registrations.Database.CreateExecutionStrategy().ExecuteAsync(async cancel =>
+        {
+            registrations.ChangeTracker.Clear();
+            await using var transaction = await registrations.Database.BeginTransactionAsync(cancel);
+            registrations.Accounts.Add(row);
+            await registrations.SaveChangesAsync(cancel);
+            await registrations.EnqueueAsync(OutboxKinds.EmailVerificationRequested, row.Id, cancel);
+            await transaction.CommitAsync(cancel);
+        }, cancellationToken);
 }
 
 internal static class RegisterUserEndpoint

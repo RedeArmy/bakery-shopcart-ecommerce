@@ -115,7 +115,7 @@ internal sealed class ConfirmEnrolmentHandler(
             return Result.Failure<SecondFactorEnrolment>(outcome);
         }
 
-        var profile = new ProfileRow(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, IsGuest: false, account.TokenVersion);
+        var profile = new ProfileRow(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, IsGuest: false, account.TokenVersion, account.EmailVerified);
         return Result.Success(new SecondFactorEnrolment(codes, issuer.Build(profile, refresh.Token)));
     }
 }

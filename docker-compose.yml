@@ -73,7 +73,7 @@ services:
       - sh
       - -c
     command:
-      - chown -R 1654:1654 /data/payment-proofs && chmod 0700 /data/payment-proofs && touch /data/payment-proofs/.owned
+      - chown -R 1654:1654 /data/payment-proofs /data/product-images && chmod 0700 /data/payment-proofs /data/product-images && touch /data/payment-proofs/.owned /data/product-images/.owned
     restart: 'no'
     read_only: true
     security_opt:
@@ -86,6 +86,7 @@ services:
       - FOWNER
     volumes:
       - payment-proofs:/data/payment-proofs
+      - product-images:/data/product-images
 
   # El backend, en .NET (ADR-0032): atiende la API, los avisos del proveedor y las sondas
   dotnet-api:
@@ -108,6 +109,12 @@ services:
       PAYMENT_PROOFS_S3_BUCKET: ${PAYMENT_PROOFS_S3_BUCKET:-}
       PAYMENT_PROOFS_S3_ACCESS_KEY_ID: ${PAYMENT_PROOFS_S3_ACCESS_KEY_ID:-}
       PAYMENT_PROOFS_S3_SECRET_ACCESS_KEY: ${PAYMENT_PROOFS_S3_SECRET_ACCESS_KEY:-}
+      PRODUCT_IMAGES_DIR: /data/product-images
+      PRODUCT_IMAGES_S3_ENDPOINT: ${PRODUCT_IMAGES_S3_ENDPOINT:-}
+      PRODUCT_IMAGES_S3_REGION: ${PRODUCT_IMAGES_S3_REGION:-}
+      PRODUCT_IMAGES_S3_BUCKET: ${PRODUCT_IMAGES_S3_BUCKET:-}
+      PRODUCT_IMAGES_S3_ACCESS_KEY_ID: ${PRODUCT_IMAGES_S3_ACCESS_KEY_ID:-}
+      PRODUCT_IMAGES_S3_SECRET_ACCESS_KEY: ${PRODUCT_IMAGES_S3_SECRET_ACCESS_KEY:-}
       # Tarjeta (ADR-0042): apagada salvo que se encienda; encendida exige un proveedor completo o el servicio no arranca
       Payments__Card__Enabled: ${CARD_PAYMENTS_ENABLED:-false}
       Payments__Card__Provider: ${CARD_PAYMENTS_PROVIDER:-}
@@ -116,6 +123,12 @@ services:
       Payments__Card__Recurrente__WebhookSecret: ${RECURRENTE_WEBHOOK_SECRET:-}
       Payments__Card__ReconcileSeconds: ${CARD_RECONCILE_SECONDS:-}
       JOBS_ENABLED: ${JOBS_ENABLED:-}
+      # Correo (ADR-0050): sin servidor ni carpeta los avisos se descartan
+      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-}
+      MAIL_SMTP_USER: ${MAIL_SMTP_USER:-}
+      MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       JOB_EXPIRE_SECONDS: ${JOB_EXPIRE_SECONDS:-}
       JOB_PURGE_HOURS: ${JOB_PURGE_HOURS:-}
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
@@ -148,6 +161,7 @@ services:
     volumes:
       # Volumen privado para los comprobantes de pago: fuera de cualquier directorio estático
       - payment-proofs:/data/payment-proofs
+      - product-images:/data/product-images
     tmpfs:
       - /tmp
     security_opt:
@@ -227,4 +241,5 @@ services:
 volumes:
   db-data:
   payment-proofs:
+  product-images:
   sonarqube-data:

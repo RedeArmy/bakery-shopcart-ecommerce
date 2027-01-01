@@ -7,7 +7,27 @@ import { RemoveConfirmation, useCardMode } from '../../../shared/ui/remove-confi
 import { useDeactivateProduct } from '../hooks/use-catalogue-admin';
 import type { ProductSummary } from '../model/maintenance';
 import { ProductForm } from './product-form';
+import { ProductPhotos } from './product-photos';
 import { VariantPrices } from './variant-prices';
+
+/** Un botón que abre y cierra un panel de la tarjeta, y se ve marcado mientras está abierto. */
+function PanelToggle({
+  label,
+  open,
+  onChange,
+}: Readonly<{ label: string; open: boolean; onChange: (open: boolean) => void }>) {
+  return (
+    <Button
+      variant={open ? 'primary' : 'secondary'}
+      aria-expanded={open}
+      onClick={() => {
+        onChange(!open);
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
 
 /**
  * Un producto en la administración: su nombre, si es por encargo, si está activo y su rango de precios. Mientras está activo se
@@ -19,6 +39,7 @@ export function ProductAdminCard({ product }: Readonly<{ product: ProductSummary
   const deactivate = useDeactivateProduct(product.idProduct);
   const { mode, edit, remove, close } = useCardMode();
   const [showPrices, setShowPrices] = useState(false);
+  const [showPhotos, setShowPhotos] = useState(false);
   const active = product.isActive !== false;
 
   if (mode === 'edit') {
@@ -56,15 +77,12 @@ export function ProductAdminCard({ product }: Readonly<{ product: ProductSummary
         </div>
         {mode === 'remove' ? null : (
           <div className="flex flex-wrap gap-3">
-            <Button
-              variant={showPrices ? 'primary' : 'secondary'}
-              aria-expanded={showPrices}
-              onClick={() => {
-                setShowPrices((open) => !open);
-              }}
-            >
-              {t('catalogueAdmin.prices')}
-            </Button>
+            <PanelToggle
+              label={t('catalogueAdmin.prices')}
+              open={showPrices}
+              onChange={setShowPrices}
+            />
+            <PanelToggle label={t('photos.title')} open={showPhotos} onChange={setShowPhotos} />
             {active ? (
               <>
                 <Button variant="secondary" onClick={edit}>
@@ -86,6 +104,7 @@ export function ProductAdminCard({ product }: Readonly<{ product: ProductSummary
         />
       ) : null}
       {showPrices ? <VariantPrices idProduct={product.idProduct} /> : null}
+      {showPhotos ? <ProductPhotos idProduct={product.idProduct} name={product.name} /> : null}
     </li>
   );
 }

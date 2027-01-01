@@ -30,7 +30,7 @@ internal sealed class GetProductHandler(CatalogueDbContext database)
             .OrderByDescending(image => image.IsPrimary)
             .ThenBy(image => image.SortOrder)
             .ThenBy(image => image.Id)
-            .Select(image => new ProductImageResponse(image.Id, image.Url, image.SortOrder, image.IsPrimary))
+            .Select(image => new ProductImageResponse(image.Id, image.Url, image.SortOrder, image.IsPrimary, image.AltText))
             .ToListAsync(cancellationToken);
 
         var variants = await (

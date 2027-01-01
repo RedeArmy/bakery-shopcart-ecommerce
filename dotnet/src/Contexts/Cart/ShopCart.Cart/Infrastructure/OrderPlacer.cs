@@ -221,6 +221,7 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             IDPaymentMethod = request.Method.Id,
             IDPayment = paymentId.Value,
         });
+        await database.EnqueueAsync(OutboxKinds.OrderPlaced, orderId, cancellationToken);
         return Result.Success(new PlacedOrder(orderId, paymentId.Value, number, expiry.Value));
     }
 

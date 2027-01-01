@@ -15,6 +15,7 @@ using ShopCart.Cart.Features.PlaceOrder;
 using ShopCart.Cart.Features.RemoveCoupon;
 using ShopCart.Cart.Features.RemoveItem;
 using ShopCart.Cart.Features.SetItem;
+using ShopCart.Cart.Features.ShopSettings;
 using ShopCart.Cart.Features.StartCheckout;
 using ShopCart.Cart.Infrastructure;
 using ShopCart.SharedKernel;
@@ -44,6 +45,8 @@ public static class CartModule
             .AddScoped<CartLinesWriter>()
             .AddScoped<ReservationWriter>()
             .AddScoped<CheckoutReader>()
+            .AddScoped<IQueryHandler<GetShopSettingsQuery, ShopSettingsResponse>, GetShopSettingsHandler>()
+            .AddScoped<ICommandHandler<UpdateShopSettingsCommand, ShopSettingsResponse>, UpdateShopSettingsHandler>()
             .AddScoped<OrderPlacer>()
             .AddScoped<CashOrderCap>()
             .AddSingleton<IPaymentKindRule, CardKindRule>()
@@ -68,6 +71,10 @@ public static class CartModule
             .MapGroup("/api/v{version:apiVersion}")
             .HasApiVersion(new ApiVersion(1, 0));
         GetCartEndpoint.Map(cart, Policy);
+        ShopSettingsEndpoints.Map(routes
+            .NewVersionedApi("Settings")
+            .MapGroup("/api/v{version:apiVersion}/admin/shop-settings")
+            .HasApiVersion(new ApiVersion(1, 0)));
         ApplyCouponEndpoint.Map(cart, Policy);
         RemoveCouponEndpoint.Map(cart, Policy);
         SetItemEndpoint.Map(cart, Policy, CartCreationCap.LimitOf(routes.ServiceProvider.GetRequiredService<IConfiguration>()));

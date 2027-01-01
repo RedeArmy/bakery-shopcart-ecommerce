@@ -586,6 +586,7 @@
       "shopcart.catalogue": {
         "type": "Project",
         "dependencies": {
+          "AWSSDK.S3": "[4.1.100.3, )",
           "Asp.Versioning.Http": "[10.2.3, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
           "ShopCart.PersistenceKernel": "[0.1.0, )",

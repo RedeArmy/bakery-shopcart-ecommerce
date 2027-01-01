@@ -79,6 +79,15 @@ Served by .NET. Staff accounts get a second step after the password. Access toke
 | 1.11 | **R** An administrator denies changing an account | Account status changes are audited with the actor and the previous and new value | Covered | Low |
 | 1.12 | **D** Argon2 used to exhaust the server | The hash is memory-hard on purpose; the auth limits cap the rate per address and per account | Partial (G-09) | Medium |
 
+Recovery, verification, notices and photos ([ADR-0050](../adr/0050-notices-through-an-outbox.md) to [0052](../adr/0052-product-photos.md)), added on 1 January 2027:
+
+| Threat | What answers it | State | Risk |
+|---|---|---|---|
+| **S** A reset link is guessed, reused or read from a log | 32 random bytes, stored as a hash, used once, one hour, in the fragment of the URL | Done | Low |
+| **D** A mailbox is flooded by asking for links | One link of each kind every five minutes per account, and the rate limit of sign-in | Done | Low |
+| **E** Whoever controls the application sets the password of any account | Nothing below the application: its account may now update `PasswordHash`. The change is audited and the owner is told by mail | Accepted with TD-42 | Medium |
+| **T** An upload that is not an image | Only JPEG and WebP by their first bytes, a server name, a size limit, administrator only, `nosniff` and the content policy | Done | Low |
+
 ## Flow 2 · Cart, checkout and placing an order
 
 Served by Express. The prices, the VAT, the coupon discount and the stock decision are made inside stored procedures, in one transaction.
@@ -140,7 +149,7 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | G-01 | ~~One symmetric secret signs and verifies the access token; no `kid`~~ | Closed in phase 3 | `kid` and a previous key that only verifies ([ADR-0036](../adr/0036-access-token-key-rotation.md)). The symmetric key and the unchecked audience stay: the only verifiers are the two backends of one deployment |
 | G-02 | ~~A deactivated account keeps its access token for up to 15 minutes~~ | Closed before phase 6 | A token version per account, checked on staff requests and writes ([ADR-0043](../adr/0043-revocable-access-tokens.md)) |
 | G-03 | ~~No second factor for staff and administrators~~ | Closed in phase 3 | TOTP with recovery codes ([ADR-0035](../adr/0035-second-factor-for-the-staff.md)); passkeys remain an option, and a reset of a lost factor by an administrator is a separate decision |
-| G-04 | Changing a bank account has no second approval and no alert | Phase 3 or 6 | At least a notification to the other administrators |
+| G-04 | Changing a bank account has no second approval | Phase 3 or 6 | Every administrator is told by mail since 1 January 2027; a second approval is still missing |
 | G-05 | The audit log is not shipped outside the database | Phase 7 | Append-only copy to storage the application cannot rewrite |
 | G-06 | HSTS and certificate handling are not configured here (the Content-Security-Policy is enforced since [ADR-0041](../adr/0041-content-security-policy-enforced.md)) | Deployment | HSTS at the TLS terminator ([runbook](../operations/runbook.md#reading-and-enforcing-the-content-policy)) |
 | G-07 | Rate-limit counters are per instance | Phase 7 | Shared store when there are replicas |

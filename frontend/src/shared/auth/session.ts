@@ -48,6 +48,10 @@ const AUTH_PATHS = new Set([
   '/api/v1/auth/second-factor/enrolment/confirm',
   // Abrir la sesión de un invitado no tiene sesión previa: no lleva token ni dispara una renovación
   '/api/v1/auth/guest',
+  // Quien usa un enlace del correo o pide uno no necesita sesión
+  '/api/v1/auth/password/forgot',
+  '/api/v1/auth/password/reset',
+  '/api/v1/auth/email/verify',
 ]);
 
 /**
@@ -215,6 +219,39 @@ export function createAuth(options: AuthOptions = {}) {
     updateUser(user: SessionUser): void {
       const current = store.get();
       if (current.status === 'authenticated') store.set({ ...current, user });
+    },
+
+    async forgotPassword(email: string): Promise<void> {
+      unwrap(await plain.POST('/api/v1/auth/password/forgot', { body: { email } }));
+    },
+
+    /** La contraseña nueva cierra todas las sesiones, también la de este navegador. */
+    async resetPassword(token: string, password: string): Promise<void> {
+      unwrap(await plain.POST('/api/v1/auth/password/reset', { body: { token, password } }));
+      signOut();
+    },
+
+    /** Cambia la contraseña de la sesión: el servidor cierra las demás y devuelve una nueva. */
+    async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+      signIn(
+        unwrap(
+          await api.POST('/api/v1/auth/password/change', {
+            body: { currentPassword, newPassword },
+          }),
+        ),
+      );
+    },
+
+    async verifyEmail(token: string): Promise<void> {
+      unwrap(await plain.POST('/api/v1/auth/email/verify', { body: { token } }));
+      const current = store.get();
+      if (current.status === 'authenticated' && current.user !== null) {
+        store.set({ ...current, user: { ...current.user, emailVerified: true } });
+      }
+    },
+
+    async resendVerification(): Promise<void> {
+      unwrap(await api.POST('/api/v1/auth/email/verification'));
     },
 
     async logout(): Promise<void> {

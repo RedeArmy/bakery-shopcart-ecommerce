@@ -45,6 +45,10 @@ internal sealed class BankAccountWriter(PaymentsDbContext database)
             : BankAccountRules.AlreadyRegistered;
 
     // La bitácora no guarda el número de cuenta: las mismas claves que escribía el procedimiento
-    public void Record(int actor, string action, BankAccountRow row) =>
+    public Task RecordAsync(int actor, string action, BankAccountRow row, CancellationToken cancellationToken)
+    {
         database.Record(actor, Subject, row.Id, action, null, new { row.BankName, row.AccountType, row.IsActive });
+        // Quien cambia dónde pagan los clientes no debe poder hacerlo en silencio (SEC-16)
+        return database.EnqueueAsync(OutboxKinds.BankAccountChanged, row.Id, cancellationToken);
+    }
 }

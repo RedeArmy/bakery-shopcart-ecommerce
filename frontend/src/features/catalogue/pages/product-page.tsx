@@ -167,6 +167,8 @@ export function ProductPage() {
           url={primary?.url}
           name={item.name}
           category={item.categoryName}
+          alt={primary?.altText ?? null}
+          sizes="(min-width: 768px) 50vw, 100vw"
           className="md:aspect-square"
         />
       </div>

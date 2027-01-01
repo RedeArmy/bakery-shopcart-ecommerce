@@ -51,6 +51,15 @@ All configuration comes from environment variables, read by each service at star
 | `PAYMENT_PROOFS_S3_BUCKET` | empty | A private bucket used by this environment only |
 | `PAYMENT_PROOFS_S3_ACCESS_KEY_ID` | empty | Secret. Access key of the storage |
 | `PAYMENT_PROOFS_S3_SECRET_ACCESS_KEY` | empty | Secret. The five `PAYMENT_PROOFS_S3_*` values go together: with only some, the API does not start |
+| `PRODUCT_IMAGES_DIR` | `/data/product-images` | Directory for the product photos (named volume) ([ADR-0052](../adr/0052-product-photos.md)) |
+| `PRODUCT_IMAGES_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | empty | The photos in an S3-compatible bucket instead, apart from the one of the proofs. The five go together; the keys are secrets. A disk does not survive a restart on Azure Container Apps |
+| `PRODUCT_IMAGE_MAX_BYTES` | `1572864` | Largest size of one of the three files of a photo; it can only lower the limit |
+| `MAIL_SMTP_HOST` | empty | Mail server for the notices ([ADR-0050](../adr/0050-notices-through-an-outbox.md)). Empty, the notices are discarded |
+| `MAIL_SMTP_PORT` | `587` | Port, with STARTTLS |
+| `MAIL_SMTP_USER`, `MAIL_SMTP_PASSWORD` | empty | Secrets. Both or neither |
+| `MAIL_FROM` | empty | Sender. Required with a mail server, and so is `APP_PUBLIC_URL`, which builds the links of the mails |
+| `MAIL_PICKUP_DIR` | empty | Development only: writes each mail to a file of this directory instead of sending it |
+| `JOB_MAIL_SECONDS` | `30` | How often the pending notices are sent (5 to 3600) |
 | `PAYMENT_PROOF_MAX_BYTES` | `5242880` | Maximum proof size (5 MB), read by the .NET backend; it can only lower the 5 MB of the column |
 | `CARD_PAYMENTS_ENABLED` | `false` | Offers the card (ADR-0042). The .NET backend does not start if it is `true` without a complete provider |
 | `CARD_PAYMENTS_PROVIDER` | blank | `Simulator` (charges nothing) or `Recurrente` |
@@ -79,8 +88,8 @@ Rate-limit variables per policy group are added with the rate-limit module (Stag
 | `MaxDeliveryDaysAhead` | `60` | Days after the earliest possible date for which an order is still taken (1 to 730) |
 | `MaxOpenCashOrders` | `2` | Unpaid cash orders one person, by e-mail, may have at once (1 to 100) |
 | `AbandonedCartHours` | `24` | Inactivity before a cart counts as abandoned |
-| `ShippingCost` | `25.00` | Flat shipping |
-| `FreeShippingFrom` | `300.00` | Free shipping threshold |
+| `ShippingCost` | `25.00` | Not used: delivery is free and every order is placed with no shipping charge |
+| `FreeShippingFrom` | `300.00` | Not used, for the same reason |
 | `VatRate` | `12` | VAT percentage, included in prices |
 | `IdempotencyKeyHours` | `24` | Retention of idempotency keys |
 | `RetentionRefreshTokenDays` | `30` | Days after the last expiry of a refresh token family before it is deleted |

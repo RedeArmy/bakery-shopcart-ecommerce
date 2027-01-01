@@ -11,7 +11,7 @@ using ShopCart.WebKernel.RateLimiting;
 namespace ShopCart.Identity.Features;
 
 /// <summary>El perfil de una cuenta, como lo publica el contrato (<c>UserProfile</c> en openapi.yaml).</summary>
-public sealed record UserProfileResponse(int IdUser, string Role, string Email, string FullName, string? Phone, bool IsActive, bool IsGuest);
+public sealed record UserProfileResponse(int IdUser, string Role, string Email, string FullName, string? Phone, bool IsActive, bool IsGuest, bool EmailVerified);
 
 /// <summary>Una sesión abierta (<c>Session</c> en openapi.yaml). El token de refresco también viaja en la cookie.</summary>
 public sealed record SessionResponse(string AccessToken, string RefreshToken, int ExpiresIn, UserProfileResponse User);
@@ -32,7 +32,7 @@ internal sealed class SessionIssuer(AccessTokenIssuer access)
         new(access.Issue(account.Id, account.RoleName, account.TokenVersion), refreshToken, access.ExpiresInSeconds, Profile(account));
 
     public static UserProfileResponse Profile(ProfileRow account) =>
-        new(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, account.IsGuest);
+        new(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, account.IsGuest, account.EmailVerified);
 }
 
 /// <summary>Lo que comparten los endpoints de la sesión: la cookie del token de refresco y cómo se responde un fallo.</summary>

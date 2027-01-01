@@ -61,6 +61,37 @@ export const routes: RouteObject[] = [
         }),
       },
       {
+        path: 'forgot-password',
+        lazy: async () => ({
+          Component: (await import('../features/auth/pages/forgot-password-page'))
+            .ForgotPasswordPage,
+        }),
+      },
+      {
+        // Los enlaces de los correos
+        path: 'reset-password',
+        lazy: async () => ({
+          Component: (await import('../features/auth/pages/reset-password-page')).ResetPasswordPage,
+        }),
+      },
+      {
+        path: 'verify-email',
+        lazy: async () => ({
+          Component: (await import('../features/auth/pages/verify-email-page')).VerifyEmailPage,
+        }),
+      },
+      {
+        element: <ProtectedRoute roles={['Customer', 'Operator', 'Administrator']} />,
+        children: [
+          {
+            path: 'account',
+            lazy: async () => ({
+              Component: (await import('../features/auth/pages/account-page')).AccountPage,
+            }),
+          },
+        ],
+      },
+      {
         // Consultar un pedido con su número y su correo es para cualquiera: la lista propia solo se ve con sesión de cliente
         path: 'orders',
         lazy: async () => ({
@@ -130,6 +161,13 @@ export const routes: RouteObject[] = [
             path: 'admin/audit',
             lazy: async () => ({
               Component: (await import('../features/audit/pages/audit-log-page')).AuditLogPage,
+            }),
+          },
+          {
+            path: 'admin/settings',
+            lazy: async () => ({
+              Component: (await import('../features/shop-settings/pages/shop-settings-page'))
+                .ShopSettingsPage,
             }),
           },
           {

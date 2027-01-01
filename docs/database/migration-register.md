@@ -121,6 +121,11 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0075 | `V0075__create_the_shared_rate_limit_windows.sql` | Create the shared rate limit windows | Tables | Low | Draft |
 | V0076 | `V0076__limit_the_purges_to_expired_rows.sql` | Limit the purges to expired rows | Permissions | Medium | Draft |
 | V0077 | `V0077__grant_the_schema_versions_to_the_dotnet_role.sql` | Read access to the schema versions | Permissions | Low | Draft |
+| V0078 | `V0078__retire_the_unused_programmable_objects.sql` | Retire the unused programmable objects | Objects | Medium | Draft |
+| V0079 | `V0079__let_the_application_change_the_shop_settings.sql` | Change the shop settings | Permissions | Medium | Draft |
+| V0080 | `V0080__create_the_outbox.sql` | Create the outbox | Tables | Low | Draft |
+| V0081 | `V0081__add_password_recovery_and_email_verification.sql` | Password recovery and email verification | Permissions | High | Draft |
+| V0082 | `V0082__let_the_application_keep_product_photos.sql` | Keep product photos | Permissions | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1557,6 +1562,70 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Recreate the objects from the git history |
 | Tests | The .NET suite compares its answers with the retired objects, kept in `ReferenceProcedures`; `db:verify` passes on a migrated database |
 
+### V0079: Let the application change the shop settings
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0079__let_the_application_change_the_shop_settings.sql` |
+| SHA-256 | `2caa2fbcc809eeb05ab6442b0d4dea45fbce3bc515c97c40a92bfcfcb511d74f` |
+| Description | The payment deadlines and the order limits are changed from the panel (TD-47) |
+| Objects created, altered or dropped | Creates `VW_ShopSettings`; grants `SELECT` and `UPDATE (SettingValue)` on it to `shopcart_writer` |
+| Key rules | The view holds seven keys, with check option; VAT and retention stay out of reach |
+| Depends on | `V0008` |
+| Data migration | None |
+| Online impact | None |
+| Compatibility | Additive |
+| Rollback | Drop the view |
+| Tests | `ShopSettingsTests`, which also checks that the application account cannot change the VAT rate |
+
+### V0080: Create the outbox
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0080__create_the_outbox.sql` |
+| SHA-256 | `5a4bfb84637b331d60aa1bb5de0f55eeeb1555630ac6d1491a5804ae26de019b` |
+| Description | Notices are recorded with their change and sent afterwards ([ADR-0050](../adr/0050-notices-through-an-outbox.md)) |
+| Objects created, altered or dropped | Creates `Outbox`, `IX_Outbox_Pending` and `VW_Purge_Outbox`; grants `SELECT`, `INSERT` and the update of the delivery columns to `shopcart_writer`, and the delete through the view |
+| Key rules | A row holds what happened and an id, never an address |
+| Depends on | `V0018` |
+| Data migration | None |
+| Online impact | None |
+| Compatibility | Additive |
+| Rollback | Drop the view and the table |
+| Tests | `OutboxTests`, `CheckoutConfirmTests` |
+
+### V0081: Add password recovery and email verification
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0081__add_password_recovery_and_email_verification.sql` |
+| SHA-256 | `3fd69a08e1ab8693569bf66a04a4945223eeab11b6512509fd54ffcc3ece1a0f` |
+| Description | Single-use links ([ADR-0051](../adr/0051-password-recovery-and-email-verification.md)) |
+| Objects created, altered or dropped | Adds `Users.EmailVerifiedAt`; creates `UserTokens`, `VW_Purge_UserTokens` and `IX_Outbox_Reference`; grants `shopcart_writer` **the update of `PasswordHash`** and of `EmailVerifiedAt` |
+| Key rules | Only the hash of a link is stored |
+| Depends on | `V0080` |
+| Data migration | None |
+| Online impact | One added nullable column |
+| Compatibility | Additive |
+| Rollback | Revoke the update, drop the view, the table, the index and the column |
+| Tests | `AccountRecoveryTests`; the account still cannot change a role or an address |
+
+### V0082: Let the application keep product photos
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0082__let_the_application_keep_product_photos.sql` |
+| SHA-256 | `5f79edc4919c4085d7fe5e0cd9dccff7a60379e18e2c6871c9e9972cbd3e575d` |
+| Description | Photos uploaded from the panel ([ADR-0052](../adr/0052-product-photos.md)) |
+| Objects created, altered or dropped | Adds `ProductImages.AltText` and `StorageKey`; grants `INSERT`, `DELETE` and the update of three columns to `shopcart_writer` |
+| Key rules | The database keeps the key, not the file |
+| Depends on | `V0002` |
+| Data migration | None |
+| Online impact | Two added nullable columns |
+| Compatibility | Additive |
+| Rollback | Revoke the grants and drop the columns |
+| Tests | `ProductPhotoTests` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1673,3 +1742,7 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 28 December 2026 | V0075 added: the rate limit counters shared by the replicas | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0074 added: the reconciliation in .NET, its procedure retired | Eder Yafeth Garcia Quiroa |
 | 28 December 2026 | V0072 and V0073 added: the data purges and the proof sweep for the .NET role, and their procedures retired | Eder Yafeth Garcia Quiroa |
+| 31 December 2026 | V0079 added: the shop settings for the .NET role | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0080 added: the outbox | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0081 added: password recovery and email verification | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0082 added: the product photos for the .NET role | Eder Yafeth Garcia Quiroa |

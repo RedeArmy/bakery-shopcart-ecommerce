@@ -10,6 +10,8 @@ servers:
   - url: /
     description: Same origin as the web application (nginx proxies /api and /health)
 tags:
+  - name: Settings
+    description: Business settings that the administrator changes
   - name: Health
     description: Liveness and readiness probes
   - name: Security
@@ -256,6 +258,56 @@ paths:
           $ref: '#/components/responses/Locked'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /api/v1/admin/shop-settings:
+    get:
+      tags:
+        - Settings
+      summary: Read the payment deadlines and the order limits
+      operationId: adminGetShopSettings
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The settings that the panel can change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags:
+        - Settings
+      summary: Change the payment deadlines and the order limits
+      description: Every field is required. The change is written to the audit log.
+      operationId: adminUpdateShopSettings
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShopSettings'
+      responses:
+        '200':
+          description: The settings as they are now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/platform/client-errors:
     post:
       tags:
@@ -446,6 +498,161 @@ paths:
               $ref: '#/components/headers/RefreshTokenCookie'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/password/forgot:
+    post:
+      tags:
+        - Authentication
+      summary: Send a link to set a new password
+      description: The answer is the same whether or not the address has an account. At most one link every five minutes per account.
+      operationId: forgotPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 256
+              required:
+                - email
+      responses:
+        '202':
+          description: Accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/password/reset:
+    post:
+      tags:
+        - Authentication
+      summary: Set a new password with the link received by mail
+      description: The link works once and for one hour. Every session of the account is closed.
+      operationId: resetPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  minLength: 20
+                  maxLength: 100
+                password:
+                  type: string
+                  minLength: 10
+                  maxLength: 128
+              required:
+                - token
+                - password
+      responses:
+        '204':
+          description: Password changed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/password/change:
+    post:
+      tags:
+        - Authentication
+      summary: Change the own password
+      description: Wrong attempts count towards the same lock as signing in.
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currentPassword:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                newPassword:
+                  type: string
+                  minLength: 10
+                  maxLength: 128
+              required:
+                - currentPassword
+                - newPassword
+      responses:
+        '200':
+          description: A new session; every other one is closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: The current password is wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '423':
+          description: The account is temporarily locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/email/verify:
+    post:
+      tags:
+        - Authentication
+      summary: Confirm an email address with the link received by mail
+      description: The link works once and for two days.
+      operationId: verifyEmail
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  minLength: 20
+                  maxLength: 100
+              required:
+                - token
+      responses:
+        '204':
+          description: Address confirmed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/auth/email/verification:
+    post:
+      tags:
+        - Authentication
+      summary: Send the verification link again
+      description: At most one link every five minutes.
+      operationId: resendEmailVerification
+      responses:
+        '202':
+          description: Accepted
+        '401':
+          $ref: '#/components/responses/Unauthorised'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/auth/me:
@@ -1143,6 +1350,180 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/admin/products/{id}/images:
+    post:
+      tags:
+        - Catalogue
+      summary: Upload a product photo in three sizes
+      operationId: adminAddProductImage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProductPhotoUpload'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPhoto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/admin/products/{id}/images/{imageId}:
+    patch:
+      tags:
+        - Catalogue
+      summary: Describe a photo or make it the main one
+      operationId: adminUpdateProductImage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: imageId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                altText:
+                  type: string
+                  nullable: true
+                  maxLength: 200
+                isPrimary:
+                  type: boolean
+              required:
+                - isPrimary
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPhoto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags:
+        - Catalogue
+      summary: Remove a photo
+      operationId: adminDeleteProductImage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: imageId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      responses:
+        '204':
+          description: Removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/catalogue/images/{key}/{size}:
+    get:
+      tags:
+        - Catalogue
+      summary: A product photo
+      description: Public and cacheable for a year; a new upload gets a new key.
+      operationId: getProductImage
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: size
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - small
+              - medium
+              - large
+      responses:
+        '200':
+          description: The image
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/admin/products/{id}:
@@ -3833,6 +4214,45 @@ components:
             type: integer
       content: *a4
   schemas:
+    ShopSettings:
+      type: object
+      required:
+        - reservationMinutes
+        - depositReservationHours
+        - minDepositHours
+        - rejectionGraceHours
+        - maxDepositAttempts
+        - maxDeliveryDaysAhead
+        - maxOpenCashOrders
+      properties:
+        reservationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        depositReservationHours:
+          type: integer
+          minimum: 1
+          maximum: 168
+        minDepositHours:
+          type: integer
+          minimum: 1
+          maximum: 72
+        rejectionGraceHours:
+          type: integer
+          minimum: 1
+          maximum: 168
+        maxDepositAttempts:
+          type: integer
+          minimum: 1
+          maximum: 10
+        maxDeliveryDaysAhead:
+          type: integer
+          minimum: 1
+          maximum: 730
+        maxOpenCashOrders:
+          type: integer
+          minimum: 1
+          maximum: 100
     CspReport:
       type: object
       description: 'The report of `report-uri`, an object with a `csp-report` member. The fields are those of the CSP specification; only the directive, the blocked address, the document address, the disposition and the source file are read.'
@@ -3977,6 +4397,9 @@ components:
         isGuest:
           type: boolean
           description: A guest account (no password, created to buy without registering)
+        emailVerified:
+          type: boolean
+          description: Whether the owner confirmed the address with the link received by mail
       required:
         - idUser
         - role
@@ -4300,6 +4723,9 @@ components:
                 type: integer
               isPrimary:
                 type: boolean
+              altText:
+                type: string
+                nullable: true
         variants:
           type: array
           items:
@@ -5280,6 +5706,42 @@ components:
       required:
         - idPayment
         - expiresAt
+    ProductPhoto:
+      type: object
+      properties:
+        idProductImage:
+          $ref: '#/components/schemas/Id'
+        url:
+          type: string
+        altText:
+          type: string
+          nullable: true
+        isPrimary:
+          type: boolean
+      required:
+        - idProductImage
+        - url
+        - isPrimary
+    ProductPhotoUpload:
+      type: object
+      required:
+        - small
+        - medium
+        - large
+      properties:
+        small:
+          type: string
+          format: binary
+          description: JPEG or WebP up to 1.5 MB, checked by its first bytes
+        medium:
+          type: string
+          format: binary
+        large:
+          type: string
+          format: binary
+        altText:
+          type: string
+          maxLength: 200
     ProofUpload:
       type: object
       required:

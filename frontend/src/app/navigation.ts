@@ -44,6 +44,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { labelKey: 'nav.coupons', to: '/admin/coupons', roles: ['Administrator'] },
   { labelKey: 'nav.refunds', to: '/admin/refunds', roles: ['Administrator'] },
   { labelKey: 'nav.catalogueAdmin', to: '/admin/catalogue', roles: ['Administrator'] },
+  { labelKey: 'nav.shopSettings', to: '/admin/settings', roles: ['Administrator'] },
   { labelKey: 'nav.users', to: '/admin/users', roles: ['Administrator'] },
   { labelKey: 'nav.audit', to: '/admin/audit', roles: ['Administrator'] },
 ];

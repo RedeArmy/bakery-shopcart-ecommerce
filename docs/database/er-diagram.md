@@ -43,6 +43,7 @@ erDiagram
   OrderLines ||--o{ ReturnLines : returns
   Orders ||--o{ FinancialMovements : "money ledger"
   Users ||--o{ AuditLog : actor
+  Users ||--o{ UserTokens : "receives links"
   Users ||--o{ IdempotentRequests : sends
   SchemaVersion ||--o{ ObjectVersions : records
 ```
@@ -68,6 +69,9 @@ erDiagram
 | `S*` | Idempotent seeds |
 | `V0019` | `Variants`: `UnitsPerPack`, `IDStockVariant`, `IDStockHolder` (packagings share one stock in units) |
 | `V0075` | `RateLimitWindows`: the rate limit counters that the replicas share |
+| `V0080` | `Outbox`: the notices waiting to be sent |
+| `V0081` | `UserTokens` and `Users.EmailVerifiedAt`: password recovery and email verification |
+| `V0082` | `ProductImages.AltText` and `StorageKey` |
 
 ## Key tables
 

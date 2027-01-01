@@ -83,7 +83,7 @@ internal sealed class SignInHandler(
             return Result.Failure<SignInOutcome>(SignInRules.LockedOrDisabled);
         }
 
-        var profile = new ProfileRow(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, IsGuest: false, account.TokenVersion);
+        var profile = new ProfileRow(account.Id, account.RoleName, account.Email, account.FullName, account.Phone, account.IsActive, IsGuest: false, account.TokenVersion, account.EmailVerified);
         return Result.Success(new SignInOutcome(sessions.Build(profile, refresh.Token), null));
     }
 }
