@@ -4027,9 +4027,9 @@ export interface operations {
     adminUpdateProductImage: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Optional here (PUT and DELETE are idempotent by semantics); honoured when present. */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKeyOptional"];
+            header: {
+                /** @description Unique key per logical operation (8 to 64 letters, digits, hyphens or underscores). Repeating it replays the stored response. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
                 id: components["schemas"]["Id"];

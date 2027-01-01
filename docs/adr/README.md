@@ -50,3 +50,6 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0047](0047-azure-sql-database-in-the-migrator.md) | The migrator supports Azure SQL Database | Accepted |
 | [0048](0048-the-api-behind-a-proxy-that-is-not-nginx.md) | The API can stand behind a proxy that is not nginx | Accepted |
 | [0049](0049-watching-and-backing-up-a-deployment-on-free-tiers.md) | Watching and backing up a deployment on free tiers | Accepted |
+| [0050](0050-notices-through-an-outbox.md) | Notices go out through an outbox | Accepted |
+| [0051](0051-password-recovery-and-email-verification.md) | Password recovery and email verification by single-use links | Accepted |
+| [0052](0052-product-photos.md) | Product photos resized by the browser | Accepted |

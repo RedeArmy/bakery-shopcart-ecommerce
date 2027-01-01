@@ -15,9 +15,9 @@ using ShopCart.Cart.Features.PlaceOrder;
 using ShopCart.Cart.Features.RemoveCoupon;
 using ShopCart.Cart.Features.RemoveItem;
 using ShopCart.Cart.Features.SetItem;
+using ShopCart.Cart.Features.ShopSettings;
 using ShopCart.Cart.Features.StartCheckout;
 using ShopCart.Cart.Infrastructure;
-using ShopCart.Cart.Features.ShopSettings;
 using ShopCart.SharedKernel;
 using ShopCart.WebKernel.RateLimiting;
 

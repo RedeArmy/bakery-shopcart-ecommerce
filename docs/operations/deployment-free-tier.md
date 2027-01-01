@@ -20,6 +20,11 @@ Create it and migrate it as the [runbook](runbook.md#azure-sql-database) says. L
 
 Create the bucket and its S3 key as the [runbook](runbook.md#payment-proofs-in-supabase-storage) says.
 
+## Photos and mail
+
+- Create a second private bucket for the product photos and set the five `PRODUCT_IMAGES_S3_*` values: the disk of the container is lost at each restart.
+- Take the SMTP data of a mail provider and set `MAIL_SMTP_HOST`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASSWORD` and `MAIL_FROM`. Without a domain of its own most providers only deliver to the address of the account, and the rest lands in spam.
+
 ## 3. Image of the API
 
 A push to `main` that passes every job publishes `ghcr.io/<owner>/shopcart-api`, tagged with the commit and with `latest`. The package is private the first time. Either make it public in its settings on GitHub, which cannot be undone, or give the container app a token that can read packages.

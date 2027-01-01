@@ -364,3 +364,11 @@ The TLS terminator in front of this nginx must send `X-Forwarded-Proto: https`; 
 Tag with SemVer, build the images with the same tag, and keep `info.version` in the OpenAPI document aligned. Rollbacks are forward-only: ship a compensating migration.
 
 Deploy `edge` with the .NET API, for example with `docker compose up -d --build`. The nginx routes live in its image, so a new backend behind an old edge does not receive the routes that the old edge sends elsewhere.
+
+## Notices that do not arrive
+
+The notices wait in `dbo.Outbox` ([ADR-0050](../adr/0050-notices-through-an-outbox.md)). `LastError` says why one is not sent: `NotConfigured` means there is no `MAIL_SMTP_HOST`; any other value is the type of the failure, and the log of the API has the same. After five attempts a notice is left alone; to try it again once the cause is fixed, an operator of the database sets `Attempts = 0` and `DueAt = SYSUTCDATETIME()` on it.
+
+```sql
+SELECT Kind, Attempts, LastError, CreatedAt FROM dbo.Outbox WHERE SentAt IS NULL ORDER BY IDOutbox;
+```

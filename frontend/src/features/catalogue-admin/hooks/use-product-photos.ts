@@ -55,14 +55,20 @@ export function useUploadPhoto(idProduct: number) {
 }
 
 export function useMakePrimary(idProduct: number) {
+  const withKey = useIdempotencyKey();
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async (image: { idImage: number; altText: string | null }) =>
-      unwrap(
-        await api.PATCH('/api/v1/admin/products/{id}/images/{imageId}', {
-          params: { path: { id: idProduct, imageId: image.idImage } },
-          body: { isPrimary: true, altText: image.altText },
-        }),
+    mutationFn: (image: { idImage: number; altText: string | null }) =>
+      withKey(async (key) =>
+        unwrap(
+          await api.PATCH('/api/v1/admin/products/{id}/images/{imageId}', {
+            params: {
+              path: { id: idProduct, imageId: image.idImage },
+              header: { 'Idempotency-Key': key },
+            },
+            body: { isPrimary: true, altText: image.altText },
+          }),
+        ),
       ),
     onSuccess: refresh,
   });

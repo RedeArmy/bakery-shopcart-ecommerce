@@ -1,3 +1,5 @@
+// Textos y datos en español: no se revisan con el diccionario
+// cspell:disable
 using System.Globalization;
 using Microsoft.Data.SqlClient;
 using ShopCart.PersistenceKernel;

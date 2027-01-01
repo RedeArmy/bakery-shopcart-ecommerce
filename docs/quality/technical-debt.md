@@ -2,7 +2,7 @@
 
 <!-- cspell:ignore navideno navideño libsodium DIACO -->
 
-Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts, on 29 December 2026 with the purges limited to expired rows and a native password hash, and on 30 December 2026 with Express and the procedures gone and the review of the invariants they held (FD-10, section 10) and of SEC-13, TD-13 and TD-14; and audited again on 30 December 2026, at `1a7aa6b`, with a different question: what stands between this code and a shop that takes real money. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
+Audit of the system as it stands on 26 December 2026, at `2d9f817`: phase 6 (payments) closed, one strategy per payment kind, and the bank accounts screen; updated on 28 December 2026 with phase 7: every background job in .NET, the rate limit shared between replicas and the cap on visitor carts, on 29 December 2026 with the purges limited to expired rows and a native password hash, and on 30 December 2026 with Express and the procedures gone and the review of the invariants they held (FD-10, section 10) and of SEC-13, TD-13 and TD-14, on 1 January 2027 with the third wave (outbox and mail, account recovery, product photos and shop settings); and audited again on 30 December 2026, at `1a7aa6b`, with a different question: what stands between this code and a shop that takes real money. It lists the debt that exists today, the debt the next phases will create if nothing is done, the debt already worked, and what follows from reading the code on security, concurrency, parallelism, complexity and edge cases. Every item names the file or object it comes from.
 
 **How far this goes.** The findings come from reading the code, its tests and its configuration, plus the dependency audits and the size of the built frontend. No penetration test or profiler was run. One load test was run, on the sign-in alone (28 December 2026, the figures are in [PR 180](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/180)) and repeated after the change of hashing library ([PR 185](https://github.com/RedeArmy/bakery-shopcart-ecommerce/pull/185)). Items marked **[not reproduced]** follow from the code and have not been provoked against a running system.
 
@@ -10,13 +10,13 @@ The audit for production read the deployment files, the public surfaces (sign-in
 
 ## 1. Where the system stands
 
-Figures measured again on 31 December 2026.
+Figures measured again on 1 January 2027.
 
 | Area | State |
 |---|---|
-| .NET API | The whole API. 1 553 tests |
-| Frontend | React, 744 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 78 migrations, 12 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
+| .NET API | The whole API. 1 572 tests |
+| Frontend | React, 752 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
+| Database | SQL Server, 82 migrations, 15 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
 | Jobs | All of them in .NET, like the migration runner |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
@@ -27,9 +27,9 @@ The money moved to .NET with its locks intact and with a unique index behind eac
 |---|---|---|
 | Money and stock integrity | Strong | Constraints, locks, idempotency, concurrency tests. Unpaid cash orders are limited, not eliminated (SEC-18) |
 | Code, tests and pipeline | Strong | Modular .NET, architecture tests, 17 checks on every pull request |
-| Application security | Good | SEC-16 and SEC-18 |
+| Application security | Good | SEC-18 and SEC-19 |
 | Deployment and operations | Not started | No TLS, no production environment, no automated backup, no alert (TD-37 to TD-40) |
-| Customer journey | Incomplete | No email, no password recovery, no product photo (TD-41 to TD-43) |
+| Customer journey | Built, not proven | Mail, recovery and photos exist but no mail has left through a real provider (TD-54) |
 | Legal and fiscal | Not started | No terms, privacy notice or electronic invoice (TD-44, TD-45) |
 | Findability and accessibility | Weak | One title for every page, no sitemap, no accessibility check (TD-50) |
 
@@ -47,13 +47,10 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-39 | **No backup has been taken and no restore rehearsed.** There are procedures for the free tiers and `--copy-proofs` ([ADR-0049](../adr/0049-watching-and-backing-up-a-deployment-on-free-tiers.md)), but the copies run by hand, the export of the database was never tried and the drill needs a deployment. | H | [runbook](../operations/runbook.md#backups-of-a-deployment-on-free-tiers) | With TD-37: do the drill, write down its time and schedule the copies. |
 | TD-40 | **Little would be noticed.** The browser reports its errors to the log of the API and the `uptime` workflow checks the web hourly and the API daily, but nothing is deployed to check, nobody reads the log by itself and there is no alert on errors, job runs or storage. | H | `uptime.yml`, `ReportClientErrorEndpoint` | With TD-37: set `SHOP_URL` and raise alerts from the logs and metrics in the platform. |
 | TD-53 | **The free database cannot stay on all month.** It has 100 000 vCore seconds, about 55 hours at half a vCore, and pauses after 15 idle minutes. Any request to the API wakes it and its jobs query the database, so a few visits spread over the day, a bot or an open `/health/ready` use it up; then the shop is down until the next month. | H | `RecurringJob`, `EdgeMiddleware`, [ADR-0049](../adr/0049-watching-and-backing-up-a-deployment-on-free-tiers.md) | Measure the use in the first week. Before selling: a paid database, or jobs that run on a schedule instead of on every start. |
-| TD-41 | **The shop never writes to anyone.** No order confirmation, no payment approved or rejected, no notice to the staff of a new order or proof. | H | No mail or message adapter in `dotnet/src` | A mail port with a provider, sent through the outbox (FD-03). |
-| TD-42 | **A forgotten password loses the account.** There is no recovery and no change of password, and the address is never verified, so anyone can register with another person's. | H | `Identity/Features` | Recovery and verification by single-use links, change of password, and then close G-08. |
-| TD-43 | **A product cannot have a photo.** `ProductImages` is only read: no endpoint, screen or seed writes it. | H | `CatalogueDbContext`, `features/inventory` | Upload in the panel to object storage, several sizes, alternative text. |
+| TD-54 | **No mail has gone out through a real provider**, and no photo to a real bucket. Both adapters are tested against a folder and a local directory; the SMTP connection and the S3 upload of the photos have never been tried. | H | `SmtpMailSender`, `S3ImageStore` | With TD-37: send one of each kind and upload a photo; choose the sending domain. |
 | TD-44 | **No terms, privacy notice, cancellation or refund policy**, nor their acceptance at checkout. | H | `frontend/src/app/router.tsx` | Pages with text reviewed by someone who knows consumer law in Guatemala (DIACO). |
 | TD-45 | **No invoice.** The shop computes VAT and issues no electronic invoice (FEL), and asks for no tax number. **To confirm with an accountant** before launch. | H | `Orders`, checkout | A certifier behind a port, fed by the outbox; a manual process while there are few orders, if the accountant accepts it. |
 | TD-46 | **A day has no capacity and no day is closed.** Holidays, Sundays or a full oven are accepted like any date. | M | `DeliveryWindow`, `OrderPlacer` | Closed days and a limit per day now; slots in phase 9 (FD-06). |
-| TD-47 | **Shipping, free shipping and the payment deadlines can only be changed with SQL.** | M | `Configuration`, `S0005` | An administration screen, audited. |
 | TD-48 | **Delivery has one price for the whole country**: any department is accepted at the same cost. | M | `OrderPlacer`, `CreateAddress` | Zones with their price and lead time, and refuse what the shop cannot reach. |
 | TD-49 | **Personal data only grows.** No account page, no way to ask for deletion or a copy, and guest accounts without orders are never removed. | M | `features/account` (empty), open question 14 | Account page, deletion that keeps what tax law requires, a purge of idle guests. |
 | TD-50 | **Weak for search engines and for assistive technology.** Every page has the same title, there is no sitemap or structured data, the catalogue is rendered in the browser and nothing checks accessibility. | M | `frontend/index.html`, `tests/e2e` | Title and description per page, sitemap, product structured data, axe in the browser tests; server rendering with phase 10. |
@@ -63,14 +60,12 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 
 | Id | Future debt | Risk if ignored | Phase that settles it |
 |---|---|---|---|
-| FD-03 | **No outbox.** Notifications need to be atomic with the change that causes them. | Lost or double messages once there is a consumer. | Build it with the first consumer. |
 | FD-11 | **Two replicas need more than the job lock:** the proof volume is local to one host, unless the proofs go to a bucket ([ADR-0046](../adr/0046-payment-proofs-in-s3-compatible-storage.md)). | A second instance on another host does not see the proofs. | **7.** Set `PAYMENT_PROOFS_S3_*` in that deployment. |
 | FD-06 | **Pickup slots add a second counter** next to stock. | Deadlocks or overbooked slots. | **9.** One documented lock order: slot, then stock in ascending id. |
 | FD-07 | **A public storefront changes the traffic.** Every catalogue request reaches SQL today and nothing sends an `ETag` or a cache header for it. | Anonymous reads compete with checkout. | **10.** Short cache with `ETag`, CDN for images. |
 | FD-08 | **Drops concentrate writers on few `Variants` rows.** | One row lock serialises everyone. | **11.** Load test first; stock buckets only if it shows the need. |
 | FD-09 | **The ERP will write stock.** | Drift if it bypasses reservations. | **13.** One inventory ledger service. |
 | FD-12 | **A second card provider** needs the changes listed in ADR-0044: the provider of each payment is stored, but the settings and the pause are one for the deployment. | A rushed second adapter that breaks the first. | Only once one is chosen. |
-| FD-13 | **Email and invoicing are external calls on the path of an order.** | An order that fails, or is duplicated, because a provider is slow. | With TD-41 and TD-45: after the commit, through the outbox. |
 | FD-14 | **Server rendering changes the session and the content policy.** | A token in server memory shared between visitors, or a policy loosened to make it work. | **10.** Decide it in an ADR before the first line. |
 | FD-15 | **One database server is the whole shop.** | A failure of the host is an outage until the last backup is restored. | With TD-37: Azure SQL is a managed database; the recovery time is accepted once the drill of TD-39 measures it. |
 
@@ -92,8 +87,8 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
-| SEC-18 | **One cash order can still hold all the stock of a product for up to 60 days.** The limits of SEC-14 count orders, not units, and an address is not verified: one network address can try 10 cash orders a day with invented e-mails. The screen never sends a date, so only a direct call reaches the far end of the window. | M | Cap the units of an unpaid order, verify the e-mail (TD-42) or have the staff confirm large and distant orders. |
-| SEC-16 | A change of the bank account that customers pay into needs one administrator and tells nobody (G-04), and the audit log stays in the same database (G-05). | M | Notify every administrator once there is mail (TD-41); ship the audit log outside. |
+| SEC-18 | **One cash order can still hold all the stock of a product for up to 60 days.** The limits of SEC-14 count orders, not units, and an address is not verified: one network address can try 10 cash orders a day with invented e-mails. The screen never sends a date, so only a direct call reaches the far end of the window. | M | Cap the units of an unpaid order, require a verified e-mail or have the staff confirm large and distant orders. |
+| SEC-19 | Since the password recovery the application account may update `PasswordHash`, so whoever controls the application can take over any account, staff included. It could not set a password before. | M | Nothing below the application without a separate account for identity; keep the change audited and notified. |
 | SEC-17 | Base images are taken by tag (`10.0`, `2022-latest`), not by digest, although the ASVS list says pinned. | L | Pin by digest and let Dependabot raise them. |
 | SEC-13 | The application account can change the columns that decide the expiry and then delete through the view. Reproduced on 30 December 2026 with its roles: the cart of an account turned into an old visitor cart, a live reservation and a live idempotency key, each deleted; the direct delete is refused. The same account can already change prices and stock, so deleting adds little. | L | Accepted on 30 December 2026. If the account is ever split, triggers for the writer role would refuse to move those dates to the past or to clear `IDUser` and `IDOrder`. |
 
@@ -115,7 +110,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | A cash order is dated years ahead | Refused: at most 60 days after the earliest date | Handled, tested |
 | A third unpaid cash order of one person | Refused; another payment method is still offered | Handled, tested |
 | An order is dated on a day the bakery is closed | Accepted | TD-46 |
-| The customer forgets the password | The account and its orders are out of reach; tracking by number and e-mail still answers | TD-42 |
 | The host restarts | The containers stay stopped until someone starts them **[not reproduced]** | TD-37 |
 | The shared counter does not answer | Each replica counts on its own, and the failure is logged | Accepted: signing in does not depend on it to be refused |
 
@@ -161,7 +155,7 @@ Each wave ends with something that can be checked. The sizes are pull requests, 
 |---|---|---|---|---|
 | 1 | **Close the holes** (done) | SEC-14, SEC-15 and TD-36 | A distant or repeated cash order is refused, each client behind the terminator has its own limit, and GitHub refuses a pushed secret | Done |
 | 2 | **Put it somewhere** (built; deployment postponed) | TD-37, TD-39, TD-40, TD-53, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 1 to 2 left |
-| 3 | **Able to sell** | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the shipping cost | 5 to 6 |
+| 3 | **Able to sell** (built) | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the shipping cost | Done; TD-54 left |
 | 4 | **Legal** | TD-44, TD-45, TD-49 | Texts published and accepted at checkout; the accountant agrees with the invoicing | 2 to 3 |
 | 5 | **Gate** | TD-51, FD-07, FD-08 | Load test (200 carts over 20 hot variants) on staging, an automated security scan, the browser suite against staging, a week of real orders by invitation | 1 to 2 |
 
@@ -173,8 +167,8 @@ After the launch, in this order: capacity and pickup slots (TD-46, FD-06), deliv
 |---|---|
 | Where it runs and what it may cost a month | Wave 2 |
 | Database: Express, Standard or managed | Wave 2 |
-| Object storage provider | FD-11, TD-43 |
-| Mail provider and the domain it sends from | Wave 3 |
+| Object storage provider | FD-11, TD-54 |
+| Mail provider and the domain it sends from | TD-54 |
 | Invoicing: certifier or manual process, after asking the accountant | Wave 4 |
 | Area of delivery and days closed | TD-46, TD-48 |
 
@@ -192,6 +186,11 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 
 | Id | What was done | Where |
 |---|---|---|
+| TD-47 | The shipping cost and the payment deadlines are changed from the panel, audited; the application account writes only those nine keys, through a view. | `ShopSettings`, `V0079` |
+| TD-41, FD-03, FD-13 | Every notice is recorded with the change that causes it and sent afterwards by a job, so no request waits for the mail server. | `V0080`, `OutboxDispatcher`, [ADR-0050](../adr/0050-notices-through-an-outbox.md) |
+| TD-42 | Recovery and change of password and verification of the address, by single-use links. G-08 stays open. | `AccountRecoveryTests`, `V0081`, [ADR-0051](../adr/0051-password-recovery-and-email-verification.md) |
+| TD-43 | Photos are uploaded from the panel in three sizes, to a volume or a bucket, and shown in the catalogue. | `ProductPhotoTests`, `V0082`, [ADR-0052](../adr/0052-product-photos.md) |
+| SEC-16 | Every administrator is told by mail when a bank account that customers pay into is added or changed; it needs a mail server (TD-54). | `BankAccountWriter` |
 | SEC-14 | An order is taken at most 60 days after the earliest date (`MaxDeliveryDaysAhead`), one person, by e-mail, has at most two unpaid cash orders (`MaxOpenCashOrders`), and one network address tries at most 10 cash orders a day (`CASH_ORDERS_PER_ADDRESS_PER_DAY`). What it leaves open is SEC-18. | `OrderPlacer`, `CashOrderCap`, `CheckoutConfirmTests` |
 | SEC-15 | GitHub's secret scanning, push protection and Dependabot alerts are on, with no open alert when they were turned on (30 December 2026). The pull requests that Dependabot can open for security updates stay off. | Repository settings, outside the code |
 | TD-36 | nginx trusts the address and the protocol that a TLS terminator sends only when `TRUSTED_PROXY_CONF` names it. Checked with a temporary nginx: behind a trusted proxy ten clients had their own limits; without one, the header of the client is ignored. It takes effect once the deployment names its terminator (TD-37). | `nginx.conf`, `trusted-proxy.example.conf` |

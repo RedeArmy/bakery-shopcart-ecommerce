@@ -1417,7 +1417,7 @@ paths:
           required: true
           schema:
             $ref: '#/components/schemas/Id'
-        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:

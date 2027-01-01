@@ -114,7 +114,7 @@ internal static class ProductPhotoEndpoints
             })
             .RequireRoles(AccessRoles.Administrator)
             .RequireRateLimit(write)
-            .RequireIdempotency(required: false)
+            .RequireIdempotency(required: true)
             .WithName("adminUpdateProductImage")
             .WithTags("Catalogue")
             .WithSummary("Describe a photo or make it the main one")

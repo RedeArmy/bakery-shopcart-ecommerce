@@ -59,18 +59,19 @@ flowchart LR
 
 Example, `POST /api/v1/orders/{id}/payment/attempts`: the `Features/CreateDepositAttempt` slice of the Payments context takes the user from the token and hashes their idempotency key, and `Infrastructure/DepositAttempts` opens the new payment attempt in a single transaction. The rules that protect the data also stay in `CHECK` constraints, unique indexes and triggers.
 
-The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **97 operations**:
+The contract is in [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) and has **108 operations**:
 
 | Module | Operations | Module | Operations |
 |---|---|---|---|
-| Authentication | 9 | Orders | 8 |
-| Catalogue (public and administration) | 15 | Payments, deposits and refunds | 16 |
+| Authentication | 15 | Orders | 8 |
+| Catalogue (public and administration) | 19 | Payments, deposits and refunds | 19 |
 | Cart | 6 | Inventory | 3 |
-| Addresses | 3 | Coupons | 4 |
+| Addresses | 3 | Coupons | 6 |
 | Checkout | 3 | Users | 2 |
-| Audit log and system | 3 | Dashboard | 5 |
+| Audit log and system | 3 | Dashboard | 6 |
 | Health | 2 | Branches | 5 |
-| Payment methods | 4 | | |
+| Payment methods | 4 | Shop settings | 2 |
+| Browser reports | 2 | | |
 
 More detail in [docs/architecture](docs/architecture/01-system-overview.md) and in the [C4](docs/architecture/c4/context.md) diagrams.
 
@@ -112,7 +113,7 @@ The brief leaves some decisions open on purpose. These are the positions taken; 
 
 ## 6. Data model and lifecycle
 
-The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 42 tables, 12 views and 11 triggers. Summary of the main relationships:
+The full diagram and the order of the migrations are in [docs/database/er-diagram.md](docs/database/er-diagram.md). The database has 44 tables, 15 views and 11 triggers. Summary of the main relationships:
 
 ```mermaid
 erDiagram
@@ -258,7 +259,7 @@ To start from scratch, database included, use `docker compose down --volumes`, d
 
 ## 8. How to verify the delivery
 
-**With the Postman collection.** Its 38 requests are the fewest that prove the delivery, and the first folder that matters is **authentication**: it registers a customer, signs in, reads the profile, rejects a missing token and a wrong password, and checks the rotation of the refresh token. The others go through the catalogue, the cart, the coupons, the checkout with its idempotency, the ownership of data, the order lifecycle and the audit log. The table of what each folder proves is in the [Postman README](docs/api/postman/README.md) and the map of each criterion to its test in the [acceptance criteria map](docs/quality/acceptance-criteria-map.md). To explore the 97 operations, import `docs/api/openapi/openapi.yaml` in Postman: it generates one request per operation.
+**With the Postman collection.** Its 38 requests are the fewest that prove the delivery, and the first folder that matters is **authentication**: it registers a customer, signs in, reads the profile, rejects a missing token and a wrong password, and checks the rotation of the refresh token. The others go through the catalogue, the cart, the coupons, the checkout with its idempotency, the ownership of data, the order lifecycle and the audit log. The table of what each folder proves is in the [Postman README](docs/api/postman/README.md) and the map of each criterion to its test in the [acceptance criteria map](docs/quality/acceptance-criteria-map.md). To explore the 108 operations, import `docs/api/openapi/openapi.yaml` in Postman: it generates one request per operation.
 
 **With the automated tests.** The database and concurrency tests run against a throwaway SQL Server:
 
@@ -325,7 +326,7 @@ Full index in [docs/README.md](docs/README.md). API contract in [docs/api/openap
 
 ## 14. Project status
 
-**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move of the backend to .NET** is done: Express is no longer in the repository. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 78 migrations.
+**The challenge** (database, backend and frontend) is complete: the [criteria map](docs/quality/acceptance-criteria-map.md) says what proves each criterion. **The move of the backend to .NET** is done: Express is no longer in the repository. The detail is in [STATUS](docs/progress/STATUS.md) and the order of what is left in the [ROADMAP](docs/progress/ROADMAP.md). The database is at 82 migrations.
 
 **Demo data.** When the environment starts there are the four test accounts and a small shop: 60 products in 6 categories (98 variants and 6,070 units, three out of stock on purpose; the bags of 6 and the dozens of the sweet bread share one stock in units), the coupons `WELCOME10`, `CAKES25`, `SOLDOUT` and `EXPIRED`, two fictitious bank accounts and two branches for picking orders up. ([details and how to see each coupon message](docs/operations/demo-data.md)).
 

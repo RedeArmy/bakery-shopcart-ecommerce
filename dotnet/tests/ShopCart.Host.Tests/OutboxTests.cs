@@ -1,3 +1,5 @@
+// Textos y datos en español: no se revisan con el diccionario
+// cspell:disable
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Host.Infrastructure.Mail;
