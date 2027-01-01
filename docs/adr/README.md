@@ -48,3 +48,4 @@ One decision per file, written from [the template](0000-template.md). New decisi
 | [0045](0045-migration-runner-in-dotnet.md) | The migration runner is a .NET console tool | Accepted |
 | [0046](0046-payment-proofs-in-s3-compatible-storage.md) | Payment proofs can live in S3-compatible storage | Accepted |
 | [0047](0047-azure-sql-database-in-the-migrator.md) | The migrator supports Azure SQL Database | Accepted |
+| [0048](0048-the-api-behind-a-proxy-that-is-not-nginx.md) | The API can stand behind a proxy that is not nginx | Accepted |
