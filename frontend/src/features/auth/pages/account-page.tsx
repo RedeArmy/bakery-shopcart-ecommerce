@@ -59,7 +59,7 @@ function ChangePassword() {
           {...register('password')}
         />
         <FormAlert message={formError} />
-        {done ? <p role="status">{t('account.changeDone')}</p> : null}
+        {done ? <output className="block">{t('account.changeDone')}</output> : null}
         <SubmitButton submitting={isSubmitting} label={t('account.save')} />
       </form>
     </Card>
@@ -86,7 +86,7 @@ export function AccountPage() {
         <Card className="space-y-3">
           <p>{t('account.unverified')}</p>
           {resend.isSuccess ? (
-            <p role="status">{t('account.resendDone')}</p>
+            <output className="block">{t('account.resendDone')}</output>
           ) : (
             <Button
               variant="ghost"

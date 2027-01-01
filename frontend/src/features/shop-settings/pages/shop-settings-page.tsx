@@ -63,12 +63,9 @@ function SettingsForm({ settings }: Readonly<{ settings: ShopSettings }>) {
         </p>
       ) : null}
       {update.isSuccess ? (
-        <p
-          role="status"
-          className="rounded-control bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-        >
+        <output className="block rounded-control bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           {t('shopSettings.saved')}
-        </p>
+        </output>
       ) : null}
       <Button type="submit" loading={update.isPending}>
         {t('shopSettings.save')}
@@ -86,7 +83,7 @@ export function ShopSettingsPage() {
       <h1 className="font-display text-2xl text-stone-900">{t('shopSettings.title')}</h1>
       <p className="text-stone-700">{t('shopSettings.intro')}</p>
       {query.isError ? <p role="alert">{errorMessage(query.error)}</p> : null}
-      {query.isPending ? <p role="status">{t('common.loading')}</p> : null}
+      {query.isPending ? <output className="block">{t('common.loading')}</output> : null}
       {query.data === undefined ? null : <SettingsForm settings={query.data} />}
     </section>
   );

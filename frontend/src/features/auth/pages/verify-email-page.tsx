@@ -25,7 +25,7 @@ export function VerifyEmailPage() {
     </Button>
   );
   if (token === '') content = <FormAlert message={t('errors.codes.INVALID_TOKEN')} />;
-  if (verify.isSuccess) content = <p role="status">{t('account.verifyDone')}</p>;
+  if (verify.isSuccess) content = <output className="block">{t('account.verifyDone')}</output>;
 
   return (
     <AuthLayout

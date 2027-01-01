@@ -40,7 +40,7 @@ export function ForgotPasswordPage() {
       switchState={null}
     >
       {sent ? (
-        <p role="status">{t('account.forgotSent')}</p>
+        <output className="block">{t('account.forgotSent')}</output>
       ) : (
         <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-5">
           <TextField

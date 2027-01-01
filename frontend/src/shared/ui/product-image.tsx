@@ -36,7 +36,7 @@ export function ProductImage({
   url: string | null | undefined;
   name: string;
   category?: string | null;
-  alt?: string | null | undefined;
+  alt?: string | null;
   /** Cuánto ocupa en pantalla, para que el navegador elija el ancho */
   sizes?: string;
   className?: string;

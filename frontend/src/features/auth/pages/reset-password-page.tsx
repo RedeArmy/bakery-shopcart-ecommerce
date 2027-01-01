@@ -48,7 +48,7 @@ export function ResetPasswordPage() {
     </form>
   );
   if (token === '') content = <FormAlert message={t('errors.codes.INVALID_TOKEN')} />;
-  if (done) content = <p role="status">{t('account.resetDone')}</p>;
+  if (done) content = <output className="block">{t('account.resetDone')}</output>;
 
   return (
     <AuthLayout

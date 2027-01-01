@@ -5,7 +5,7 @@ const whole = (min: number, max: number) =>
   z
     .string()
     .trim()
-    .regex(/^[0-9]{1,3}$/, { error: 'shopSettings.validation.range' })
+    .regex(/^\d{1,3}$/, { error: 'shopSettings.validation.range' })
     .refine((value) => Number(value) >= min && Number(value) <= max, {
       error: 'shopSettings.validation.range',
     });
