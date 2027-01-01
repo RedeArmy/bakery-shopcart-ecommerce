@@ -127,6 +127,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0081 | `V0081__add_password_recovery_and_email_verification.sql` | Password recovery and email verification | Permissions | High | Draft |
 | V0082 | `V0082__let_the_application_keep_product_photos.sql` | Keep product photos | Permissions | Medium | Draft |
 | V0083 | `V0083__add_videos_to_the_product_media.sql` | Videos among the product media | Schema, additive | Low | Draft |
+| V0084 | `V0084__purge_idle_guest_accounts.sql` | Purge idle guest accounts | Schema, security | Medium | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1643,6 +1644,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Drop the constraints and the column, after removing the video rows |
 | Tests | `ProductPhotoTests` |
 
+### V0084: Purge idle guest accounts
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0084__purge_idle_guest_accounts.sql` |
+| SHA-256 | `c4e67f70d3cb4dda9c51878f90ec7c37b807fabbec8d85b84bb57ba89f9cb134` |
+| Description | Guest accounts that never bought are removed (TD-49) |
+| Objects created, altered or dropped | Creates the four `VW_Purge_Guest*` views and grants `SELECT, DELETE` on them |
+| Key rules | A guest with an order, a reservation, a live refresh token or a recently used cart is never listed |
+| Depends on | `V0083` |
+| Data migration | None |
+| Online impact | Views only |
+| Compatibility | Additive |
+| Rollback | Drop the four views |
+| Tests | `PurgeJobTests` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1764,3 +1781,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 1 January 2027 | V0081 added: password recovery and email verification | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0082 added: the product photos for the .NET role | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0083 added: videos among the product media | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0084 added: purge idle guest accounts | Eder Yafeth Garcia Quiroa |

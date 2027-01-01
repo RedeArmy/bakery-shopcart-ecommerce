@@ -67,6 +67,8 @@ public static class IdentityModule
         services.AddSingleton(_ => new HashingGate(Environment.ProcessorCount, HashingGate.DefaultPatience));
         services.AddSingleton<RefreshTokenPurge>();
         services.AddHostedService(provider => provider.GetRequiredService<RefreshTokenPurge>());
+        services.AddSingleton<GuestAccountPurge>();
+        services.AddHostedService(provider => provider.GetRequiredService<GuestAccountPurge>());
         services.AddScoped<SessionStore>();
         services.AddScoped<AccountSecurityStore>();
         services.AddScoped<AccountRecoveryService>();

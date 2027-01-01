@@ -32,6 +32,8 @@ public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IClassFixt
         DELETE FROM dbo.Products WHERE Name LIKE N'Purge %';
         DELETE FROM dbo.Categories WHERE Name LIKE N'Purge %';
         DELETE FROM dbo.RefreshTokens WHERE IDUser IN (SELECT Id FROM @Users);
+        DELETE FROM dbo.Addresses WHERE IDUser IN (SELECT Id FROM @Users);
+        DELETE FROM dbo.Carts WHERE IDUser IN (SELECT Id FROM @Users);
         DELETE FROM dbo.Users WHERE IDUser IN (SELECT Id FROM @Users);
         DELETE FROM dbo.ReceivedWebhooks WHERE EventType = N'purge-test';
         DELETE FROM dbo.IdempotentRequests WHERE Route = N'/purge';
@@ -60,6 +62,30 @@ public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IClassFixt
         (await CountAsync($"dbo.RefreshTokens WHERE IDFamily = '{old}'")).ShouldBe(0);
         (await CountAsync($"dbo.RefreshTokens WHERE IDFamily = '{mixed}'")).ShouldBe(2);
         (await CountAsync($"dbo.RefreshTokens WHERE IDFamily = '{recent}'")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Only_the_guests_that_never_bought_and_cannot_return_are_removed()
+    {
+        var idle = await GuestAsync(daysAgo: 60);
+        var returning = await GuestAsync(daysAgo: 60);
+        var recent = await GuestAsync(daysAgo: 5);
+        var registered = await AccountAsync();
+        await database.ExecuteAsync($"UPDATE dbo.Users SET CreatedAt = DATEADD(DAY, -400, SYSUTCDATETIME()) WHERE IDUser = {registered}");
+        await TokenAsync(idle, Guid.NewGuid(), daysAgo: 40);
+        await TokenAsync(returning, Guid.NewGuid(), daysAgo: -5);
+        await database.ExecuteAsync($"""
+            INSERT dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
+            VALUES ({idle}, N'Casa', N'Ana', N'55550000', N'1a calle', N'Guatemala', N'Guatemala');
+            INSERT dbo.Carts (IDUser, Status, LastActivityAt) VALUES ({idle}, N'Active', DATEADD(DAY, -50, SYSUTCDATETIME()));
+            """);
+        using var host = new DatabaseApiFactory(database.ConnectionString);
+
+        await host.Services.GetRequiredService<GuestAccountPurge>()
+            .RunAsync(new PurgeBatches(1, 50), TestContext.Current.CancellationToken);
+
+        (await CountAsync($"dbo.Users WHERE IDUser = {idle}")).ShouldBe(0);
+        (await CountAsync($"dbo.Users WHERE IDUser IN ({returning}, {recent}, {registered})")).ShouldBe(3);
     }
 
     [Fact]
@@ -198,6 +224,11 @@ public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IClassFixt
 
     private Task<int> AccountAsync() => NumberAsync(
         $"INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName) OUTPUT INSERTED.IDUser VALUES (3, N'{Guid.NewGuid():N}@purge.test', N'!', N'Purge')");
+
+    private Task<int> GuestAsync(int daysAgo) => NumberAsync($"""
+        INSERT INTO dbo.Users (IDRole, Email, PasswordHash, FullName, IsGuest, CreatedAt) OUTPUT INSERTED.IDUser
+        VALUES (1, N'{Guid.NewGuid():N}@purge.test', N'!', N'Purge', 1, DATEADD(DAY, {-daysAgo}, SYSUTCDATETIME()))
+        """);
 
     private Task<int> VariantAsync()
     {

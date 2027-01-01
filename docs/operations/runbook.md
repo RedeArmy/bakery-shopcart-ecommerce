@@ -233,6 +233,7 @@ The purge jobs of the .NET API (daily) delete in batches, so they never hold a l
 | Received webhooks | 90 days (`RetentionWebhookDays`) | |
 | Guest carts | 30 days (`RetentionGuestCartDays`) | Without activity; the carts of customers are never purged |
 | Reservations | 90 days (`RetentionReservationDays`) | Released or expired and never linked to an order |
+| Guest accounts | 30 days (`RetentionGuestAccountDays`) | Without orders, reservations, a live session or a recently used cart, with their addresses and carts |
 
 Not purged, by design: the history of schema changes (the application account cannot delete it), the audit log, the inventory ledger, the financial ledger and the status histories are append-only. Archiving them is a business decision; do it by date range into another database, never with `DELETE` (the triggers refuse it).
 
