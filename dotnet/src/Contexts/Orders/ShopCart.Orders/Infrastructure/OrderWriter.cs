@@ -62,6 +62,7 @@ internal sealed class OrderWriter(OrderWritesDbContext database, IClock clock)
             VALUES ({orderId}, {from}, {to}, {actor}, {now}, {comment})
             """, cancellationToken);
         database.Record(actor, Orders, orderId, "StatusChange", new { IDOrderStatus = from }, new { IDOrderStatus = to });
+        await database.EnqueueAsync(OutboxKinds.OrderStatusChanged, orderId, cancellationToken);
     }
 
     /// <summary>Cancela un pedido que no se ha pagado: libera la reserva, anula el cupón y cierra los pagos abiertos.</summary>

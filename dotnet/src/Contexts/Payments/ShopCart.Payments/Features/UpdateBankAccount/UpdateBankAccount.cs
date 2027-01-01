@@ -44,7 +44,7 @@ internal sealed class UpdateBankAccountHandler(BankAccountWriter writer)
                 return Result.Failure<BankAccountIdResponse>(await writer.RepeatedAsync(details, row.Id, token));
             }
 
-            writer.Record(command.Actor, "Update", row);
+            await writer.RecordAsync(command.Actor, "Update", row, token);
             return Result.Success(new BankAccountIdResponse(row.Id));
         }, cancellationToken);
 }

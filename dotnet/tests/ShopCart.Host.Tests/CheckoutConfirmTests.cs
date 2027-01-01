@@ -135,6 +135,10 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
         replayed.Replayed.ShouldBeTrue();
         replayed.Body!.ToJsonString().ShouldBe(created.Body!.ToJsonString());
         recognised.Body!.ToJsonString().ShouldBe(created.Body.ToJsonString());
+        // Un pedido, un solo aviso, aunque la petición se repita (TD-41)
+        var order = created.Body["idOrder"]!.GetValue<int>();
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Outbox WHERE Kind = N'OrderPlaced' AND Reference = {order}")).ShouldBe(1);
+        await database.AssertNoticeIsDeliveredAsync(order, $"Recibimos su pedido {created.Body["orderNumber"]!.GetValue<string>()}");
         Refused(another, HttpStatusCode.Conflict, "CONFLICT", "The reservation already belongs to another order.");
         (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {customer.User} AND DeliveryNotes = N'Tocar el timbre'")).ShouldBe(1);
     }

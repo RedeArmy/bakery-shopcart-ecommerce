@@ -181,6 +181,7 @@ internal sealed class DepositWriter(PaymentsDbContext database)
             proof.ReferenceNumber,
             DepositedAmount = proof.DepositedAmount.ToString("0.00", CultureInfo.InvariantCulture),
         });
+        await database.EnqueueAsync(OutboxKinds.ProofUploaded, payment.OrderId, cancellationToken);
         return Result.Success(proofId);
     }
 

@@ -12,6 +12,7 @@ using ShopCart.Catalogue;
 using ShopCart.Coupons;
 using ShopCart.Dashboard;
 using ShopCart.Host.Infrastructure;
+using ShopCart.Host.Infrastructure.Mail;
 using ShopCart.Identity;
 using ShopCart.Inventory;
 using ShopCart.Orders;
@@ -99,6 +100,13 @@ builder.Services.AddSingleton<IIdempotencyStore, SqlIdempotencyStore>();
 builder.Services.AddSingleton<IdempotencyPurge>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<IdempotencyPurge>());
 builder.Services.AddSingleton<IAccessTokenState, SqlAccessTokenState>();
+builder.Services.AddSingleton(provider => MailSettings.Read(provider.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton<IMailSender, SmtpMailSender>();
+builder.Services.AddSingleton<MailComposer>();
+builder.Services.AddSingleton<OutboxDispatcher>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<OutboxDispatcher>());
+builder.Services.AddSingleton<OutboxPurge>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<OutboxPurge>());
 builder.Services.AddAccessTokenAuthentication();
 
 // «live» no toca ninguna dependencia (reiniciar el contenedor no arregla una base caída); «ready» sí, y decide si la réplica recibe tráfico
@@ -133,6 +141,8 @@ app.UseMiddleware<RequestIdMiddleware>();
 app.UseMiddleware<AccessLogMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// Un correo a medias configurar detiene el arranque
+_ = app.Services.GetRequiredService<MailSettings>();
 // Se lee al arrancar: un secreto demasiado corto detiene el host
 if (app.Services.GetRequiredService<EdgeSettings>().Enabled)
 {

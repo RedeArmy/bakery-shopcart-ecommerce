@@ -294,6 +294,7 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
             VALUES ({payment.OrderId}, {OrderPending}, {OrderPaid}, {by.Actor}, {now}, N'Payment approved')
             """, cancellationToken);
         database.Record(by.Actor, Payments, paymentId, "StatusChange", new { IDPaymentStatus = payment.StatusId }, new { IDPaymentStatus = Approved });
+        await database.EnqueueAsync(OutboxKinds.PaymentApproved, payment.OrderId, cancellationToken);
         return Result.Success(ReviewRules.Approved);
     }
 
@@ -336,6 +337,7 @@ internal sealed class ReviewWriter(PaymentsDbContext database)
             VALUES ({paymentId}, {UnderReview}, {Rejected}, {actor}, N'Operator', {now}, {reason})
             """, cancellationToken);
         database.Record(actor, Payments, paymentId, "StatusChange", new { IDPaymentStatus = UnderReview }, new { IDPaymentStatus = Rejected });
+        await database.EnqueueAsync(OutboxKinds.PaymentRejected, orderId, cancellationToken);
 
         if (await database.UsedUpAsync(orderId, cancellationToken))
         {

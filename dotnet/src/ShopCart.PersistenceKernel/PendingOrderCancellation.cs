@@ -72,6 +72,7 @@ public static class PendingOrderCancellation
         }
 
         database.Record(userId, Orders, orderId, "StatusChange", new { IDOrderStatus = Pending }, new { IDOrderStatus = Cancelled });
+        await database.EnqueueAsync(OutboxKinds.OrderCancelled, orderId, cancellationToken);
     }
 
     private static async Task ReleaseStockAsync(DbContext database, int orderId, CancellationToken cancellationToken)

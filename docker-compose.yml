@@ -116,6 +116,12 @@ services:
       Payments__Card__Recurrente__WebhookSecret: ${RECURRENTE_WEBHOOK_SECRET:-}
       Payments__Card__ReconcileSeconds: ${CARD_RECONCILE_SECONDS:-}
       JOBS_ENABLED: ${JOBS_ENABLED:-}
+      # Correo (ADR-0050): sin servidor ni carpeta los avisos se descartan
+      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-}
+      MAIL_SMTP_USER: ${MAIL_SMTP_USER:-}
+      MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       JOB_EXPIRE_SECONDS: ${JOB_EXPIRE_SECONDS:-}
       JOB_PURGE_HOURS: ${JOB_PURGE_HOURS:-}
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
