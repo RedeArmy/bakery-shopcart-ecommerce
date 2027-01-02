@@ -75,6 +75,8 @@ HTTP codes: 400 validation or missing key, 401 missing or expired token, 403 ins
 | `IDEMPOTENCY_KEY_IN_USE` | 409 | The key was already used to create another order |
 | `DELIVERY_DATE_TOO_SOON` | 422 | The delivery date is earlier than the lead time of the products allows |
 | `DELIVERY_DATE_TOO_FAR` | 422 | The delivery date is more than `MaxDeliveryDaysAhead` days after the earliest one |
+| `DELIVERY_DATE_CLOSED` | 422 | The delivery date is a closed day of the week or a closed date |
+| `DELIVERY_DATE_FULL` | 422 | The delivery date already has `MaxOrdersPerDay` orders |
 | `CASH_ORDERS_LIMIT` | 422 | The person has `MaxOpenCashOrders` unpaid cash orders, or the address reached its daily cap |
 | `CASH_UNITS_LIMIT` | 422 | The unpaid cash orders of the person, with this one, would hold more than `MaxCashOrderUnits` units |
 | `CASH_DATE_TOO_FAR` | 422 | A cash order is dated more than `MaxCashDaysAhead` days after the earliest date |

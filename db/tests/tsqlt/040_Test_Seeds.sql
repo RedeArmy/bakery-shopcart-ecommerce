@@ -126,7 +126,7 @@ BEGIN
 END;
 GO
 
-CREATE PROCEDURE Test_Seeds.[test the configuration holds the nineteen default settings]
+CREATE PROCEDURE Test_Seeds.[test the configuration holds the twenty-one default settings]
 AS
 BEGIN
     CREATE TABLE #Expected (SettingKey NVARCHAR(50) COLLATE DATABASE_DEFAULT, SettingValue NVARCHAR(100) COLLATE DATABASE_DEFAULT);
@@ -138,7 +138,8 @@ BEGIN
         (N'RetentionRefreshTokenDays', N'30'), (N'RetentionWebhookDays', N'90'), (N'RetentionGuestCartDays', N'30'),
         (N'RetentionReservationDays', N'90'), (N'RetentionDdlHistoryDays', N'365'),
         (N'MaxDeliveryDaysAhead', N'60'), (N'MaxOpenCashOrders', N'2'),
-        (N'MaxCashOrderUnits', N'20'), (N'MaxCashDaysAhead', N'15');
+        (N'MaxCashOrderUnits', N'20'), (N'MaxCashDaysAhead', N'15'),
+        (N'ClosedWeekdays', N'0'), (N'MaxOrdersPerDay', N'0');
 
     SELECT SettingKey, SettingValue INTO #Actual FROM dbo.Configuration;
 

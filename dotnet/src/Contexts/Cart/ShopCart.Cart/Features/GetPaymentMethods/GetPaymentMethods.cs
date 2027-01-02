@@ -53,7 +53,8 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
         var leadDays = await checkout.LeadDaysAsync(cart?.Id, cancellationToken);
         var settings = await checkout.SettingsAsync(cancellationToken);
         var earliest = DeliveryWindow.LocalDay(now).AddDays(leadDays);
-        var estimated = DeliveryWindow.EstimatedDate(leadDays, now, settings);
+        var calendar = await checkout.CalendarAsync(settings, leadDays, now, cancellationToken);
+        var estimated = DeliveryWindow.EstimatedDate(leadDays, now, settings, calendar);
         var latest = DeliveryWindow.LatestDate(leadDays, now, settings);
         var evaluated = query.DeliveryDate ?? estimated;
         var activeAccounts = await checkout.ActiveBankAccountsAsync(cancellationToken);
@@ -69,8 +70,9 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
                 continue;
             }
 
-            // Una fecha demasiado lejana no se puede pedir, se pague como se pague
-            var offer = evaluated > latest ? new KindOffer(CheckoutRules.DateTooFar.Code) : rule.Offer(timing);
+            // Una fecha demasiado lejana, cerrada o llena no se puede pedir, se pague como se pague
+            var refusal = evaluated > latest ? CheckoutRules.DateTooFar : calendar.Refusal(evaluated);
+            var offer = refusal is null ? rule.Offer(timing) : new KindOffer(refusal.Code);
             var expires = offer.Deadline is { } at ? ApiDates.Instant(at) : null;
             methods.Add(new MethodOfferResponse(
                 row.Id, row.Code, row.Kind, row.Title, row.Description, offer.Reason is null, offer.Reason, expires));
@@ -83,7 +85,7 @@ internal sealed class GetPaymentMethodsHandler(CartReader carts, CheckoutReader 
             ApiDates.Day(evaluated),
             ApiDates.Day(estimated),
             ApiDates.Day(earliest),
-            evaluated >= earliest && evaluated <= latest,
+            evaluated >= earliest && evaluated <= latest && calendar.Refusal(evaluated) is null,
             methods,
             [.. accounts.Select(account => new OfferedBankAccountResponse(
                 account.Id, account.BankName, account.AccountType, account.AccountNumber, account.HolderName, account.Currency,

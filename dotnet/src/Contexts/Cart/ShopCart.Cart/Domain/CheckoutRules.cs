@@ -46,6 +46,12 @@ public static class CheckoutRules
 
     public static readonly DomainError DateTooFar = new("DELIVERY_DATE_TOO_FAR", "The requested delivery date is further ahead than orders are taken.");
 
+    public static readonly DomainError DateClosed = new("DELIVERY_DATE_CLOSED", "The bakery is closed on the requested date.");
+
+    public static readonly DomainError DateFull = new("DELIVERY_DATE_FULL", "No more orders are taken for the requested date.");
+
+    public static readonly DomainError CalendarBusy = new("CONFLICT", "The order book is being updated by another request; retry.");
+
     public static readonly DomainError TooManyCashOrders = new("CASH_ORDERS_LIMIT", "There are too many cash orders waiting to be paid.");
 
     public static readonly DomainError TooManyCashUnits = new("CASH_UNITS_LIMIT", "The unpaid cash orders would hold more units than allowed.");

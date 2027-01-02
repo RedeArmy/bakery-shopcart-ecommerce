@@ -23,7 +23,9 @@ public sealed record ShopSettingsResponse(
     int MaxDeliveryDaysAhead,
     int MaxOpenCashOrders,
     int MaxCashOrderUnits,
-    int MaxCashDaysAhead);
+    int MaxCashDaysAhead,
+    int MaxOrdersPerDay,
+    IReadOnlyList<int> ClosedWeekdays);
 
 public sealed record GetShopSettingsQuery;
 
@@ -43,6 +45,7 @@ internal static class ShopSettingKeys
         ("MaxOpenCashOrders", "maxOpenCashOrders", 1, 100),
         ("MaxCashOrderUnits", "maxCashOrderUnits", 1, 999),
         ("MaxCashDaysAhead", "maxCashDaysAhead", 7, 730),
+        ("MaxOrdersPerDay", "maxOrdersPerDay", 0, 999),
     ];
 
     public static readonly DomainError NotAdministrator = new("FORBIDDEN", "Only an administrator can change the shop settings");
@@ -53,7 +56,8 @@ internal static class ShopSettingKeys
         return new ShopSettingsResponse(
             Number("ReservationMinutes"), Number("DepositReservationHours"), Number("MinDepositHours"), Number("RejectionGraceHours"),
             Number("MaxDepositAttempts"), Number("MaxDeliveryDaysAhead"), Number("MaxOpenCashOrders"),
-            Number("MaxCashOrderUnits"), Number("MaxCashDaysAhead"));
+            Number("MaxCashOrderUnits"), Number("MaxCashDaysAhead"), Number("MaxOrdersPerDay"),
+            [.. Enumerable.Range(1, 7).Where(day => (Number("ClosedWeekdays") & (1 << (day - 1))) != 0)]);
     }
 }
 
@@ -148,6 +152,9 @@ internal static class ShopSettingsEndpoints
             values[key] = body.RequiredWhole(field, minimum, maximum).ToString(CultureInfo.InvariantCulture);
         }
 
+        // Los días de la semana se guardan como máscara de bits; al menos uno queda abierto
+        var closed = body.RequiredWholes("closedWeekdays", 1, 7, 6);
+        values["ClosedWeekdays"] = closed.Sum(day => 1 << (day - 1)).ToString(CultureInfo.InvariantCulture);
         return values;
     }
 }

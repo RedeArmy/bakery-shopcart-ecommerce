@@ -90,6 +90,8 @@ Rate-limit variables per policy group are added with the rate-limit module (Stag
 | `MaxOpenCashOrders` | `2` | Unpaid cash orders one person, by e-mail, may have at once (1 to 100) |
 | `MaxCashOrderUnits` | `20` | Units that the unpaid cash orders of one person may hold together (1 to 999) |
 | `MaxCashDaysAhead` | `15` | Days after the earliest possible date for which a cash order is taken (7 to 730) |
+| `ClosedWeekdays` | `0` | Days of the week without deliveries or pickups, as a bit mask (Monday is bit 0); changed from the panel |
+| `MaxOrdersPerDay` | `0` | Orders taken for one day at most; 0 means no limit (up to 999) |
 | `AbandonedCartHours` | `24` | Inactivity before a cart counts as abandoned |
 | `ShippingCost` | `25.00` | Not used: delivery is free and every order is placed with no shipping charge |
 | `FreeShippingFrom` | `300.00` | Not used, for the same reason |

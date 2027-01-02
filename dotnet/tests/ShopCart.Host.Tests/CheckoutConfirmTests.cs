@@ -451,7 +451,7 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
 
             deadline.At.ShouldBe((DateTime)row["DeadlineAt"]!, at);
             deadline.Minutes.ShouldBe((int)row["MinutesAvailable"]!, at);
-            var estimated = DeliveryWindow.EstimatedDate(lead, now, configured);
+            var estimated = DeliveryWindow.EstimatedDate(lead, now, configured, ProductionCalendar.Open);
             Day(estimated.ToDateTime(TimeOnly.MinValue)).ShouldBe(
                 row["EstimatedDate"] is { } day ? Day(day) : Day(DeliveryWindow.LocalDay(now).AddDays(lead).ToDateTime(TimeOnly.MinValue)), at);
         }
@@ -475,6 +475,76 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
             database, $"{MethodsPath}?fulfilment=Pickup&deliveryDate={last.AddDays(1):yyyy-MM-dd}", TestTokens.Sign("Customer", Number(late.User)));
         offer.Body!["deliveryDateAllowed"]!.GetValue<bool>().ShouldBeFalse();
         offer.Body["methods"]!.AsArray().ShouldAllBe(method => method!["reason"]!.GetValue<string>() == "DELIVERY_DATE_TOO_FAR");
+    }
+
+    [Fact]
+    public async Task The_estimate_skips_closed_days_and_an_order_for_one_is_refused()
+    {
+        var variant = await VariantAsync(10);
+        var first = await CustomerAsync(null, (variant, 1));
+        var second = await CustomerAsync(null, (variant, 1));
+        var estimated = await EstimateAsync(first.User);
+        var after = DateOnly.Parse(estimated, CultureInfo.InvariantCulture).AddDays(1);
+        var weekday = 1 << (ProductionCalendar.IsoDay(after) - 1);
+        await database.ExecuteAsync($"""
+            INSERT dbo.ClosedDates (ClosedDate) VALUES ('{estimated}');
+            UPDATE dbo.Configuration SET SettingValue = N'{weekday}' WHERE SettingKey = N'ClosedWeekdays';
+            """);
+        try
+        {
+            var reservation = await StartAsync(first.User);
+            Refused(await ConfirmAsync(first.User, Body(reservation, "Pickup", _deposit, null, date: DateOnly.Parse(estimated, CultureInfo.InvariantCulture))),
+                HttpStatusCode.UnprocessableEntity, "DELIVERY_DATE_CLOSED", "The bakery is closed on the requested date.");
+            Refused(await ConfirmAsync(first.User, Body(reservation, "Pickup", _deposit, null, date: after)),
+                HttpStatusCode.UnprocessableEntity, "DELIVERY_DATE_CLOSED", "The bakery is closed on the requested date.");
+
+            var next = await EstimateAsync(second.User);
+            next.ShouldBe(after.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            (await ConfirmAsync(first.User, Body(reservation, "Pickup", _deposit, null))).Status.ShouldBe(HttpStatusCode.Created);
+            (await database.QueryAsync($"SELECT RequestedDeliveryDate FROM dbo.Orders WHERE IDUser = {first.User}"))[0]["RequestedDeliveryDate"]
+                .ShouldNotBeNull();
+            (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {first.User} AND RequestedDeliveryDate = '{next}'")).ShouldBe(1);
+        }
+        finally
+        {
+            await database.ExecuteAsync($"""
+                DELETE dbo.ClosedDates;
+                UPDATE dbo.Configuration SET SettingValue = N'0' WHERE SettingKey = N'ClosedWeekdays';
+                """);
+        }
+    }
+
+    [Fact]
+    public async Task A_day_takes_only_as_many_orders_as_its_limit_even_at_once()
+    {
+        var variant = await VariantAsync(20);
+        var day = DeliveryWindow.LocalDay(DateTime.UtcNow).AddDays(9);
+        var limit = await IdAsync($"SELECT COUNT(*) + 1 AS Id FROM dbo.Orders WHERE RequestedDeliveryDate = '{day:yyyy-MM-dd}' AND IDOrderStatus <> 6");
+        await database.ExecuteAsync($"UPDATE dbo.Configuration SET SettingValue = N'{limit}' WHERE SettingKey = N'MaxOrdersPerDay'");
+        try
+        {
+            var buyers = new List<(int User, string Body)>();
+            for (var i = 0; i < 2; i++)
+            {
+                var customer = await CustomerAsync(null, (variant, 1));
+                buyers.Add((customer.User, Body(await StartAsync(customer.User), "Pickup", _deposit, null, date: day)));
+            }
+
+            var replies = await Task.WhenAll(buyers.Select(buyer => ConfirmAsync(buyer.User, buyer.Body)));
+
+            replies.Count(reply => reply.Status == HttpStatusCode.Created).ShouldBe(1);
+            replies.Single(reply => reply.Status != HttpStatusCode.Created).Body!["error"]!["code"]!.GetValue<string>().ShouldBe("DELIVERY_DATE_FULL");
+        }
+        finally
+        {
+            await database.ExecuteAsync("UPDATE dbo.Configuration SET SettingValue = N'0' WHERE SettingKey = N'MaxOrdersPerDay'");
+        }
+    }
+
+    private async Task<string> EstimateAsync(int user)
+    {
+        var offer = await ApiClient.GetAsync(database, $"{MethodsPath}?fulfilment=Pickup", TestTokens.Sign("Customer", Number(user)));
+        return offer.Body!["estimatedDeliveryDate"]!.GetValue<string>();
     }
 
     [Fact]

@@ -126,7 +126,7 @@ CREATE UNIQUE INDEX UX_Payments_OneApproved ON dbo.Payments (IDOrder) WHERE IDPa
 CREATE UNIQUE INDEX UX_Payments_ExternalReference ON dbo.Payments (ExternalReference) WHERE ExternalReference IS NOT NULL;
 ```
 
-The complete DDL is in `db/migrations/V0001` to `V0009`, translated from the design (§7.2) with the names of the [glossary](../glossary.md). Seed configuration settings: `ReservationMinutes=15`, `DepositReservationHours=24`, `MinDepositHours=2`, `RejectionGraceHours=12`, `MaxDepositAttempts=3`, `AbandonedCartHours=24`, `ShippingCost=25.00`, `FreeShippingFrom=300.00`, `VatRate=12`, `IdempotencyKeyHours=24`, `MaxDeliveryDaysAhead=60`, `MaxOpenCashOrders=2`, `MaxCashOrderUnits=20`, `MaxCashDaysAhead=15`.
+The complete DDL is in `db/migrations/V0001` to `V0009`, translated from the design (§7.2) with the names of the [glossary](../glossary.md). Seed configuration settings: `ReservationMinutes=15`, `DepositReservationHours=24`, `MinDepositHours=2`, `RejectionGraceHours=12`, `MaxDepositAttempts=3`, `AbandonedCartHours=24`, `ShippingCost=25.00`, `FreeShippingFrom=300.00`, `VatRate=12`, `IdempotencyKeyHours=24`, `MaxDeliveryDaysAhead=60`, `MaxOpenCashOrders=2`, `MaxCashOrderUnits=20`, `MaxCashDaysAhead=15`, `ClosedWeekdays=0`, `MaxOrdersPerDay=0`.
 
 ## Immutability and permissions
 

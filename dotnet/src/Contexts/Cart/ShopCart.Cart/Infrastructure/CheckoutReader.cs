@@ -30,7 +30,8 @@ internal sealed class CheckoutReader(CartDbContext database)
         var values = (await database.Database.SqlQuery<SettingRow>($"""
             SELECT SettingKey, SettingValue FROM dbo.Configuration
             WHERE SettingKey IN (N'ReservationMinutes', N'MinDepositHours', N'DepositReservationHours', N'MaxDeliveryDaysAhead',
-                                 N'MaxOpenCashOrders', N'MaxCashOrderUnits', N'MaxCashDaysAhead')
+                                 N'MaxOpenCashOrders', N'MaxCashOrderUnits', N'MaxCashDaysAhead',
+                                 N'ClosedWeekdays', N'MaxOrdersPerDay')
             """).ToListAsync(cancellationToken)).ToDictionary(row => row.SettingKey, row => row.SettingValue, StringComparer.OrdinalIgnoreCase);
         var defaults = new CheckoutSettings();
         int Read(string key, int fallback) =>
@@ -45,7 +46,28 @@ internal sealed class CheckoutReader(CartDbContext database)
             Within(Read("MaxDeliveryDaysAhead", defaults.MaxDeliveryDaysAhead), 1, 730, defaults.MaxDeliveryDaysAhead),
             Within(Read("MaxOpenCashOrders", defaults.MaxOpenCashOrders), 1, 100, defaults.MaxOpenCashOrders),
             Within(Read("MaxCashOrderUnits", defaults.MaxCashOrderUnits), 1, 999, defaults.MaxCashOrderUnits),
-            Within(Read("MaxCashDaysAhead", defaults.MaxCashDaysAhead), 7, 730, defaults.MaxCashDaysAhead));
+            Within(Read("MaxCashDaysAhead", defaults.MaxCashDaysAhead), 7, 730, defaults.MaxCashDaysAhead),
+            // Siete días cerrados dejarían la tienda sin fechas: un valor así se descarta
+            Within(Read("ClosedWeekdays", 0), 0, 126, 0),
+            Within(Read("MaxOrdersPerDay", 0), 0, 999, 0));
+    }
+
+    /// <summary>Los días cerrados y los llenos entre la primera y la última fecha que se aceptan para este carrito.</summary>
+    public async Task<ProductionCalendar> CalendarAsync(CheckoutSettings settings, int leadDays, DateTime now, CancellationToken cancellationToken)
+    {
+        var from = DeliveryWindow.LocalDay(now).AddDays(leadDays);
+        var to = DeliveryWindow.LatestDate(leadDays, now, settings);
+        var closed = await database.Database.SqlQuery<DateOnly>(
+            $"SELECT ClosedDate AS Value FROM dbo.ClosedDates WHERE ClosedDate BETWEEN {from} AND {to}").ToListAsync(cancellationToken);
+        // Estado 6 de la semilla: pedido cancelado. Un pedido sin pagar ocupa su lugar hasta que vence
+        var full = settings.MaxOrdersPerDay == 0
+            ? []
+            : await database.Database.SqlQuery<DateOnly>($"""
+                SELECT RequestedDeliveryDate AS Value FROM dbo.Orders
+                WHERE IDOrderStatus <> 6 AND RequestedDeliveryDate BETWEEN {from} AND {to}
+                GROUP BY RequestedDeliveryDate HAVING COUNT(*) >= {settings.MaxOrdersPerDay}
+                """).ToListAsync(cancellationToken);
+        return new ProductionCalendar(settings.ClosedWeekdays, closed.ToHashSet(), full.ToHashSet());
     }
 
     private static int Within(int value, int minimum, int maximum, int fallback) =>

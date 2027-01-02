@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ShopCart.Cart.Domain;
 using ShopCart.Cart.Features;
 using ShopCart.Cart.Features.ApplyCoupon;
+using ShopCart.Cart.Features.ClosedDates;
 using ShopCart.Cart.Features.GetCart;
 using ShopCart.Cart.Features.GetPaymentMethods;
 using ShopCart.Cart.Features.MergeCart;
@@ -47,6 +48,9 @@ public static class CartModule
             .AddScoped<CheckoutReader>()
             .AddScoped<IQueryHandler<GetShopSettingsQuery, ShopSettingsResponse>, GetShopSettingsHandler>()
             .AddScoped<ICommandHandler<UpdateShopSettingsCommand, ShopSettingsResponse>, UpdateShopSettingsHandler>()
+            .AddScoped<IQueryHandler<ListClosedDatesQuery, ClosedDatesResponse>, ListClosedDatesHandler>()
+            .AddScoped<ICommandHandler<CloseDateCommand, ClosedDatesResponse>, CloseDateHandler>()
+            .AddScoped<ICommandHandler<ReopenDateCommand, ClosedDatesResponse>, ReopenDateHandler>()
             .AddScoped<OrderPlacer>()
             .AddScoped<CashOrderCap>()
             .AddSingleton<IPaymentKindRule, CardKindRule>()
@@ -74,6 +78,10 @@ public static class CartModule
         ShopSettingsEndpoints.Map(routes
             .NewVersionedApi("Settings")
             .MapGroup("/api/v{version:apiVersion}/admin/shop-settings")
+            .HasApiVersion(new ApiVersion(1, 0)));
+        ClosedDatesEndpoints.Map(routes
+            .NewVersionedApi("Settings")
+            .MapGroup("/api/v{version:apiVersion}/admin/closed-dates")
             .HasApiVersion(new ApiVersion(1, 0)));
         ApplyCouponEndpoint.Map(cart, Policy);
         RemoveCouponEndpoint.Map(cart, Policy);
