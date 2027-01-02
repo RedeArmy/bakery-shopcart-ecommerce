@@ -20,15 +20,20 @@ BEGIN
   -- 1 minuto y la duración se duplica con cada intento más (2, 4, 8, 16, 32) hasta un tope de 60 minutos.
   -- Un único UPDATE incrementa y decide el bloqueo: dos intentos simultáneos nunca cuentan como uno, y como el estado
   -- vive en la base de datos funciona igual con varias réplicas del backend.
+  -- Users tiene un disparador (V0085), así que OUTPUT solo puede ir a una variable; el resultado es el mismo
+  DECLARE @Result TABLE (FailedAttempts TINYINT, LockedUntil DATETIME2(3));
+
   UPDATE u
   SET FailedAttempts = a.Attempts,
       LockedUntil = CASE WHEN a.Attempts >= 5 THEN DATEADD(MINUTE, m.LockMinutes, @Now) ELSE u.LockedUntil END
-  OUTPUT inserted.FailedAttempts, inserted.LockedUntil
+  OUTPUT inserted.FailedAttempts, inserted.LockedUntil INTO @Result
   FROM dbo.Users AS u
   CROSS APPLY (SELECT Attempts = CASE WHEN u.FailedAttempts < 255 THEN u.FailedAttempts + 1 ELSE 255 END) AS a
   CROSS APPLY (SELECT LockMinutes = CASE WHEN a.Attempts < 5 THEN 0
                                          WHEN a.Attempts - 5 >= 6 THEN 60
                                          ELSE POWER(2, a.Attempts - 5) END) AS m
   WHERE u.Email = LTRIM(RTRIM(@Email)) AND u.IsGuest = 0;
+
+  SELECT FailedAttempts, LockedUntil FROM @Result;
 END;
 GO

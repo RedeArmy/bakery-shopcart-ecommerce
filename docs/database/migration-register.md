@@ -790,7 +790,7 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Data migration | None |
 | Online impact | Metadata only |
 | Compatibility | `SP_Users_CreateGuest` and `SP_Users_SetGuestContact` stay as the parity oracle of the tests until a later change retires them |
-| Rollback | Drop the view |
+| Rollback | Drop the trigger and the view |
 | Tests | .NET `GuestAccountTests` (parity with the procedures, the refusal of registered emails, and what the application account can and cannot do through the view) |
 | Author, date | Eder Yafeth Garcia Quiroa, 18 December 2026 |
 | Pull request | Pending |
@@ -1651,15 +1651,15 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Field | Value |
 |---|---|
 | File | `db/migrations/V0084__purge_idle_guest_accounts.sql` |
-| SHA-256 | `c4e67f70d3cb4dda9c51878f90ec7c37b807fabbec8d85b84bb57ba89f9cb134` |
+| SHA-256 | `d5f989aebc3db0201595a40dc0c58ebd9621e50d504c920073d453791589c916` |
 | Description | Guest accounts that never bought are removed (TD-49) |
-| Objects created, altered or dropped | Creates the four `VW_Purge_Guest*` views and grants `SELECT, DELETE` on them |
-| Key rules | A guest with an order, a reservation, a live refresh token or a recently used cart is never listed |
+| Objects created, altered or dropped | Creates the six `VW_Purge_Guest*` views and grants `SELECT, DELETE` on them |
+| Key rules | A guest with an order, a standing or recent reservation, a live refresh token or a recently used cart is never listed |
 | Depends on | `V0083` |
 | Data migration | None |
 | Online impact | Views only |
 | Compatibility | Additive |
-| Rollback | Drop the four views |
+| Rollback | Drop the six views |
 | Tests | `PurgeJobTests` |
 
 ### V0085: Let a customer erase the account
@@ -1667,10 +1667,10 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Field | Value |
 |---|---|
 | File | `db/migrations/V0085__let_a_customer_erase_the_account.sql` |
-| SHA-256 | `a738a243f4ad3f6fa60a735819693c90060857bc89ed1e0dee61f135c2cdde62` |
+| SHA-256 | `33dc5623c4c535822e1a3fc347671bfad16a8636cde442cf8cae87285f6c738e` |
 | Description | A registered customer can erase the account (TD-49) |
-| Objects created, altered or dropped | Creates `VW_Customer_Erasure` and grants `UPDATE (Email, FullName, Phone)` on it |
-| Key rules | Only registered customers are in the view; staff and guests cannot be changed through it |
+| Objects created, altered or dropped | Creates `VW_Customer_Erasure`, grants `UPDATE (Email, FullName, Phone)` on it and adds the guard `TR_Users_ContactGuard` |
+| Key rules | Only registered customers are in the view. The application account can replace their contact data only by the erased form |
 | Depends on | `V0084` |
 | Data migration | None |
 | Online impact | A view only |

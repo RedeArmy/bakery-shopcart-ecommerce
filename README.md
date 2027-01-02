@@ -113,7 +113,7 @@ El enunciado deja algunas decisiones a propósito. Estas son las posturas tomada
 
 ## 6. Modelo de datos y ciclo de vida
 
-El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 45 tablas, 20 vistas y 11 triggers. Resumen de las relaciones principales:
+El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 45 tablas, 22 vistas y 12 triggers. Resumen de las relaciones principales:
 
 ```mermaid
 erDiagram

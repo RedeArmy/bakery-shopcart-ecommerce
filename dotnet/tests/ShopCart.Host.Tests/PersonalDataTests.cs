@@ -95,11 +95,20 @@ public sealed class PersonalDataTests(ShopCartDatabaseFixture database) : IClass
     }
 
     [Theory]
-    [InlineData("UPDATE dbo.VW_Customer_Erasure SET Email = N'x@x.test' WHERE IDUser IN (SELECT IDUser FROM dbo.VW_Customer_Erasure) AND IDUser = -1", false)]
-    [InlineData("UPDATE dbo.Users SET Email = N'x@x.test' WHERE IDUser = -1", true)]
-    [InlineData("DELETE FROM dbo.VW_Customer_Erasure WHERE IDUser = -1", true)]
-    public async Task The_application_account_changes_contact_data_only_through_the_view(string statement, bool refused) =>
-        ((await database.AsApplicationAsync(statement)) is not null).ShouldBe(refused);
+    [InlineData("UPDATE dbo.VW_Customer_Erasure SET Email = N'intruso@robo.test' WHERE IDUser = {0}")]
+    [InlineData("UPDATE dbo.VW_Customer_Erasure SET Phone = N'11111111' WHERE IDUser = {0}")]
+    [InlineData("UPDATE dbo.VW_Customer_Erasure SET FullName = N'Otra persona' WHERE IDUser = {0}")]
+    [InlineData("UPDATE dbo.Users SET Email = N'intruso@robo.test' WHERE IDUser = {0}")]
+    [InlineData("DELETE FROM dbo.VW_Customer_Erasure WHERE IDUser = {0}")]
+    public async Task The_application_account_cannot_change_the_contact_of_a_customer(string statement)
+    {
+        var (user, email, _) = await CustomerAsync();
+
+        var error = await database.AsApplicationAsync(string.Format(System.Globalization.CultureInfo.InvariantCulture, statement, user));
+
+        error.ShouldNotBeNull();
+        (await database.QueryAsync($"SELECT Email FROM dbo.Users WHERE IDUser = {user}"))[0]["Email"].ShouldBe(email);
+    }
 
     private Task<ApiWriteResponse> EraseAsync(string token, string password) =>
         ApiClient.SendAsync(database, HttpMethod.Post, ErasurePath, token, new JsonObject { ["password"] = password }.ToJsonString());

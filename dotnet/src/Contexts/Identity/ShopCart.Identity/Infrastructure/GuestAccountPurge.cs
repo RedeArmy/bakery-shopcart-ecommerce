@@ -8,7 +8,7 @@ using ShopCart.WebKernel;
 namespace ShopCart.Identity.Infrastructure;
 
 /// <summary>
-/// Borra las cuentas de invitado que nunca compraron, con sus tokens, direcciones y carritos (TD-49). Cuáles sobran lo dicen solo las
+/// Borra las cuentas de invitado que nunca compraron, con sus tokens, direcciones, carritos y reservas abandonadas (TD-49). Cuáles sobran lo dicen solo las
 /// vistas <c>VW_Purge_Guest*</c> (V0084).
 /// </summary>
 internal sealed partial class GuestAccountPurge(
@@ -38,6 +38,9 @@ internal sealed partial class GuestAccountPurge(
             SELECT TOP ({batches.Size}) u.IDUser FROM dbo.VW_Purge_GuestAccounts AS v
             INNER LOOP JOIN dbo.Users AS u WITH (UPDLOCK, READPAST, ROWLOCK) ON u.IDUser = v.IDUser;
             DELETE FROM @Ids WHERE Id NOT IN (SELECT IDUser FROM dbo.VW_Purge_GuestAccounts);
+            DELETE FROM dbo.VW_Purge_GuestReservationLines
+            WHERE IDReservation IN (SELECT IDReservation FROM dbo.VW_Purge_GuestReservations WHERE IDUser IN (SELECT Id FROM @Ids));
+            DELETE FROM dbo.VW_Purge_GuestReservations WHERE IDUser IN (SELECT Id FROM @Ids);
             DELETE FROM dbo.CartItems WHERE IDCart IN (SELECT IDCart FROM dbo.VW_Purge_GuestCarts WHERE IDUser IN (SELECT Id FROM @Ids));
             DELETE FROM dbo.VW_Purge_GuestCarts WHERE IDUser IN (SELECT Id FROM @Ids);
             DELETE FROM dbo.VW_Purge_GuestAddresses WHERE IDUser IN (SELECT Id FROM @Ids);

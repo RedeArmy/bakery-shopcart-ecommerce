@@ -14,12 +14,12 @@ The shop published no terms or policies, kept every account forever and gave a p
 - Registering and confirming an order carry the version of the terms. The API refuses any other than the current one and records which was accepted, when and for which order. The application account can add and read these rows, not change them.
 - The texts are pages of the web application, one version at a time; the version is written in the API and in the web application, and a test compares them.
 - A registered customer downloads the profile, addresses and orders, and erases the account with the password. Erasing replaces name, email, phone and addresses and closes every session; the row and the orders stay, as the record of the sale. It is refused while an order or a refund is open.
-- Guest accounts older than thirty days with no order, no reservation, no live session and no recently used cart are deleted.
-- The application account changes the contact data of registered customers only through `VW_Customer_Erasure`, which excludes staff and guests.
+- Guest accounts older than thirty days with no order, no standing or recent reservation, no live session and no recently used cart are deleted.
+- The application account changes the contact data of registered customers only through `VW_Customer_Erasure`, which excludes staff and guests. A view cannot compare the old value with the new one, so the guard trigger `TR_Users_ContactGuard` lets that account write only the erased form. Like the triggers of the append-only tables, it protects data and decides nothing of the business (ADR-0032).
 
 ## Consequences
 
-- Someone who takes over the application account could change the name, email and phone of customers (SEC-19).
+- Someone who takes over the application account could erase customers, which is destructive but gives them no account; it cannot redirect an email address.
 - Orders, payment proofs and the audit log keep what they recorded. How long they must be kept is for an accountant to confirm.
 - An erased customer can no longer look an order up with their email.
 - Earlier accounts and orders have no recorded acceptance.

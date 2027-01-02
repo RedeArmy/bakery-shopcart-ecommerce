@@ -78,6 +78,8 @@ public sealed class PurgeJobTests(ShopCartDatabaseFixture database) : IClassFixt
             INSERT dbo.Addresses (IDUser, Label, Recipient, Phone, Line1, Municipality, Department)
             VALUES ({idle}, N'Casa', N'Ana', N'55550000', N'1a calle', N'Guatemala', N'Guatemala');
             INSERT dbo.Carts (IDUser, Status, LastActivityAt) VALUES ({idle}, N'Active', DATEADD(DAY, -50, SYSUTCDATETIME()));
+            INSERT dbo.Reservations (IDUser, IDCart, Status, ExpiresAt)
+            VALUES ({idle}, SCOPE_IDENTITY(), N'Released', DATEADD(DAY, -45, SYSUTCDATETIME()));
             """);
         using var host = new DatabaseApiFactory(database.ConnectionString);
 
