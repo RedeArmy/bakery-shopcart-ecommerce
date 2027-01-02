@@ -49,6 +49,12 @@ export const routes: RouteObject[] = [
         ],
       },
       {
+        path: 'legal/:doc',
+        lazy: async () => ({
+          Component: (await import('../features/legal/pages/legal-page')).LegalPage,
+        }),
+      },
+      {
         path: 'login',
         lazy: async () => ({
           Component: (await import('../features/auth/pages/login-page')).LoginPage,

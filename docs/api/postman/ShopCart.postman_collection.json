@@ -76,7 +76,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{newEmail}}\",\n  \"password\": \"{{newPassword}}\",\n  \"fullName\": \"Verification Customer\"\n}",
+              "raw": "{\n  \"email\": \"{{newEmail}}\",\n  \"password\": \"{{newPassword}}\",\n  \"fullName\": \"Verification Customer\",\n  \"termsVersion\": \"2027-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1141,7 +1141,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idReservation\": {{idReservation}},\n  \"idAddress\": {{idAddress}},\n  \"deliveryDate\": \"{{deliveryDate}}\",\n  \"method\": \"BANK_DEPOSIT\",\n  \"idBankAccount\": {{idBankAccount}}\n}",
+              "raw": "{\n  \"idReservation\": {{idReservation}},\n  \"idAddress\": {{idAddress}},\n  \"deliveryDate\": \"{{deliveryDate}}\",\n  \"method\": \"BANK_DEPOSIT\",\n  \"idBankAccount\": {{idBankAccount}},\n  \"termsVersion\": \"2027-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1200,7 +1200,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idReservation\": {{idReservation}},\n  \"idAddress\": {{idAddress}},\n  \"deliveryDate\": \"{{deliveryDate}}\",\n  \"method\": \"BANK_DEPOSIT\",\n  \"idBankAccount\": {{idBankAccount}}\n}",
+              "raw": "{\n  \"idReservation\": {{idReservation}},\n  \"idAddress\": {{idAddress}},\n  \"deliveryDate\": \"{{deliveryDate}}\",\n  \"method\": \"BANK_DEPOSIT\",\n  \"idBankAccount\": {{idBankAccount}},\n  \"termsVersion\": \"2027-01-01\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

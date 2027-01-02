@@ -64,6 +64,8 @@ describe('OpenAPI contract', () => {
       'POST /api/v1/auth/password/change',
       'POST /api/v1/auth/email/verify',
       'POST /api/v1/auth/email/verification',
+      // Borrar la cuenta cierra la sesión: un segundo intento recibe 401 y no repite nada
+      'POST /api/v1/account/erasure',
       'POST /api/v1/cart/merge',
       // Devuelven un token: repetirlos desde un almacén de respuestas lo dejaría guardado en claro
       'POST /api/v1/auth/guest',

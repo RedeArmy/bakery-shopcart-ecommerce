@@ -29,11 +29,18 @@ describe('registerSchema', () => {
     email: 'ana@shopcart.test',
     phone: '5555-0000',
     password: 'a long password',
+    acceptTerms: true,
   };
 
   it('accepts a valid registration, with or without a phone', () => {
     expect(registerSchema.safeParse(valid).success).toBe(true);
     expect(registerSchema.safeParse({ ...valid, phone: '' }).success).toBe(true);
+  });
+
+  it('asks to accept the terms', () => {
+    expect(messages(registerSchema.safeParse({ ...valid, acceptTerms: false }))).toEqual([
+      'legal.required',
+    ]);
   });
 
   it('applies the limits of the API', () => {

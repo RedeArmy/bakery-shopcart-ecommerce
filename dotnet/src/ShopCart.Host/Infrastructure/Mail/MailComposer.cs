@@ -3,6 +3,7 @@
 using System.Globalization;
 using Microsoft.Data.SqlClient;
 using ShopCart.PersistenceKernel;
+using ShopCart.SharedKernel;
 
 namespace ShopCart.Host.Infrastructure.Mail;
 
@@ -55,7 +56,7 @@ internal sealed class MailComposer(MailSettings settings)
                 var mails = staff.Select(to => new Mail(to, $"Pedido nuevo {number}", $"Entró el pedido {number} por Q{total}.\n{settings.ShopUrl}/admin/orders{Signature}")).ToList();
                 if (email is not null)
                 {
-                    mails.Add(Customer($"Recibimos su pedido {number}", $"Recibimos su pedido {number} por Q{total}. Escriba ese número como referencia si paga con depósito."));
+                    mails.Add(Customer($"Recibimos su pedido {number}", $"Recibimos su pedido {number} por Q{total}. Escriba ese número como referencia si paga con depósito.\nLos términos y políticas que aceptó: {settings.ShopUrl}/legal/terms (versión {Policies.Version})."));
                 }
 
                 return mails;

@@ -7,6 +7,7 @@ import { ApiError, errorMessage } from '../../../shared/api';
 import { auth, hasAccount, useSession } from '../../../shared/auth';
 import { AuthLayout, FormAlert, SubmitButton, fieldError } from '../components/auth-layout';
 import { ContactFields } from '../components/contact-fields';
+import { TermsCheckbox } from '../../../shared/legal/terms-checkbox';
 import { TextField } from '../../../shared/ui/fields';
 import { registerSchema } from '../model/schemas';
 import type { RegisterValues } from '../model/schemas';
@@ -25,7 +26,7 @@ export function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { fullName: '', email: '', phone: '', password: '' },
+    defaultValues: { fullName: '', email: '', phone: '', password: '', acceptTerms: false },
   });
 
   const arrival: unknown = location.state;
@@ -75,6 +76,10 @@ export function RegisterPage() {
           hint={t('auth.passwordHint')}
           error={fieldError(t, errors.password?.message)}
           {...register('password')}
+        />
+        <TermsCheckbox
+          error={fieldError(t, errors.acceptTerms?.message)}
+          {...register('acceptTerms')}
         />
         <FormAlert message={formError} />
         <SubmitButton submitting={isSubmitting} label={t('auth.registerSubmit')} />

@@ -112,7 +112,7 @@ async function prepare(): Promise<Flow[]> {
   expectStatus(
     (
       await call('POST', '/api/v1/auth/register', {
-        body: { email, password, fullName: 'Bench customer' },
+        body: { email, password, fullName: 'Bench customer', termsVersion: '2027-01-01' },
       })
     ).status,
     201,
@@ -197,6 +197,7 @@ async function prepare(): Promise<Flow[]> {
           idAddress,
           deliveryDate,
           method: 'BANK_DEPOSIT',
+          termsVersion: '2027-01-01',
           idBankAccount,
         },
       })

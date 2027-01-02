@@ -582,6 +582,25 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
 
     private static string Key() => $"prueba-cob-{Guid.NewGuid():N}";
 
+    [Fact]
+    public async Task Confirming_needs_the_current_terms_and_keeps_which_were_accepted()
+    {
+        var variant = await VariantAsync(50, "145.00");
+        var customer = await CustomerAsync(null, (variant, 1));
+        var reservation = await StartAsync(customer.User);
+        var body = JsonNode.Parse(Body(reservation, "Pickup", _cash, null))!.AsObject();
+        body["termsVersion"] = "2020-01-01";
+
+        var refused = await ConfirmAsync(customer.User, body.ToJsonString());
+        var created = await ConfirmAsync(customer.User, Body(reservation, "Pickup", _cash, null));
+
+        refused.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        refused.Body!["error"]!["code"]!.GetValue<string>().ShouldBe("TERMS_NOT_ACCEPTED");
+        created.Status.ShouldBe(HttpStatusCode.Created);
+        var order = created.Body!["idOrder"]!.GetValue<int>();
+        (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.PolicyAcceptances WHERE IDOrder = {order} AND IDUser = {customer.User}")).ShouldBe(1);
+    }
+
     private string Body(int reservation, string fulfilment, int method, int? address, int? bank = null, string? notes = null, DateOnly? date = null) =>
         new JsonObject
         {
@@ -590,6 +609,7 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
             ["idAddress"] = fulfilment == "Delivery" ? address : null,
             ["idBranch"] = fulfilment == "Pickup" ? _branch : null,
             ["idPaymentMethod"] = method,
+            ["termsVersion"] = ShopCart.SharedKernel.Policies.Version,
             ["idBankAccount"] = bank,
             ["deliveryNotes"] = notes,
             ["deliveryDate"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),

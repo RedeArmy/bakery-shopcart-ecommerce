@@ -1,6 +1,7 @@
 import type { components } from '../api/generated/schema';
 import { createApiClient } from '../api/client';
 import { unwrap } from '../api/result';
+import { TERMS_VERSION } from '../legal/version';
 import { createLocalStorageHint, createSessionStore } from './session-store';
 import type { SessionHint, SessionStore, SessionUser } from './session-store';
 
@@ -201,7 +202,7 @@ export function createAuth(options: AuthOptions = {}) {
     async register(input: RegisterInput): Promise<SessionUser> {
       unwrap(
         await plain.POST('/api/v1/auth/register', {
-          body: { ...input, phone: input.phone ?? null },
+          body: { ...input, phone: input.phone ?? null, termsVersion: TERMS_VERSION },
         }),
       );
       const opened = await login(input.email, input.password);
@@ -252,6 +253,21 @@ export function createAuth(options: AuthOptions = {}) {
 
     async resendVerification(): Promise<void> {
       unwrap(await api.POST('/api/v1/auth/email/verification'));
+    },
+
+    /** La copia de lo que la tienda sabe de quien tiene la sesión. */
+    async personalData() {
+      return unwrap(await api.GET('/api/v1/account/data'));
+    },
+
+    /** Borra la cuenta. La sesión se olvida aparte, cuando la pantalla ya se haya ido. */
+    async eraseAccount(password: string): Promise<void> {
+      unwrap(await api.POST('/api/v1/account/erasure', { body: { password } }));
+    },
+
+    /** Deja de considerar que este navegador tiene sesión, sin avisar al servidor. */
+    forget(): void {
+      signOut();
     },
 
     async logout(): Promise<void> {

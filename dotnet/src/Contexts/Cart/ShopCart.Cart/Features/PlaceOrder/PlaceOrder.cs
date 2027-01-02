@@ -131,9 +131,15 @@ internal static class PlaceOrderEndpoint
                 var method = body.OptionalId("idPaymentMethod");
                 var legacy = body.OptionalChoice("method", LegacyMethods);
                 var bank = body.OptionalId("idBankAccount");
+                var terms = body.OptionalText("termsVersion", 10);
                 if (body.Issues.Count > 0)
                 {
                     return ApiResults.ValidationFailed(context, body.Issues);
+                }
+
+                if (terms != Policies.Version)
+                {
+                    return ApiResults.Failure(context, StatusCodes.Status422UnprocessableEntity, Policies.NotAccepted.Code, Policies.NotAccepted.Message);
                 }
 
                 method ??= legacy is null ? null : Array.IndexOf(LegacyMethods, legacy) + 1;

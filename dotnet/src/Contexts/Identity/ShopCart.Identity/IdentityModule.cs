@@ -11,6 +11,7 @@ using ShopCart.Identity.Features.CreateAddress;
 using ShopCart.Identity.Features.CurrentUser;
 using ShopCart.Identity.Features.ListAddresses;
 using ShopCart.Identity.Features.ListUsers;
+using ShopCart.Identity.Features.PersonalData;
 using ShopCart.Identity.Features.RefreshSession;
 using ShopCart.Identity.Features.RegisterUser;
 using ShopCart.Identity.Features.SecondFactor;
@@ -67,9 +68,13 @@ public static class IdentityModule
         services.AddSingleton(_ => new HashingGate(Environment.ProcessorCount, HashingGate.DefaultPatience));
         services.AddSingleton<RefreshTokenPurge>();
         services.AddHostedService(provider => provider.GetRequiredService<RefreshTokenPurge>());
+        services.AddSingleton<GuestAccountPurge>();
+        services.AddHostedService(provider => provider.GetRequiredService<GuestAccountPurge>());
         services.AddScoped<SessionStore>();
         services.AddScoped<AccountSecurityStore>();
         services.AddScoped<AccountRecoveryService>();
+        services.AddScoped<PersonalDataStore>();
+        services.AddScoped<PersonalDataService>();
         services.AddScoped<SecondFactorStore>();
         services.AddScoped<SecondFactorAccess>();
         services.AddSingleton<SecondFactorKeys>();
@@ -118,6 +123,13 @@ public static class IdentityModule
         StartGuestEndpoint.Map(authentication);
         SetGuestContactEndpoint.Map(authentication);
         AccountRecoveryEndpoints.Map(authentication);
+
+        var account = routes
+            .NewVersionedApi("Account")
+            .MapGroup("/api/v{version:apiVersion}/account")
+            .HasApiVersion(new ApiVersion(1, 0));
+
+        PersonalDataEndpoints.Map(account);
 
         var addresses = routes
             .NewVersionedApi("Addresses")

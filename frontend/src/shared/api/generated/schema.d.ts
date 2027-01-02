@@ -325,6 +325,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Copy of the own personal data
+         * @description The profile, the addresses and the orders of the signed-in customer. Orders placed as a guest belong to another account and are not included.
+         */
+        get: operations["exportPersonalData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Erase the own account
+         * @description Replaces the name, email, phone and addresses and closes every session. Orders keep their delivery details as the record of the sale. Refused while an order or a refund is open.
+         */
+        post: operations["eraseAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password/change": {
         parameters: {
             query?: never;
@@ -1844,6 +1884,8 @@ export interface components {
         MoneyText: string;
         Id: number;
         RegisterRequest: {
+            /** @description The version of the terms the person accepted; it must be the current one. */
+            termsVersion: string;
             /** Format: email */
             email: string;
             password: string;
@@ -2195,6 +2237,8 @@ export interface components {
             expiresAt: string;
         };
         ConfirmRequest: {
+            /** @description The version of the terms the person accepted; it must be the current one. */
+            termsVersion: string;
             idReservation: components["schemas"]["Id"];
             /**
              * @default Delivery
@@ -2919,6 +2963,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -3361,6 +3406,115 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    exportPersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Everything the shop holds that identifies the caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        profile: {
+                            email: string;
+                            fullName: string;
+                            phone: string | null;
+                            createdAt: string;
+                        };
+                        addresses: {
+                            label: string;
+                            recipient: string;
+                            phone: string;
+                            line1: string;
+                            line2: string | null;
+                            municipality: string;
+                            department: string;
+                            reference: string | null;
+                        }[];
+                        orders: {
+                            orderNumber: string;
+                            status: string;
+                            createdAt: string;
+                            total: string;
+                            fulfilmentType: string;
+                            deliveryRecipient: string | null;
+                            deliveryPhone: string | null;
+                            deliveryLine1: string | null;
+                            deliveryMunicipality: string | null;
+                            deliveryDepartment: string | null;
+                            deliveryNotes: string | null;
+                            lines: {
+                                productName: string;
+                                attributes: string;
+                                quantity: number;
+                                unitPrice: string;
+                                lineTotal: string;
+                                inscription: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorised"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    eraseAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The account was erased */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorised"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The password is wrong, or an order or a refund is still open */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The account is temporarily locked */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };

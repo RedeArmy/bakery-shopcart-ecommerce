@@ -54,6 +54,7 @@ export const esGT = {
     },
   },
   footer: {
+    legal: 'Información legal',
     tagline: 'Pasteles y postres personalizados, hechos con cariño en Guatemala.',
     contact: 'Escríbanos',
     location: 'Guatemala',
@@ -377,6 +378,29 @@ export const esGT = {
     verifySubtitle: 'Un último paso para saber que el correo es suyo.',
     verifySubmit: 'Confirmar mi correo',
     verifyDone: 'Correo confirmado. Gracias.',
+    dataTitle: 'Mis datos',
+    dataText:
+      'Descargue un archivo con su perfil, sus direcciones y sus pedidos. Los pedidos hechos como invitado no están incluidos.',
+    download: 'Descargar mis datos',
+    erase: 'Eliminar mi cuenta',
+    eraseWarning:
+      'Se borran su nombre, correo, teléfono y direcciones, y no se puede deshacer. Los pedidos ya hechos conservan sus datos de entrega como respaldo de la venta.',
+    eraseConfirm: 'Eliminar definitivamente',
+    eraseCancel: 'Conservar mi cuenta',
+    erased: 'Su cuenta se eliminó y cerramos la sesión.',
+  },
+  legal: {
+    version: 'Versión {{version}}',
+    unknown: 'Esa página no existe. Volver al inicio.',
+    accept: 'Acepto los términos y las políticas de la tienda',
+    read: 'Leer los términos',
+    required: 'Debe aceptar los términos para continuar.',
+    links: {
+      terms: 'Términos',
+      privacy: 'Privacidad',
+      cancellation: 'Cancelaciones',
+      complaints: 'Quejas',
+    },
   },
   catalogue: {
     title: 'Catálogo',
@@ -1597,6 +1621,9 @@ export const esGT = {
     network: 'No hay conexión con el servidor. Revise su internet e intente de nuevo.',
     codes: {
       VALIDATION_ERROR: 'Revise los datos del formulario.',
+      TERMS_NOT_ACCEPTED: 'Los términos cambiaron. Recargue la página y acéptelos de nuevo.',
+      ACCOUNT_HAS_OPEN_ORDERS:
+        'Tiene un pedido o un reembolso en curso. Podrá eliminar la cuenta cuando termine.',
       INVALID_JSON: 'La solicitud no se pudo leer. Intente de nuevo.',
       UNAUTHENTICATED: 'Inicie sesión para continuar.',
       TOKEN_INVALID: 'Su sesión venció. Inicie sesión de nuevo.',

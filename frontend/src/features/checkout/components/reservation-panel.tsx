@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TermsCheckbox } from '../../../shared/legal/terms-checkbox';
 import { errorMessage } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
 import { Countdown } from '../../../shared/ui/countdown';
@@ -34,6 +36,7 @@ export function ReservationPanel({
   onExpire: () => void;
 }>) {
   const { t } = useTranslation();
+  const [accepted, setAccepted] = useState(false);
   return (
     <section
       aria-labelledby="checkout-confirm"
@@ -61,7 +64,13 @@ export function ReservationPanel({
             />
           </p>
           <p className="text-sm text-stone-600">{t('checkout.confirm.confirmText')}</p>
-          <Button loading={confirming} onClick={onConfirm}>
+          <TermsCheckbox
+            checked={accepted}
+            onChange={(event) => {
+              setAccepted(event.target.checked);
+            }}
+          />
+          <Button disabled={!accepted} loading={confirming} onClick={onConfirm}>
             {t('checkout.confirm.confirm')}
           </Button>
         </>

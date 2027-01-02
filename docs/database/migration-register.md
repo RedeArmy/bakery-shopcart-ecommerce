@@ -127,6 +127,9 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0081 | `V0081__add_password_recovery_and_email_verification.sql` | Password recovery and email verification | Permissions | High | Draft |
 | V0082 | `V0082__let_the_application_keep_product_photos.sql` | Keep product photos | Permissions | Medium | Draft |
 | V0083 | `V0083__add_videos_to_the_product_media.sql` | Videos among the product media | Schema, additive | Low | Draft |
+| V0084 | `V0084__purge_idle_guest_accounts.sql` | Purge idle guest accounts | Schema, security | Medium | Draft |
+| V0085 | `V0085__let_a_customer_erase_the_account.sql` | Let a customer erase the account | Security | Medium | Draft |
+| V0086 | `V0086__record_the_accepted_terms.sql` | Record the accepted terms | Schema, security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -787,7 +790,7 @@ Each entry uses the template in section 7. Common fields for V0001 to V0009 (V00
 | Data migration | None |
 | Online impact | Metadata only |
 | Compatibility | `SP_Users_CreateGuest` and `SP_Users_SetGuestContact` stay as the parity oracle of the tests until a later change retires them |
-| Rollback | Drop the view |
+| Rollback | Drop the trigger and the view |
 | Tests | .NET `GuestAccountTests` (parity with the procedures, the refusal of registered emails, and what the application account can and cannot do through the view) |
 | Author, date | Eder Yafeth Garcia Quiroa, 18 December 2026 |
 | Pull request | Pending |
@@ -1643,6 +1646,54 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Drop the constraints and the column, after removing the video rows |
 | Tests | `ProductPhotoTests` |
 
+### V0084: Purge idle guest accounts
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0084__purge_idle_guest_accounts.sql` |
+| SHA-256 | `d5f989aebc3db0201595a40dc0c58ebd9621e50d504c920073d453791589c916` |
+| Description | Guest accounts that never bought are removed (TD-49) |
+| Objects created, altered or dropped | Creates the six `VW_Purge_Guest*` views and grants `SELECT, DELETE` on them |
+| Key rules | A guest with an order, a standing or recent reservation, a live refresh token or a recently used cart is never listed |
+| Depends on | `V0083` |
+| Data migration | None |
+| Online impact | Views only |
+| Compatibility | Additive |
+| Rollback | Drop the six views |
+| Tests | `PurgeJobTests` |
+
+### V0085: Let a customer erase the account
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0085__let_a_customer_erase_the_account.sql` |
+| SHA-256 | `33dc5623c4c535822e1a3fc347671bfad16a8636cde442cf8cae87285f6c738e` |
+| Description | A registered customer can erase the account (TD-49) |
+| Objects created, altered or dropped | Creates `VW_Customer_Erasure`, grants `UPDATE (Email, FullName, Phone)` on it and adds the guard `TR_Users_ContactGuard` |
+| Key rules | Only registered customers are in the view. The application account can replace their contact data only by the erased form |
+| Depends on | `V0084` |
+| Data migration | None |
+| Online impact | A view only |
+| Compatibility | Additive |
+| Rollback | Drop the view |
+| Tests | `PersonalDataTests` |
+
+### V0086: Record the accepted terms
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0086__record_the_accepted_terms.sql` |
+| SHA-256 | `d3fb3e107319a7bb0b86c786d3be2c6f1b2606e1dd7698021d258511365baa0b` |
+| Description | Which version of the terms each person accepted, and when (TD-44) |
+| Objects created, altered or dropped | Creates `PolicyAcceptances` with its indexes and grants `SELECT, INSERT` on it |
+| Key rules | The application account cannot change or delete an acceptance |
+| Depends on | `V0085` |
+| Data migration | None: earlier accounts and orders have none |
+| Online impact | A new table |
+| Compatibility | Additive |
+| Rollback | Drop the table |
+| Tests | `RegisterUserTests`, `CheckoutConfirmTests` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1764,3 +1815,6 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 1 January 2027 | V0081 added: password recovery and email verification | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0082 added: the product photos for the .NET role | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0083 added: videos among the product media | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0084 added: purge idle guest accounts | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0085 added: let a customer erase the account | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0086 added: record the accepted terms | Eder Yafeth Garcia Quiroa |

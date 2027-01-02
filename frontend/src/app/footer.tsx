@@ -117,9 +117,20 @@ export function Footer() {
           </ul>
         </div>
       </div>
-      <p className="border-t border-stone-700 px-4 py-4 text-center text-xs text-stone-400">
-        {t('footer.rights', { year: new Date().getFullYear() })}
-      </p>
+      <div className="border-t border-stone-700 px-4 py-4 text-center text-xs text-stone-400">
+        <nav aria-label={t('footer.legal')}>
+          <ul className="flex flex-wrap justify-center gap-x-5 gap-y-2">
+            {(['terms', 'privacy', 'cancellation', 'complaints'] as const).map((doc) => (
+              <li key={doc}>
+                <Link to={`/legal/${doc}`} className={LINK}>
+                  {t(`legal.links.${doc}`)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p className="mt-3">{t('footer.rights', { year: new Date().getFullYear() })}</p>
+      </div>
     </footer>
   );
 }

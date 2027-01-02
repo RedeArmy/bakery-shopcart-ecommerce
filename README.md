@@ -59,7 +59,7 @@ flowchart LR
 
 Ejemplo, `POST /api/v1/orders/{id}/payment/attempts`: el corte `Features/CreateDepositAttempt` del contexto Payments toma el usuario del token y resume su llave de idempotencia, y `Infrastructure/DepositAttempts` abre el nuevo intento de pago en una sola transacción. Las reglas que protegen los datos siguen además en `CHECK`, índices únicos y triggers.
 
-El contrato está en [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) y tiene **112 operaciones**:
+El contrato está en [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.yaml) y tiene **114 operaciones**:
 
 | Módulo | Operaciones | Módulo | Operaciones |
 |---|---|---|---|
@@ -71,7 +71,7 @@ El contrato está en [docs/api/openapi/openapi.yaml](docs/api/openapi/openapi.ya
 | Bitácora y sistema | 3 | Tablero | 6 |
 | Salud | 2 | Sucursales | 5 |
 | Métodos de pago | 4 | Ajustes de la tienda | 2 |
-| Informes del navegador | 2 | | |
+| Informes del navegador | 2 | Cuenta y datos propios | 2 |
 
 Más detalle en [docs/architecture](docs/architecture/01-system-overview.md) y en los diagramas [C4](docs/architecture/c4/context.md).
 
@@ -113,7 +113,7 @@ El enunciado deja algunas decisiones a propósito. Estas son las posturas tomada
 
 ## 6. Modelo de datos y ciclo de vida
 
-El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 44 tablas, 15 vistas y 11 triggers. Resumen de las relaciones principales:
+El diagrama completo y el orden de migraciones están en [docs/database/er-diagram.md](docs/database/er-diagram.md). La base tiene 45 tablas, 22 vistas y 12 triggers. Resumen de las relaciones principales:
 
 ```mermaid
 erDiagram
@@ -259,7 +259,7 @@ Para empezar de cero, incluida la base de datos, use `docker compose down --volu
 
 ## 8. Cómo verificar la entrega
 
-**Con la colección de Postman.** Las 38 peticiones son las mínimas que prueban la entrega, y la primera carpeta que importa es la de **autenticación**: registra un cliente, inicia sesión, lee el perfil, rechaza un token ausente y una contraseña incorrecta, y comprueba la rotación del refresh token. Las demás recorren el catálogo, el carrito, los cupones, el checkout con su idempotencia, la propiedad de los datos, el ciclo de vida del pedido y la bitácora. La tabla de qué prueba cada carpeta está en el [README de Postman](docs/api/postman/README.md) y el mapa de cada criterio de la prueba en el [mapa de criterios de aceptación](docs/quality/acceptance-criteria-map.md). Para explorar las 112 operaciones, importe `docs/api/openapi/openapi.yaml` en Postman: genera una petición por operación.
+**Con la colección de Postman.** Las 38 peticiones son las mínimas que prueban la entrega, y la primera carpeta que importa es la de **autenticación**: registra un cliente, inicia sesión, lee el perfil, rechaza un token ausente y una contraseña incorrecta, y comprueba la rotación del refresh token. Las demás recorren el catálogo, el carrito, los cupones, el checkout con su idempotencia, la propiedad de los datos, el ciclo de vida del pedido y la bitácora. La tabla de qué prueba cada carpeta está en el [README de Postman](docs/api/postman/README.md) y el mapa de cada criterio de la prueba en el [mapa de criterios de aceptación](docs/quality/acceptance-criteria-map.md). Para explorar las 114 operaciones, importe `docs/api/openapi/openapi.yaml` en Postman: genera una petición por operación.
 
 **Con las pruebas automáticas.** Las pruebas de base de datos y de concurrencia corren contra un SQL Server desechable:
 
@@ -326,7 +326,7 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 
 ## 14. Estado del proyecto
 
-**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración del backend a .NET** terminó: Express ya no está en el repositorio. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 83 migraciones.
+**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración del backend a .NET** terminó: Express ya no está en el repositorio. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 86 migraciones.
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)).
 

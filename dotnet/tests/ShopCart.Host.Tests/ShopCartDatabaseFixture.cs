@@ -75,7 +75,8 @@ public sealed class ShopCartDatabaseFixture(DatabaseServer server) : IAsyncLifet
     {
         try
         {
-            await ExecuteAsync($"EXECUTE AS USER = 'shopcart_app'; {statement}; REVERT;");
+            // Un disparador que lanza corta el lote: sin el CATCH la conexión volvería al grupo suplantando a la aplicación
+            await ExecuteAsync($"EXECUTE AS USER = 'shopcart_app'; BEGIN TRY {statement}; END TRY BEGIN CATCH REVERT; THROW; END CATCH; REVERT;");
             return null;
         }
         catch (SqlException exception)

@@ -19,6 +19,7 @@ test('a visitor registers, orders a made-to-order product with its personalisati
   await page.getByLabel('Nombre completo').fill('Cliente E2E');
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña').fill(password);
+  await page.getByLabel('Acepto los términos y las políticas de la tienda').check();
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
 
   const header = page.getByRole('banner');

@@ -63,6 +63,8 @@ internal sealed class RegisterUserHandler(
             await using var transaction = await registrations.Database.BeginTransactionAsync(cancel);
             registrations.Accounts.Add(row);
             await registrations.SaveChangesAsync(cancel);
+            await registrations.Database.ExecuteSqlAsync(
+                $"INSERT INTO dbo.PolicyAcceptances (IDUser, Version) VALUES ({row.Id}, {Policies.Version})", cancel);
             await registrations.EnqueueAsync(OutboxKinds.EmailVerificationRequested, row.Id, cancel);
             await transaction.CommitAsync(cancel);
         }, cancellationToken);
@@ -83,9 +85,15 @@ internal static class RegisterUserEndpoint
                 }
 
                 var command = Read(body);
+                var terms = body.OptionalText("termsVersion", 10);
                 if (body.Issues.Count > 0)
                 {
                     return ApiResults.ValidationFailed(context, body.Issues);
+                }
+
+                if (terms != Policies.Version)
+                {
+                    return ApiResults.Failure(context, StatusCodes.Status422UnprocessableEntity, Policies.NotAccepted.Code, Policies.NotAccepted.Message);
                 }
 
                 var result = await handler.HandleAsync(command, cancellationToken);

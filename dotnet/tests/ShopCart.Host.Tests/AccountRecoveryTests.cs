@@ -87,7 +87,7 @@ public sealed partial class AccountRecoveryTests(ShopCartDatabaseFixture databas
     private async Task<string> RegisterAsync()
     {
         var email = $"{Guid.NewGuid():N}@cuentas.test";
-        var created = await PostAsync("/register", new JsonObject { ["email"] = email, ["password"] = Old, ["fullName"] = "Ana" });
+        var created = await PostAsync("/register", new JsonObject { ["email"] = email, ["password"] = Old, ["fullName"] = "Ana", ["termsVersion"] = ShopCart.SharedKernel.Policies.Version });
         created.Status.ShouldBe(HttpStatusCode.Created);
         return email;
     }

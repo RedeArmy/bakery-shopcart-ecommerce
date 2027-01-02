@@ -173,4 +173,70 @@ describe('the account pages', () => {
 
     expect(await screen.findByRole('heading', { name: 'Crear cuenta' })).toBeDefined();
   });
+
+  it('downloads the own data as a file', async () => {
+    installFakeApi({ 'POST /api/v1/auth/login': json(session()) });
+    await auth.login('ana@shopcart.test', 'a long password');
+    const saved = vi.fn(() => 'blob:datos');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: saved, revokeObjectURL: vi.fn() }));
+    const api = installFakeApi({
+      'GET /api/v1/account/data': json({ profile: {}, addresses: [], orders: [] }),
+    });
+    const user = userEvent.setup();
+    renderApp('/account');
+
+    await user.click(await screen.findByRole('button', { name: 'Descargar mis datos' }));
+
+    await vi.waitFor(() => {
+      expect(saved).toHaveBeenCalledOnce();
+    });
+    expect(api.calls.some((call) => call.path === '/api/v1/account/data')).toBe(true);
+  });
+
+  it('erases the account only after the warning and the password', async () => {
+    installFakeApi({ 'POST /api/v1/auth/login': json(session()) });
+    await auth.login('ana@shopcart.test', 'a long password');
+    const api = installFakeApi({
+      'POST /api/v1/account/erasure': new Response(null, { status: 204 }),
+    });
+    const user = userEvent.setup();
+    renderApp('/account');
+
+    await user.click(await screen.findByRole('button', { name: 'Eliminar mi cuenta' }));
+    const confirm = screen.getByRole('button', { name: 'Eliminar definitivamente' });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    await user.type(
+      screen.getAllByLabelText('Contraseña actual').at(-1) as HTMLElement,
+      'a long password',
+    );
+    await user.click(confirm);
+
+    await vi.waitFor(() => {
+      expect(auth.getState().status).toBe('anonymous');
+    });
+    expect(await screen.findByText('Su cuenta se eliminó y cerramos la sesión.')).toBeTruthy();
+    expect(api.calls.find((call) => call.path === '/api/v1/account/erasure')?.body).toEqual({
+      password: 'a long password',
+    });
+  });
+
+  it('keeps the account while an order is open', async () => {
+    installFakeApi({ 'POST /api/v1/auth/login': json(session()) });
+    await auth.login('ana@shopcart.test', 'a long password');
+    installFakeApi({
+      'POST /api/v1/account/erasure': apiError(422, 'ACCOUNT_HAS_OPEN_ORDERS'),
+    });
+    const user = userEvent.setup();
+    renderApp('/account');
+
+    await user.click(await screen.findByRole('button', { name: 'Eliminar mi cuenta' }));
+    await user.type(
+      screen.getAllByLabelText('Contraseña actual').at(-1) as HTMLElement,
+      'a long password',
+    );
+    await user.click(screen.getByRole('button', { name: 'Eliminar definitivamente' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('en curso');
+    expect(auth.getState().status).toBe('authenticated');
+  });
 });

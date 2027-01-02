@@ -425,5 +425,10 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             INSERT INTO dbo.OrderStatusHistory (IDOrder, IDPreviousStatus, IDNewStatus, IDUser, CreatedAt, Comment)
             VALUES ({orderId}, NULL, {Pending}, {request.UserId}, {now}, N'Order created')
             """, cancellationToken);
+        // La versión ya se comprobó al recibir la solicitud: queda junto al pedido, con la misma hora
+        await database.Database.ExecuteSqlAsync($"""
+            INSERT INTO dbo.PolicyAcceptances (IDUser, IDOrder, Version, AcceptedAt)
+            VALUES ({request.UserId}, {orderId}, {Policies.Version}, {now})
+            """, cancellationToken);
     }
 }

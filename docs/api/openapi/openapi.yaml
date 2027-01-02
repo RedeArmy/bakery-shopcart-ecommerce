@@ -18,6 +18,8 @@ tags:
     description: Reports that the browser sends about the security policies of the page
   - name: Authentication
     description: 'Accounts and sessions. Login, refresh and logout take no Idempotency-Key: they use rate limiting, lockout and token rotation.'
+  - name: Account
+    description: 'The own personal data: a copy of it and the erasure of the account'
   - name: Catalogue
     description: Public catalogue and its administration
   - name: Branches
@@ -115,6 +117,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/auth/login:
@@ -559,6 +563,203 @@ paths:
           description: Password changed
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/account/data:
+    get:
+      tags:
+        - Account
+      summary: Copy of the own personal data
+      description: The profile, the addresses and the orders of the signed-in customer. Orders placed as a guest belong to another account and are not included.
+      operationId: exportPersonalData
+      responses:
+        '200':
+          description: Everything the shop holds that identifies the caller
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  profile:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      email:
+                        type: string
+                      fullName:
+                        type: string
+                      phone:
+                        type: string
+                        nullable: true
+                      createdAt:
+                        type: string
+                    required:
+                      - email
+                      - fullName
+                      - phone
+                      - createdAt
+                  addresses:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        label:
+                          type: string
+                        recipient:
+                          type: string
+                        phone:
+                          type: string
+                        line1:
+                          type: string
+                        line2:
+                          type: string
+                          nullable: true
+                        municipality:
+                          type: string
+                        department:
+                          type: string
+                        reference:
+                          type: string
+                          nullable: true
+                      required:
+                        - label
+                        - recipient
+                        - phone
+                        - line1
+                        - line2
+                        - municipality
+                        - department
+                        - reference
+                  orders:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        orderNumber:
+                          type: string
+                        status:
+                          type: string
+                        createdAt:
+                          type: string
+                        total:
+                          type: string
+                        fulfilmentType:
+                          type: string
+                        deliveryRecipient:
+                          type: string
+                          nullable: true
+                        deliveryPhone:
+                          type: string
+                          nullable: true
+                        deliveryLine1:
+                          type: string
+                          nullable: true
+                        deliveryMunicipality:
+                          type: string
+                          nullable: true
+                        deliveryDepartment:
+                          type: string
+                          nullable: true
+                        deliveryNotes:
+                          type: string
+                          nullable: true
+                        lines:
+                          type: array
+                          items:
+                            type: object
+                            additionalProperties: false
+                            properties:
+                              productName:
+                                type: string
+                              attributes:
+                                type: string
+                              quantity:
+                                type: integer
+                              unitPrice:
+                                type: string
+                              lineTotal:
+                                type: string
+                              inscription:
+                                type: string
+                                nullable: true
+                            required:
+                              - productName
+                              - attributes
+                              - quantity
+                              - unitPrice
+                              - lineTotal
+                              - inscription
+                      required:
+                        - orderNumber
+                        - status
+                        - createdAt
+                        - total
+                        - fulfilmentType
+                        - deliveryRecipient
+                        - deliveryPhone
+                        - deliveryLine1
+                        - deliveryMunicipality
+                        - deliveryDepartment
+                        - deliveryNotes
+                        - lines
+                required:
+                  - profile
+                  - addresses
+                  - orders
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/account/erasure:
+    post:
+      tags:
+        - Account
+      summary: Erase the own account
+      description: Replaces the name, email, phone and addresses and closes every session. Orders keep their delivery details as the record of the sale. Refused while an order or a refund is open.
+      operationId: eraseAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+              required:
+                - password
+      responses:
+        '204':
+          description: The account was erased
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: The password is wrong, or an order or a refund is still open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '423':
+          description: The account is temporarily locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/auth/password/change:
@@ -4477,6 +4678,10 @@ components:
     RegisterRequest:
       type: object
       properties:
+        termsVersion:
+          type: string
+          maxLength: 10
+          description: The version of the terms the person accepted; it must be the current one.
         email:
           type: string
           format: email
@@ -4493,6 +4698,7 @@ components:
           maxLength: 20
           nullable: true
       required:
+        - termsVersion
         - email
         - password
         - fullName
@@ -5354,6 +5560,10 @@ components:
     ConfirmRequest:
       type: object
       properties:
+        termsVersion:
+          type: string
+          maxLength: 10
+          description: The version of the terms the person accepted; it must be the current one.
         idReservation:
           $ref: '#/components/schemas/Id'
         fulfilmentType:
@@ -5396,6 +5606,7 @@ components:
           deprecated: true
           description: The accounts are no longer chosen; ignored unless the method is a deposit
       required:
+        - termsVersion
         - idReservation
     CreatedOrder:
       type: object
