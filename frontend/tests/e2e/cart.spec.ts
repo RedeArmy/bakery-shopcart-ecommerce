@@ -88,6 +88,7 @@ test('a visitor buys as a guest, with the coupon, the made-to-order products and
   await expect(reserve).toBeEnabled();
   await reserve.click();
   await expect(page.getByText('Sus productos están reservados por')).toBeVisible();
+  await page.getByLabel('Acepto los términos y las políticas de la tienda').check();
   await page.getByRole('button', { name: 'Confirmar pedido' }).click();
 
   // El pedido queda pendiente del depósito, con la referencia y el monto exacto
@@ -155,6 +156,7 @@ test('a visitor buys as a guest, with the coupon, the made-to-order products and
   const reservePickup = page.getByRole('button', { name: 'Reservar mis productos' });
   await expect(reservePickup).toBeEnabled();
   await reservePickup.click();
+  await page.getByLabel('Acepto los términos y las políticas de la tienda').check();
   await page.getByRole('button', { name: 'Confirmar pedido' }).click();
 
   await expect(page).toHaveURL(/\/orders\/\d+\/payment$/);

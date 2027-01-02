@@ -7,7 +7,7 @@ import { CheckboxField } from '../ui/fields';
 /** La casilla de aceptación y el enlace para leer antes de marcarla, en otra pestaña para no perder lo escrito. */
 export const TermsCheckbox = forwardRef<
   HTMLInputElement,
-  Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id'> & { error?: string | undefined }
+  Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id'> & { error?: string }
 >(function TermsCheckbox({ error, ...rest }, ref) {
   const { t } = useTranslation();
   return (
