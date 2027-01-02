@@ -3,7 +3,8 @@ namespace ShopCart.Cart.Domain;
 /// <summary>Los plazos configurables del cobro, con los valores que se usan cuando la configuración no los trae.</summary>
 public sealed record CheckoutSettings(
     int ReservationMinutes = 15, int MinDepositHours = 2, int DepositReservationHours = 24, int MaxDeliveryDaysAhead = 60,
-    int MaxOpenCashOrders = 2, int MaxCashOrderUnits = 20, int MaxCashDaysAhead = 15);
+    int MaxOpenCashOrders = 2, int MaxCashOrderUnits = 20, int MaxCashDaysAhead = 15,
+    int ClosedWeekdays = 0, int MaxOrdersPerDay = 0);
 
 /// <summary>Hasta cuándo se puede pagar con depósito y los minutos que quedan, que pueden ser negativos.</summary>
 public sealed record DepositDeadline(DateTime At, int Minutes);
@@ -47,20 +48,32 @@ public static class DeliveryWindow
         return new DepositDeadline(at, (int)(MinuteOf(at) - MinuteOf(now)));
     }
 
-    /// <summary>La primera fecha que respeta la anticipación y deja tiempo para pagar; si ninguna cercana lo deja, la primera posible.</summary>
-    public static DateOnly EstimatedDate(int leadDays, DateTime now, CheckoutSettings settings)
+    /// <summary>
+    /// La primera fecha abierta y con cupo que respeta la anticipación y deja tiempo para pagar; si ninguna cercana lo deja, la primera
+    /// abierta. Si no queda ninguna, la primera posible, que al crear el pedido se rechaza con su motivo.
+    /// </summary>
+    public static DateOnly EstimatedDate(int leadDays, DateTime now, CheckoutSettings settings, ProductionCalendar calendar)
     {
         var earliest = LocalDay(now).AddDays(leadDays);
-        for (var after = 0; after <= SearchDays; after++)
+        var latest = LatestDate(leadDays, now, settings);
+        DateOnly? first = null;
+        var examined = 0;
+        for (var candidate = earliest; candidate <= latest && examined <= SearchDays; candidate = candidate.AddDays(1))
         {
-            var candidate = earliest.AddDays(after);
+            if (calendar.Refusal(candidate) is not null)
+            {
+                continue;
+            }
+
+            first ??= candidate;
+            examined++;
             if (DepositFor(candidate, leadDays, now, settings).Minutes >= settings.MinDepositHours * 60)
             {
                 return candidate;
             }
         }
 
-        return earliest;
+        return first ?? earliest;
     }
 
     /// <summary>El efectivo se cobra en la sucursal: vale hasta que termina el día estimado.</summary>

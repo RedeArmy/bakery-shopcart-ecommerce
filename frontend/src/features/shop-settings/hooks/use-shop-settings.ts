@@ -25,6 +25,8 @@ const toBody = (values: SettingsValues): ShopSettings => ({
   maxOpenCashOrders: Number(values.maxOpenCashOrders),
   maxCashOrderUnits: Number(values.maxCashOrderUnits),
   maxCashDaysAhead: Number(values.maxCashDaysAhead),
+  maxOrdersPerDay: Number(values.maxOrdersPerDay),
+  closedWeekdays: values.closedWeekdays.map(Number),
 });
 
 export function useUpdateShopSettings() {

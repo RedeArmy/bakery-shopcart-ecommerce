@@ -252,7 +252,7 @@ A job with no successful run for longer than its period is the thing to alert on
 
 ### Isolation, blocking and deadlocks
 
-The database runs with `READ_COMMITTED_SNAPSHOT`: a reader sees the last committed version of a row and never waits for a writer. Writers still wait for each other, and every procedure that decides on data takes `UPDLOCK` first. `npm run db:verify` fails if the option is off.
+The database runs with `READ_COMMITTED_SNAPSHOT`: a reader sees the last committed version of a row and never waits for a writer. Writers still wait for each other, and every transaction that decides on data takes `UPDLOCK` first. `npm run db:verify` fails if the option is off.
 
 ```sql
 -- Who is waiting for whom right now
@@ -311,10 +311,10 @@ GROUP BY object_id ORDER BY used_mb DESC;
 
 ## Rotating the access token key
 
-The access token is signed with `JWT_ACCESS_SECRET` and its header carries a `kid`, the id of that key (eight characters derived from it). Both backends accept a second key, `JWT_ACCESS_SECRET_PREVIOUS`, that only verifies. Rotating moves the current key there, so nobody is signed out. Do it on a schedule and whenever the secret may have leaked.
+The access token is signed with `JWT_ACCESS_SECRET` and its header carries a `kid`, the id of that key (eight characters derived from it). The API accepts a second key, `JWT_ACCESS_SECRET_PREVIOUS`, that only verifies. Rotating moves the current key there, so nobody is signed out. Do it on a schedule and whenever the secret may have leaked.
 
 1. Generate a new secret of at least 24 characters. Keep it out of the shell history, for example with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
-2. Set `JWT_ACCESS_SECRET_PREVIOUS` to the **old** value of `JWT_ACCESS_SECRET`, and `JWT_ACCESS_SECRET` to the new one. Both services (`backend` and `dotnet-api`) must get the same pair.
+2. Set `JWT_ACCESS_SECRET_PREVIOUS` to the **old** value of `JWT_ACCESS_SECRET`, and `JWT_ACCESS_SECRET` to the new one. The service is `dotnet-api`.
 3. Restart both services. The .NET API signs with the new key from now on; tokens signed with the old key keep working until they expire.
 4. Wait longer than `ACCESS_TOKEN_MINUTES` (15 by default) and empty `JWT_ACCESS_SECRET_PREVIOUS`. Restart both services again. The old key no longer verifies anything.
 

@@ -39,6 +39,8 @@ public sealed class ShopSettingsTests(ShopCartDatabaseFixture database) : IClass
         ["maxOpenCashOrders"] = 1,
         ["maxCashOrderUnits"] = 12,
         ["maxCashDaysAhead"] = 10,
+        ["maxOrdersPerDay"] = 0,
+        ["closedWeekdays"] = new JsonArray(),
     };
 
     private Task<ApiWriteResponse> PutAsync(JsonObject body, string? token = null) =>

@@ -5,6 +5,7 @@ import { isStaffRole, useSession } from '../shared/auth';
 import { Awning } from '../shared/ui/layout-kit';
 import { Footer } from './footer';
 import { Header } from './header';
+import { PageMeta } from './page-meta';
 
 export function Layout() {
   const { t } = useTranslation();
@@ -32,6 +33,8 @@ export function Layout() {
         id="content"
         className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 md:px-6 md:py-12"
       >
+        {/* Antes que la pantalla: así una que ponga su propio título (la ficha) gana */}
+        <PageMeta />
         <Outlet />
       </main>
       <Footer />

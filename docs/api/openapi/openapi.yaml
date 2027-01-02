@@ -312,6 +312,109 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /api/v1/admin/closed-dates:
+    get:
+      tags:
+        - Settings
+      summary: The closed dates from today on
+      operationId: adminListClosedDates
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The closed dates from today on
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosedDates'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/admin/closed-dates/{date}:
+    parameters:
+      - name: date
+        in: path
+        required: true
+        schema:
+          type: string
+          format: date
+    put:
+      tags:
+        - Settings
+      summary: Close a date for deliveries and pickups
+      description: Orders already placed for that day are kept and counted in the answer. The change is written to the audit log.
+      operationId: adminCloseDate
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  nullable: true
+                  maxLength: 100
+      responses:
+        '200':
+          description: The closed dates from today on
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosedDates'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags:
+        - Settings
+      summary: Take orders again for a closed date
+      operationId: adminReopenDate
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyOptional'
+      responses:
+        '200':
+          description: The closed dates from today on
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosedDates'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/sitemap.xml:
+    get:
+      tags:
+        - Catalogue
+      summary: Sitemap of the public pages
+      description: Public pages and one address per active product, with the address of the shop. The edge serves it as /sitemap.xml.
+      operationId: getSitemap
+      responses:
+        '200':
+          description: The sitemap
+          content:
+            application/xml:
+              schema:
+                type: string
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/platform/client-errors:
     post:
       tags:
@@ -4583,6 +4686,8 @@ components:
         - maxOpenCashOrders
         - maxCashOrderUnits
         - maxCashDaysAhead
+        - maxOrdersPerDay
+        - closedWeekdays
       properties:
         reservationMinutes:
           type: integer
@@ -4620,6 +4725,43 @@ components:
           type: integer
           minimum: 7
           maximum: 730
+        maxOrdersPerDay:
+          type: integer
+          minimum: 0
+          maximum: 999
+          description: Orders taken for one day at most; 0 means no limit
+        closedWeekdays:
+          type: array
+          maxItems: 6
+          uniqueItems: true
+          description: Days of the week without deliveries or pickups, where 1 is Monday and 7 is Sunday
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+    ClosedDates:
+      type: object
+      required:
+        - dates
+      properties:
+        dates:
+          type: array
+          items:
+            type: object
+            required:
+              - date
+              - reason
+              - orders
+            properties:
+              date:
+                type: string
+                format: date
+              reason:
+                type: string
+                nullable: true
+              orders:
+                type: integer
+                description: Orders already placed for that day and not cancelled
     CspReport:
       type: object
       description: 'The report of `report-uri`, an object with a `csp-report` member. The fields are those of the CSP specification; only the directive, the blocked address, the document address, the disposition and the source file are read.'

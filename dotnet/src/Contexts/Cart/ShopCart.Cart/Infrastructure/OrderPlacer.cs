@@ -115,7 +115,14 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
         var settings = await checkout.SettingsAsync(cancellationToken);
         var leadDays = await checkout.LeadDaysAsync(reservation.CartId, cancellationToken);
         var today = DeliveryWindow.LocalDay(now);
-        var delivery = request.DeliveryDate ?? DeliveryWindow.EstimatedDate(leadDays, now, settings);
+        // Con cupo por día, dos confirmaciones a la vez no pueden llevarse el mismo último lugar
+        if (settings.MaxOrdersPerDay > 0 && !await LockCalendarAsync(cancellationToken))
+        {
+            return Fail(CheckoutRules.CalendarBusy);
+        }
+
+        var calendar = await checkout.CalendarAsync(settings, leadDays, now, cancellationToken);
+        var delivery = request.DeliveryDate ?? DeliveryWindow.EstimatedDate(leadDays, now, settings, calendar);
         if (delivery < today.AddDays(leadDays))
         {
             return Fail(CheckoutRules.DateTooSoon);
@@ -124,6 +131,11 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
         if (delivery > DeliveryWindow.LatestDate(leadDays, now, settings))
         {
             return Fail(CheckoutRules.DateTooFar);
+        }
+
+        if (calendar.Refusal(delivery) is { } unavailable)
+        {
+            return Fail(unavailable);
         }
 
         var expiry = await PaymentExpiryAsync(request, delivery, leadDays, now, settings, cancellationToken);
@@ -290,6 +302,14 @@ internal sealed class OrderPlacer(CartDbContext database, CartReader carts, Chec
             database.Database.SqlQuery<int>($"SELECT TOP (1) 1 AS Value FROM dbo.BankAccounts WHERE IsActive = 1"), cancellationToken);
         return request.Kind.Deadline(new PaymentTiming(delivery, leadDays, now, settings, hasAccount));
     }
+
+    // Un solo bloqueo para el calendario entero, hasta que termina la transacción: la fecha se decide y se ocupa sin que otra se cuele
+    private async Task<bool> LockCalendarAsync(CancellationToken cancellationToken) =>
+        (await database.Database.SqlQuery<int>($"""
+            DECLARE @result INT;
+            EXEC @result = sp_getapplock @Resource = N'DeliveryCalendar', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;
+            SELECT @result AS Value;
+            """).ToListAsync(cancellationToken))[0] >= 0;
 
     // Se cuenta por persona (la clave del correo) y no por cuenta, así que una cuenta de invitado nueva con el mismo correo no reinicia
     // el tope. El bloqueo hace que dos confirmaciones a la vez no pasen las dos. Cuenta los pagos pendientes de pedidos sin cancelar

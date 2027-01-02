@@ -198,6 +198,23 @@ public sealed partial class BodyReader
         return minimum;
     }
 
+    /// <summary>Una lista obligatoria de enteros distintos entre los límites, de cero a <paramref name="maximumCount"/> elementos.</summary>
+    public IReadOnlyList<int> RequiredWholes(string name, int minimum, int maximum, int maximumCount)
+    {
+        var numbers = new SortedSet<int>();
+        var valid = TryGet(name, out var value) && value.ValueKind == JsonValueKind.Array && value.GetArrayLength() <= maximumCount
+            && value.EnumerateArray().All(item =>
+                item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number) && number >= minimum && number <= maximum
+                && numbers.Add(number));
+        if (valid)
+        {
+            return [.. numbers];
+        }
+
+        FailField(name, $"{name} must be a list of at most {maximumCount} different integers between {minimum} and {maximum}");
+        return [];
+    }
+
     /// <summary>Un entero entre los límites que, si falta, vale <paramref name="fallback"/>. No admite nulo ni texto.</summary>
     public int Whole(string name, int minimum, int maximum, int fallback)
     {

@@ -20,6 +20,7 @@ export const RANGES = {
   maxOpenCashOrders: [1, 100],
   maxCashOrderUnits: [1, 999],
   maxCashDaysAhead: [7, 730],
+  maxOrdersPerDay: [0, 999],
 } as const;
 
 export const settingsSchema = z.object({
@@ -32,6 +33,9 @@ export const settingsSchema = z.object({
   maxOpenCashOrders: whole(...RANGES.maxOpenCashOrders),
   maxCashOrderUnits: whole(...RANGES.maxCashOrderUnits),
   maxCashDaysAhead: whole(...RANGES.maxCashDaysAhead),
+  maxOrdersPerDay: whole(...RANGES.maxOrdersPerDay),
+  // Las casillas marcadas llegan como texto; al menos un día queda abierto
+  closedWeekdays: z.array(z.string()).max(6, { error: 'shopSettings.validation.weekdays' }),
 });
 
 export type SettingsValues = z.infer<typeof settingsSchema>;

@@ -12,9 +12,11 @@ import { ButtonLink } from '../../../shared/ui/button';
 import { hasAccount, useSession } from '../../../shared/auth';
 import { AccountRequired } from '../../cart/components/account-required';
 import { AddToCart } from '../../cart/components/add-to-cart';
+import { applyPageMeta, useStructuredData } from '../../../shared/lib/page-meta';
 import { useProduct } from '../hooks/use-catalogue-queries';
 import { stockState } from '../model/catalogue-query';
 import { mediaOf } from '../model/gallery';
+import { productDescription, productStructuredData } from '../model/product-meta';
 import { ProductGallery } from '../components/product-gallery';
 
 type Variant = components['schemas']['Variant'];
@@ -143,6 +145,20 @@ export function ProductPage() {
     const first = variants.find((variant) => (variant.available ?? 0) > 0) ?? variants[0];
     setSelected(first?.idVariant ?? null);
   }, [variants]);
+
+  const loaded = product.data;
+  useEffect(() => {
+    if (loaded === undefined) return;
+    applyPageMeta({ title: loaded.name, description: productDescription(loaded) });
+  }, [loaded]);
+  useStructuredData(
+    loaded === undefined
+      ? null
+      : productStructuredData(
+          loaded,
+          mediaOf(loaded).flatMap((item) => (item.kind === 'photo' ? [item.url] : [])),
+        ),
+  );
 
   if (parsed === null) return <ProductNotFound />;
   if (product.isPending) return <ProductSkeleton />;

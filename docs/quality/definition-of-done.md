@@ -28,12 +28,6 @@ A change is done when every applicable item below is true.
 - [ ] Mutating endpoints require `Idempotency-Key`; rate-limit policy applied.
 - [ ] 401 for expired tokens, 403 for forbidden roles, 404 for foreign resources; an IDOR test exists.
 
-## Backend (Express, while it lasts)
-
-- [ ] No ORM, no SQL in TypeScript; only `executeProcedure` with typed parameters, called only from `infrastructure/`.
-- [ ] Layers and module boundaries respected; controllers have no business logic.
-- [ ] Errors use the standard shape with a British English `code`.
-
 ## Frontend
 
 - [ ] Loading, empty and error states in every view; tables use server-side pagination, sorting and filters.

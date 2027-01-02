@@ -131,6 +131,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0085 | `V0085__let_a_customer_erase_the_account.sql` | Let a customer erase the account | Security | Medium | Draft |
 | V0086 | `V0086__record_the_accepted_terms.sql` | Record the accepted terms | Schema, security | Low | Draft |
 | V0087 | `V0087__let_the_administrator_limit_cash_orders.sql` | Let the administrator limit cash orders | Schema, security | Low | Draft |
+| V0088 | `V0088__keep_closed_days_and_a_daily_limit_of_orders.sql` | Closed days and a limit of orders per day | Schema, security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1001,6 +1002,7 @@ Seeds are idempotent `MERGE` scripts applied after the migrations. They are regi
 | S0006 | `S0006__seed_retention_configuration.sql` | `4381bd06a18054df61f5f34f6054289dcb4370800b67e36e4a055cdace7c39df` | Five retention settings: refresh token families 30 days, webhooks 90, guest carts 30, released or expired reservations 90 and DDL history 365 | Inserts only missing keys and never overwrites a value an administrator changed |
 | S0007 | `S0007__seed_payment_methods.sql` | `ddfa86ed8c8dd9c2f659a3b8d535fdac7c8ceb20a798fb386c23df34be476440` | The kind and the texts of the card and the deposit, and the cash method for pickups | Only fills what is missing and never overwrites a text or a setting an administrator changed |
 | S0008 | `S0008__seed_cash_limits.sql` | `39d4e8d44736f56841a98c75c5ce040e7711cafcf2b37bfc145a0e6065a26089` | Units and days ahead that a cash order is limited to | Inserts only missing keys and never overwrites a tuned value |
+| S0009 | `S0009__seed_production_calendar.sql` | `e54fd2f9f3f342180e9d3996843d4ebcecac1797735a7e61f39b2b11209ab336` | Closed weekdays and orders per day, both empty | Inserts only missing keys and never overwrites a tuned value |
 
 Tests: `Test_Seeds` compares every table with the expected rows and checks that Cancelled and Returned orders have no way out, that a dispatched order cannot be cancelled and that a payment under review cannot expire.
 
@@ -1712,6 +1714,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Recreate the view with the seven keys of `V0079` |
 | Tests | `ShopSettingsTests`, `CheckoutConfirmTests` |
 
+### V0088: Closed days and a limit of orders per day
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0088__keep_closed_days_and_a_daily_limit_of_orders.sql` |
+| SHA-256 | `11cbd8514ca60d3f2d59d94d14fb801f9769a17e84e723c4fd42b41500abf64f` |
+| Description | The administrator closes weekdays and dates and limits the orders of a day (TD-46) |
+| Objects created, altered or dropped | Creates `ClosedDates` and `IX_Orders_DeliveryDate`; alters `VW_ShopSettings` to show `ClosedWeekdays` and `MaxOrdersPerDay` |
+| Key rules | `shopcart_writer` reads, adds and removes closed dates and changes only their reason |
+| Depends on | `V0087` |
+| Data migration | None: the seed `S0009` adds the two settings with no closed day and no limit |
+| Online impact | An index is built on `Orders`; a view is replaced |
+| Compatibility | Additive |
+| Rollback | Drop the table and the index and recreate the view of `V0087` |
+| Tests | `ClosedDatesTests`, `CheckoutConfirmTests`, `ShopSettingsTests`, `Test_Seeds` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1837,3 +1855,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 1 January 2027 | V0085 added: let a customer erase the account | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0086 added: record the accepted terms | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0087 and S0008 added: limits of the cash orders | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0088 and S0009 added: closed days and a limit of orders per day | Eder Yafeth Garcia Quiroa |

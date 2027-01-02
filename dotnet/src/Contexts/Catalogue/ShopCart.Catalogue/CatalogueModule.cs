@@ -17,6 +17,7 @@ using ShopCart.Catalogue.Features.GetProduct;
 using ShopCart.Catalogue.Features.ListCategories;
 using ShopCart.Catalogue.Features.ProductPhotos;
 using ShopCart.Catalogue.Features.SearchProducts;
+using ShopCart.Catalogue.Features.Sitemap;
 using ShopCart.Catalogue.Features.UpdateCategory;
 using ShopCart.Catalogue.Features.UpdateProduct;
 using ShopCart.Catalogue.Features.UpdateVariant;
@@ -74,6 +75,7 @@ public static class CatalogueModule
         ListCategoriesEndpoint.Map(group);
         GetProductEndpoint.Map(group);
         SearchProductsEndpoint.Map(group);
+        SitemapEndpoint.Map(group);
 
         // La administración: solo un administrador, y sin la política de lectura pública (el borde ya pone el tope grueso)
         var administration = routes
