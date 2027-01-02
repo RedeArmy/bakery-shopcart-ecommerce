@@ -24,7 +24,7 @@ for (const path of PAGES) {
 
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
+      .analyze(); // spelling-ignore: es el nombre del método de axe
 
     expect(
       violations

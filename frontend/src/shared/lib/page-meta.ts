@@ -10,10 +10,10 @@ const initial = {
 
 export interface PageMeta {
   /** Sin título, la pantalla se queda con el de la tienda. */
-  title?: string | undefined;
-  description?: string | undefined;
+  title?: string;
+  description?: string;
   /** Las pantallas de una cuenta, del pago y de la administración no se indexan. */
-  noindex?: boolean | undefined;
+  noindex?: boolean;
 }
 
 function headElement<T extends Element>(selector: string, create: () => T): T {
