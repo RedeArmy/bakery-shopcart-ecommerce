@@ -54,6 +54,7 @@ export const esGT = {
     },
   },
   footer: {
+    legal: 'Información legal',
     tagline: 'Pasteles y postres personalizados, hechos con cariño en Guatemala.',
     contact: 'Escríbanos',
     location: 'Guatemala',
@@ -386,6 +387,16 @@ export const esGT = {
       'Se borran su nombre, correo, teléfono y direcciones, y no se puede deshacer. Los pedidos ya hechos conservan sus datos de entrega como respaldo de la venta.',
     eraseConfirm: 'Eliminar definitivamente',
     eraseCancel: 'Conservar mi cuenta',
+  },
+  legal: {
+    version: 'Versión {{version}}',
+    unknown: 'Esa página no existe. Volver al inicio.',
+    links: {
+      terms: 'Términos',
+      privacy: 'Privacidad',
+      cancellation: 'Cancelaciones',
+      complaints: 'Quejas',
+    },
   },
   catalogue: {
     title: 'Catálogo',
