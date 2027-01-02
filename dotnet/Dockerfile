@@ -2,7 +2,7 @@
 # El contexto de construcción es la raíz del repositorio, como en las demás imágenes.
 
 # --- Etapa 1: compilación ----------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 WORKDIR /src
 
 # Primero solo lo necesario para restaurar: mientras no cambien los proyectos ni las versiones, la capa se reutiliza.
@@ -32,7 +32,7 @@ RUN dotnet publish src/ShopCart.Host/ShopCart.Host.csproj --configuration Releas
 
 # --- Etapa 2: ejecución ------------------------------------------------------------------------
 # Imagen "chiseled": sin shell ni gestor de paquetes, con usuario no root y con ICU, que SqlClient necesita
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8 AS runtime
 WORKDIR /app
 COPY --from=build /out .
 ENV ASPNETCORE_HTTP_PORTS=8080 \
