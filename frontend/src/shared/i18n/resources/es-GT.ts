@@ -474,8 +474,32 @@ export const esGT = {
       maxOpenCashOrders: 'Pedidos en efectivo sin pagar por persona',
       maxCashOrderUnits: 'Unidades en efectivo sin pagar por persona',
       maxCashDaysAhead: 'Días de anticipación al pagar en efectivo',
+      maxOrdersPerDay: 'Pedidos por día (0 es sin límite)',
+    },
+    closedWeekdays: 'Días de la semana sin entregas',
+    weekdays: {
+      '1': 'Lunes',
+      '2': 'Martes',
+      '3': 'Miércoles',
+      '4': 'Jueves',
+      '5': 'Viernes',
+      '6': 'Sábado',
+      '7': 'Domingo',
+    },
+    closed: {
+      title: 'Fechas cerradas',
+      intro: 'Feriados y vacaciones. Los pedidos ya hechos para esos días se mantienen.',
+      date: 'Fecha',
+      reason: 'Motivo (opcional)',
+      add: 'Cerrar fecha',
+      none: 'No hay fechas cerradas.',
+      reopen: 'Volver a abrir',
+      reopenDate: 'Volver a abrir {{date}}',
+      orders_one: 'Ya hay {{count}} pedido para ese día.',
+      orders_other: 'Ya hay {{count}} pedidos para ese día.',
     },
     validation: {
+      weekdays: 'Deje al menos un día abierto.',
       range: 'El número está fuera del rango permitido.',
     },
   },
@@ -1667,6 +1691,8 @@ export const esGT = {
       DELIVERY_DATE_TOO_SOON:
         'Esa fecha no alcanza para preparar sus productos. Elija una posterior.',
       DELIVERY_DATE_TOO_FAR: 'Todavía no tomamos pedidos para esa fecha. Elija una más cercana.',
+      DELIVERY_DATE_CLOSED: 'Ese día no entregamos. Elija otra fecha.',
+      DELIVERY_DATE_FULL: 'Ya no tomamos más pedidos para ese día. Elija otra fecha.',
       CASH_ORDERS_LIMIT:
         'Hay demasiados pedidos en efectivo por pagar. Pague o cancele uno, o elija otra forma de pago.',
       CASH_UNITS_LIMIT:

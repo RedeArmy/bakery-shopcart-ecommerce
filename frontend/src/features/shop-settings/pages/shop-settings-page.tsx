@@ -3,14 +3,15 @@ import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../../../shared/api';
 import { Button } from '../../../shared/ui/button';
-import { TextField } from '../../../shared/ui/fields';
+import { CheckboxField, TextField } from '../../../shared/ui/fields';
 import { fieldError } from '../../auth/components/auth-layout';
+import { ClosedDatesSection } from '../components/closed-dates-section';
 import { useShopSettings, useUpdateShopSettings } from '../hooks/use-shop-settings';
 import type { ShopSettings } from '../hooks/use-shop-settings';
 import { RANGES, settingsSchema } from '../model/schema';
 import type { SettingsValues } from '../model/schema';
 
-const FIELDS: readonly (keyof SettingsValues)[] = [
+const FIELDS: readonly Exclude<keyof SettingsValues, 'closedWeekdays'>[] = [
   'reservationMinutes',
   'depositReservationHours',
   'minDepositHours',
@@ -20,10 +21,18 @@ const FIELDS: readonly (keyof SettingsValues)[] = [
   'maxOpenCashOrders',
   'maxCashOrderUnits',
   'maxCashDaysAhead',
+  'maxOrdersPerDay',
 ];
 
-const valuesOf = (settings: ShopSettings): SettingsValues =>
-  Object.fromEntries(FIELDS.map((name) => [name, String(settings[name])])) as SettingsValues;
+const WEEKDAYS = ['1', '2', '3', '4', '5', '6', '7'] as const;
+
+const valuesOf = (settings: ShopSettings): SettingsValues => ({
+  ...(Object.fromEntries(FIELDS.map((name) => [name, String(settings[name])])) as Omit<
+    SettingsValues,
+    'closedWeekdays'
+  >),
+  closedWeekdays: settings.closedWeekdays.map(String),
+});
 
 function SettingsForm({ settings }: Readonly<{ settings: ShopSettings }>) {
   const { t } = useTranslation();
@@ -59,6 +68,25 @@ function SettingsForm({ settings }: Readonly<{ settings: ShopSettings }>) {
           />
         ))}
       </div>
+      <fieldset className="space-y-2">
+        <legend className="font-medium text-stone-900">{t('shopSettings.closedWeekdays')}</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {WEEKDAYS.map((day) => (
+            <CheckboxField
+              key={day}
+              id={`closed-weekday-${day}`}
+              label={t(`shopSettings.weekdays.${day}`)}
+              value={day}
+              {...register('closedWeekdays')}
+            />
+          ))}
+        </div>
+        {errors.closedWeekdays ? (
+          <p role="alert" className="text-sm text-red-900">
+            {t('shopSettings.validation.weekdays')}
+          </p>
+        ) : null}
+      </fieldset>
       {update.isError ? (
         <p role="alert" className="rounded-control bg-red-50 px-4 py-3 text-sm text-red-900">
           {errorMessage(update.error)}
@@ -87,6 +115,7 @@ export function ShopSettingsPage() {
       {query.isError ? <p role="alert">{errorMessage(query.error)}</p> : null}
       {query.isPending ? <output className="block">{t('common.loading')}</output> : null}
       {query.data === undefined ? null : <SettingsForm settings={query.data} />}
+      <ClosedDatesSection />
     </section>
   );
 }
