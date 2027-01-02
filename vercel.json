@@ -18,6 +18,20 @@
           "env": ["EDGE_PROXY_SECRET"]
         }
       ]
+    },
+    {
+      "src": "/sitemap\\.xml",
+      "dest": "${API_ORIGIN}/api/v1/sitemap.xml",
+      "env": ["API_ORIGIN"],
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-edge-secret" },
+          "args": "$EDGE_PROXY_SECRET",
+          "env": ["EDGE_PROXY_SECRET"]
+        }
+      ]
     }
   ],
   "rewrites": [{ "source": "/((?!api/|webhooks/|health/).*)", "destination": "/index.html" }],

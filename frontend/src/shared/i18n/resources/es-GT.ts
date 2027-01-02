@@ -457,6 +457,28 @@ export const esGT = {
     leadTimeNote_other: 'Se prepara por encargo: pídalo con {{count}} días de anticipación.',
     sameDayNote: 'Se prepara por encargo y puede estar listo el mismo día.',
   },
+  pageMeta: {
+    catalogue: {
+      title: 'Catálogo',
+      description:
+        'Pasteles, cupcakes, galletas y panes de Luca’s Bakery en Guatemala, hechos por encargo y para el mismo día.',
+    },
+    product: { title: 'Producto', description: 'Un producto de Luca’s Bakery.' },
+    legal: {
+      title: 'Términos y políticas',
+      description: 'Términos, privacidad, cancelaciones y quejas de Luca’s Bakery.',
+    },
+    cart: { title: 'Carrito' },
+    checkout: { title: 'Finalizar compra' },
+    login: { title: 'Iniciar sesión' },
+    register: { title: 'Crear cuenta' },
+    password: { title: 'Recuperar contraseña' },
+    verifyEmail: { title: 'Confirmar correo' },
+    account: { title: 'Mi cuenta' },
+    orders: { title: 'Pedidos' },
+    admin: { title: 'Administración' },
+    notFound: { title: 'Página no encontrada' },
+  },
   shopSettings: {
     title: 'Ajustes de la tienda',
     intro:

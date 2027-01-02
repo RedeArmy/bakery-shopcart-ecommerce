@@ -399,6 +399,22 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /api/v1/sitemap.xml:
+    get:
+      tags:
+        - Catalogue
+      summary: Sitemap of the public pages
+      description: Public pages and one address per active product, with the address of the shop. The edge serves it as /sitemap.xml.
+      operationId: getSitemap
+      responses:
+        '200':
+          description: The sitemap
+          content:
+            application/xml:
+              schema:
+                type: string
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/platform/client-errors:
     post:
       tags:
