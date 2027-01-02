@@ -413,6 +413,8 @@ paths:
             application/xml:
               schema:
                 type: string
+        '304':
+          description: Not modified, the `If-None-Match` of the request is the current `ETag`
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/platform/client-errors:
@@ -995,6 +997,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/CategoryNode'
+        '304':
+          description: Not modified, the `If-None-Match` of the request is the current `ETag`
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /api/v1/branches:
@@ -1081,6 +1085,8 @@ paths:
                   - page
                   - size
                   - total
+        '304':
+          description: Not modified, the `If-None-Match` of the request is the current `ETag`
         '400':
           $ref: '#/components/responses/BadRequest'
         '429':
@@ -1104,6 +1110,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductDetail'
+        '304':
+          description: Not modified, the `If-None-Match` of the request is the current `ETag`
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':

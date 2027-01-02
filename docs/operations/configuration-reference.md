@@ -44,6 +44,7 @@ All configuration comes from environment variables, read by each service at star
 | `JOB_RECONCILE_HOURS` | `24` | Hours between reconciliations of amounts and inventory (1 to 168) |
 | `TRUSTED_PROXY_CONF` | `./docker/nginx/trusted-proxy-none.conf` | nginx file that names the TLS terminator to trust for the client address and protocol ([runbook](runbook.md#behind-a-tls-terminator)) |
 | `CART_CREATIONS_PER_HOUR` | `60` | Carts that visitors of one address may open per hour, shared by the replicas of the .NET API (1 to 10 000) |
+| `CATALOGUE_CACHE_SECONDS` | `15` | Seconds that each instance of the API keeps the public reads of the catalogue; `0` turns the cache off (0 to 300) |
 | `CASH_ORDERS_PER_ADDRESS_PER_DAY` | `10` | Cash orders that one address may try per day, refused ones included, shared by the replicas (1 to 10 000). Each person also has at most `MaxOpenCashOrders` unpaid ones |
 | `PAYMENT_PROOFS_DIR` | `/data/payment-proofs` | Private directory for proofs (named volume): the .NET backend stores, serves and sweeps them |
 | `PAYMENT_PROOFS_S3_ENDPOINT` | empty | S3-compatible storage for proofs instead of the directory ([ADR-0046](../adr/0046-payment-proofs-in-s3-compatible-storage.md)). Supabase: `https://<project_ref>.storage.supabase.co/storage/v1/s3`. `https` outside the machine itself |

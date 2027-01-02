@@ -134,6 +134,8 @@ services:
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
       CART_CREATIONS_PER_HOUR: ${CART_CREATIONS_PER_HOUR:-}
       CASH_ORDERS_PER_ADDRESS_PER_DAY: ${CASH_ORDERS_PER_ADDRESS_PER_DAY:-}
+      # Segundos que duran las lecturas públicas del catálogo guardadas en la API (FD-07); 0 apaga la caché
+      CATALOGUE_CACHE_SECONDS: ${CATALOGUE_CACHE_SECONDS:-}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}
