@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -42,6 +43,7 @@ public static class CatalogueModule
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         services.AddSingleton(provider => ImageStorage.From(provider.GetRequiredService<IConfiguration>()));
         services.AddScoped<ProductPhotoService>();
+        services.AddSingleton<CatalogueCache>();
         services
             .AddScoped<CategoryWriter>()
             .AddScoped<ICommandHandler<CreateCategoryCommand, CategoryIdResponse>, CreateCategoryHandler>()
@@ -72,16 +74,29 @@ public static class CatalogueModule
             .HasApiVersion(new ApiVersion(1, 0))
             .RequireRateLimit(ReadPolicy);
 
-        ListCategoriesEndpoint.Map(group);
-        GetProductEndpoint.Map(group);
-        SearchProductsEndpoint.Map(group);
-        SitemapEndpoint.Map(group);
+        // Las lecturas que hace cada visita se guardan unos segundos (FD-07); el tope por dirección se aplica antes
+        var reads = group.MapGroup(string.Empty).AddEndpointFilter<CatalogueCacheFilter>();
+        ListCategoriesEndpoint.Map(reads);
+        GetProductEndpoint.Map(reads);
+        SearchProductsEndpoint.Map(reads);
+        SitemapEndpoint.Map(reads);
 
         // La administración: solo un administrador, y sin la política de lectura pública (el borde ya pone el tope grueso)
         var administration = routes
             .NewVersionedApi("Catalogue")
             .MapGroup("/api/v{version:apiVersion}/admin")
             .HasApiVersion(new ApiVersion(1, 0));
+        // Un cambio hecho desde el panel se ve en la tienda sin esperar a que caduque lo guardado
+        administration.AddEndpointFilter(async (context, next) =>
+        {
+            var result = await next(context);
+            if (!HttpMethods.IsGet(context.HttpContext.Request.Method))
+            {
+                context.HttpContext.RequestServices.GetRequiredService<CatalogueCache>().Clear();
+            }
+
+            return result;
+        });
         AdminListCategoriesEndpoint.Map(administration);
         SearchProductsEndpoint.MapAdministration(administration);
         GetProductEndpoint.MapAdministration(administration);

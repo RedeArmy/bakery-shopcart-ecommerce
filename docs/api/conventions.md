@@ -118,6 +118,10 @@ How it works: the key scope is `(Scope, Method, Route, Key)`. Before the operati
 
 Server-side only: `page` (from 1), `size` (default 20, maximum 100), `sort` (`field` or `-field`). Lists return `{ items, page, size, total }`. `OFFSET … FETCH` with a deterministic `ORDER BY` in the procedure.
 
+## Caching
+
+Every response is `no-store`, except the public reads of the catalogue (`/categories`, `/products`, `/products/{id}` and `/sitemap.xml`). Those carry `Cache-Control: no-cache` and an `ETag`: a client keeps the body and asks again with `If-None-Match`, and gets a 304 while nothing changed. The API keeps each answer for `CATALOGUE_CACHE_SECONDS` (15). A change made in the panel empties it at once on that instance; the stock that orders and the inventory move shows up at most that time later, and the checkout reads it again.
+
 ## Rate limiting
 
 Responses answer **429** with the standard error, `Retry-After` and `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`. The key is the `IDUser` when authenticated, else the IP. `/health/*` is exempt. The limits of `login`, `register`, the guest session, order tracking, `checkout/confirm`, proof upload and card checkout are shared by every replica; the rest are counted by each one ([ADR-0010](../adr/0010-layered-rate-limiting.md)).

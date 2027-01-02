@@ -54,6 +54,31 @@ public sealed partial class PaymentReviewTests
     }
 
     [Fact]
+    public async Task A_backlog_larger_than_a_batch_is_released_in_one_run()
+    {
+        // 450 reservas: tres lotes de 200
+        await database.ExecuteAsync($"""
+            DECLARE @n INT = 0;
+            WHILE @n < 450
+            BEGIN
+              INSERT dbo.Carts (IDUser, Status) VALUES ({_customer}, N'Converted');
+              INSERT dbo.Reservations (IDCart, IDUser, Status, ExpiresAt) VALUES (SCOPE_IDENTITY(), {_customer}, N'Active', DATEADD(MINUTE, -1, SYSUTCDATETIME()));
+              INSERT dbo.ReservationLines (IDReservation, IDVariant, Quantity) VALUES (SCOPE_IDENTITY(), {_unit}, 1);
+              UPDATE dbo.Variants SET OnHandStock = OnHandStock + 1, ReservedStock = ReservedStock + 1 WHERE IDVariant = {_unit};
+              SET @n += 1;
+            END
+            """);
+        var before = (await StockAsync()).Reserved;
+        using var host = new DatabaseApiFactory(database.ConnectionString);
+
+        await host.Services.GetRequiredService<AbandonedReservationExpiry>().RunAsync(TestContext.Current.CancellationToken);
+
+        (await NumberAsync($"SELECT COUNT(*) FROM dbo.Reservations WHERE IDUser = {_customer} AND IDOrder IS NULL AND Status = N'Active' AND ExpiresAt <= SYSUTCDATETIME()"))
+            .ShouldBe(0);
+        (await StockAsync()).Reserved.ShouldBe(before - 450);
+    }
+
+    [Fact]
     public async Task A_run_is_skipped_while_another_instance_holds_the_lock()
     {
         var order = await DueOrderAsync(Cash, rejected: false, notDueYet: false);

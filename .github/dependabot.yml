@@ -20,6 +20,17 @@ updates:
       interval: weekly
     commit-message:
       prefix: 'chore(ci)'
+  # Las imágenes de los compose van fijadas por huella (SEC-17). La de servicio del flujo de CI (.github/workflows/ci.yml) no la
+  # propone Dependabot: se sube a mano junto con la de los compose
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: 'chore(docker)'
   - package-ecosystem: docker
     directory: /frontend
     schedule:

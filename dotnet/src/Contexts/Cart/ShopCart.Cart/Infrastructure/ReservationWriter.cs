@@ -78,13 +78,15 @@ internal sealed class ReservationWriter(CartDbContext database)
                 return Result.Failure<Reservation>(CheckoutRules.SoldOut);
             }
 
+            // El UPDATE va a cada fila por su llave (INNER LOOP JOIN y FORCESEEK): con la tabla pequeña, SQL Server prefería recorrerla
+            // pidiendo bloqueo sobre filas de otros carritos y las compras se esperaban en círculo
             // Un solo UPDATE condicional para todas las variantes, ya bloqueadas: la que no alcanza queda fuera y la cuenta no cuadra.
             // Salir sin confirmar la transacción deshace también lo que sí se apartó
             var units = JsonSerializer.Serialize(wanted);
             var held = await database.Database.ExecuteSqlAsync($"""
                 UPDATE v SET ReservedStock = v.ReservedStock + w.Units
-                FROM dbo.Variants AS v
-                JOIN OPENJSON({units}) WITH (HolderId INT, Units INT) AS w ON w.HolderId = v.IDVariant
+                FROM OPENJSON({units}) WITH (HolderId INT, Units INT) AS w
+                INNER LOOP JOIN dbo.Variants AS v WITH (FORCESEEK, UPDLOCK, ROWLOCK) ON v.IDVariant = w.HolderId
                 WHERE v.OnHandStock - v.ReservedStock >= w.Units
                 """, cancel);
             if (held < wanted.Count)

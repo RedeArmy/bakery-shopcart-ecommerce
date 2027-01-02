@@ -13,7 +13,7 @@ namespace ShopCart.Host.Tests;
 /// El Host real apuntando a la base de pruebas con el esquema completo. Los contadores compartidos del límite de tasa se guardan en esa
 /// base, así que cada factoría cuenta aparte salvo que reciba el mismo <paramref name="rateLimitScope"/> que otra.
 /// </summary>
-public sealed class DatabaseApiFactory(string connectionString, string? staffSecondFactor = null, string? rateLimitScope = null)
+public sealed class DatabaseApiFactory(string connectionString, string? staffSecondFactor = null, string? rateLimitScope = null, int catalogueCacheSeconds = 0)
     : WebApplicationFactory<Program>
 {
     private readonly string _rateLimitScope = rateLimitScope ?? Guid.NewGuid().ToString("N");
@@ -34,6 +34,8 @@ public sealed class DatabaseApiFactory(string connectionString, string? staffSec
             .UseSetting("PAYMENT_PROOFS_DIR", ProofsDirectoryFor(connectionString))
             // Los trabajos se ejecutan a mano: un reloj de fondo vencería lo que otra prueba acaba de preparar
             .UseSetting("JOBS_ENABLED", "false")
+            // Las pruebas cambian las tablas a mano y leen enseguida: la caché del catálogo se prueba aparte
+            .UseSetting("CATALOGUE_CACHE_SECONDS", catalogueCacheSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<ISharedRateLimitStore>(
                 provider => new ScopedStore(provider.GetRequiredService<SqlRateLimitStore>(), _rateLimitScope))));
 

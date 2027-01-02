@@ -14,38 +14,71 @@ internal static class ReservationRelease
         var holders = await database.ReservedHoldersAsync(cartId, cancellationToken);
         await database.LockHoldersAsync(holders, cancellationToken);
 
+        // Por el índice del carrito: recorrer la tabla o las reservas activas pide bloqueo sobre reservas de otros carritos y las compras se esperan en círculo.
         // Se reclama con un único UPDATE: la tarea de vencimiento libera sin bloquear el carrito, y así las unidades no vuelven dos veces.
         // Una reserva ligada a un pedido no se toca: la conserva el pedido
         await database.Database.ExecuteSqlAsync($"""
             DECLARE @Released TABLE (IDReservation INT PRIMARY KEY);
 
-            UPDATE dbo.Reservations SET Status = N'Released'
+            UPDATE r SET Status = N'Released'
             OUTPUT inserted.IDReservation INTO @Released
-            WHERE IDCart = {cartId} AND IDOrder IS NULL AND Status = N'Active';
+            FROM dbo.Reservations AS r WITH (INDEX(IX_Reservations_Cart), FORCESEEK)
+            WHERE r.IDCart = {cartId} AND r.IDOrder IS NULL AND r.Status = N'Active';
 
             UPDATE v SET ReservedStock = v.ReservedStock - l.Units
-            FROM dbo.Variants AS v WITH (UPDLOCK, ROWLOCK)
-            JOIN (
+            FROM (
               SELECT sv.IDStockHolder, Units = SUM(rl.Quantity * sv.UnitsPerPack)
               FROM dbo.ReservationLines AS rl
               JOIN @Released AS r ON r.IDReservation = rl.IDReservation
               JOIN dbo.Variants AS sv ON sv.IDVariant = rl.IDVariant
               GROUP BY sv.IDStockHolder
-            ) AS l ON l.IDStockHolder = v.IDVariant;
+            ) AS l
+            INNER LOOP JOIN dbo.Variants AS v WITH (FORCESEEK, UPDLOCK, ROWLOCK) ON v.IDVariant = l.IDStockHolder;
             """, cancellationToken);
     }
 
-    /// <summary>Vence las reservas sin pedido cuyo plazo pasó. Devuelve cuántas.</summary>
-    public static Task<int> ReleaseExpiredReservationsAsync(this CartDbContext database, DateTime now, CancellationToken cancellationToken) =>
+    // Cada lote en su transacción: un atraso grande no retiene las filas de existencias mientras se resuelve entero
+    private const int ExpiryBatch = 200;
+    private const int MaximumBatches = 50;
+
+    /// <summary>Vence por lotes las reservas sin pedido cuyo plazo pasó. Devuelve cuántas; lo que no quepa, en la vuelta siguiente.</summary>
+    public static async Task<int> ReleaseExpiredReservationsAsync(this CartDbContext database, DateTime now, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        for (var batch = 0; batch < MaximumBatches; batch++)
+        {
+            var (found, released) = await database.ReleaseExpiredBatchAsync(now, cancellationToken);
+            total += released;
+            if (found < ExpiryBatch)
+            {
+                break;
+            }
+        }
+
+        return total;
+    }
+
+    private static Task<(int Found, int Released)> ReleaseExpiredBatchAsync(this CartDbContext database, DateTime now, CancellationToken cancellationToken) =>
         database.Database.CreateExecutionStrategy().ExecuteAsync(async cancel =>
         {
             await using var transaction = await database.Database.BeginTransactionAsync(cancel);
+            var due = await database.Database.SqlQuery<int>($"""
+                SELECT TOP ({ExpiryBatch}) IDReservation AS Value
+                FROM dbo.Reservations
+                WHERE Status = N'Active' AND IDOrder IS NULL AND ExpiresAt <= {now}
+                ORDER BY ExpiresAt, IDReservation
+                """).ToListAsync(cancel);
+            if (due.Count == 0)
+            {
+                return (0, 0);
+            }
+
+            var ids = JsonSerializer.Serialize(due);
             var holders = await database.Database.SqlQuery<int>($"""
                 SELECT DISTINCT v.IDStockHolder AS Value
-                FROM dbo.Reservations AS r
-                JOIN dbo.ReservationLines AS rl ON rl.IDReservation = r.IDReservation
+                FROM dbo.ReservationLines AS rl
                 JOIN dbo.Variants AS v ON v.IDVariant = rl.IDVariant
-                WHERE r.Status = N'Active' AND r.IDOrder IS NULL AND r.ExpiresAt <= {now}
+                WHERE rl.IDReservation IN (SELECT CAST(value AS INT) FROM OPENJSON({ids}))
                 """).ToListAsync(cancel);
             await database.LockHoldersAsync(holders, cancel);
 
@@ -54,25 +87,27 @@ internal static class ReservationRelease
                 SET NOCOUNT ON;
                 DECLARE @Expired TABLE (IDReservation INT PRIMARY KEY);
 
-                UPDATE dbo.Reservations SET Status = N'Expired'
+                UPDATE r SET Status = N'Expired'
                 OUTPUT inserted.IDReservation INTO @Expired
-                WHERE Status = N'Active' AND IDOrder IS NULL AND ExpiresAt <= {now};
+                FROM OPENJSON({ids}) AS due
+                INNER LOOP JOIN dbo.Reservations AS r WITH (FORCESEEK(PK_Reservations(IDReservation))) ON r.IDReservation = CAST(due.value AS INT)
+                WHERE r.Status = N'Active' AND r.IDOrder IS NULL AND r.ExpiresAt <= {now};
 
                 UPDATE v SET ReservedStock = v.ReservedStock - l.Units
-                FROM dbo.Variants AS v WITH (UPDLOCK, ROWLOCK)
-                JOIN (
+                FROM (
                   SELECT sv.IDStockHolder, Units = SUM(rl.Quantity * sv.UnitsPerPack)
                   FROM dbo.ReservationLines AS rl
                   JOIN @Expired AS e ON e.IDReservation = rl.IDReservation
                   JOIN dbo.Variants AS sv ON sv.IDVariant = rl.IDVariant
                   GROUP BY sv.IDStockHolder
-                ) AS l ON l.IDStockHolder = v.IDVariant;
+                ) AS l
+                INNER LOOP JOIN dbo.Variants AS v WITH (FORCESEEK, UPDLOCK, ROWLOCK) ON v.IDVariant = l.IDStockHolder;
 
                 SELECT COUNT(*) AS Value FROM @Expired;
                 """).ToListAsync(cancel))[0];
 
             await transaction.CommitAsync(cancel);
-            return released;
+            return (due.Count, released);
         }, cancellationToken);
 
     /// <summary>Las variantes que guardan la existencia de lo que el carrito tiene apartado sin pedido.</summary>

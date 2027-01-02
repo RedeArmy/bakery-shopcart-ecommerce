@@ -14,7 +14,7 @@ Figures measured again on 1 January 2027.
 
 | Area | State |
 |---|---|
-| .NET API | The whole API. 1 601 tests |
+| .NET API | The whole API. 1 605 tests |
 | Frontend | React, 796 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
 | Database | SQL Server, 88 migrations, 15 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
 | Jobs | All of them in .NET, like the migration runner |
@@ -58,8 +58,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|
 | FD-11 | **Two replicas need more than the job lock:** the proof volume is local to one host, unless the proofs go to a bucket ([ADR-0046](../adr/0046-payment-proofs-in-s3-compatible-storage.md)). | A second instance on another host does not see the proofs. | **7.** Set `PAYMENT_PROOFS_S3_*` in that deployment. |
 | FD-06 | **Pickup slots add a second counter** next to stock. | Deadlocks or overbooked slots. | **9.** One documented lock order: slot, then stock in ascending id. |
-| FD-07 | **A public storefront changes the traffic.** Every catalogue request reaches SQL today and nothing sends an `ETag` or a cache header for it. | Anonymous reads compete with checkout. | **10.** Short cache with `ETag`, CDN for images. |
-| FD-08 | **Drops concentrate writers on few `Variants` rows.** | One row lock serialises everyone. | **11.** Load test first; stock buckets only if it shows the need. |
+| FD-08 | **Drops concentrate writers on few `Variants` rows.** | One row lock serialises everyone. | **11.** A local run with 200 buyers over 11 variants creates every order ([performance](../operations/performance.md#many-buyers-at-once)); repeat it on staging and add stock buckets only if it shows the need. |
 | FD-09 | **The ERP will write stock.** | Drift if it bypasses reservations. | **13.** One inventory ledger service. |
 | FD-12 | **A second card provider** needs the changes listed in ADR-0044: the provider of each payment is stored, but the settings and the pause are one for the deployment. | A rushed second adapter that breaks the first. | Only once one is chosen. |
 | FD-14 | **Server rendering changes the session and the content policy.** | A token in server memory shared between visitors, or a policy loosened to make it work. | **10.** Decide it in an ADR before the first line. |
@@ -84,7 +83,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
 | SEC-19 | Since the password recovery the application account may update `PasswordHash`, so whoever controls the application can take over any account, staff included. It could not set a password before. | M | Nothing below the application without a separate account for identity; keep the change audited and notified. |
-| SEC-17 | Base images are taken by tag (`10.0`, `2022-latest`), not by digest, although the ASVS list says pinned. | L | Pin by digest and let Dependabot raise them. |
 | SEC-13 | The application account can change the columns that decide the expiry and then delete through the view. Reproduced on 30 December 2026 with its roles: the cart of an account turned into an old visitor cart, a live reservation and a live idempotency key, each deleted; the direct delete is refused. The same account can already change prices and stock, so deleting adds little. | L | Accepted on 30 December 2026. If the account is ever split, triggers for the writer role would refuse to move those dates to the past or to clear `IDUser` and `IDOrder`. |
 
 ## 5. Edge cases
@@ -99,7 +97,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | Money arrives after the order expired, or with another amount | A refund is opened; the payment is not approved | Handled |
 | A coupon covers the whole cart | No order is created | Handled, tested |
 | More than 100 unpaid orders due at once | The second query gets `TOP (0)`: orders left without a new attempt wait until the backlog clears, 100 a minute | Accept, or give each query its own batch |
-| Very large backlog of expired reservations | Released in one transaction with no batch limit | Batch it before drops (FD-08) |
+| Very large backlog of expired reservations | Released in batches of 200, each in its own transaction | Handled, tested |
 | Many people behind one address open a first cart in the same hour | From the 61st on they are answered 429 until the hour ends | Accepted; raise `CART_CREATIONS_PER_HOUR` |
 | A visitor without a cart asks for more units than there are, many times | Each attempt counts against the cap, although no cart is created | Accepted: the check runs before the stock is read |
 | A cash order is dated years ahead | Refused: at most 60 days after the earliest date | Handled, tested |
@@ -139,7 +137,6 @@ Done: the coarse limit stays in nginx, the in-process store is a `ConcurrentDict
 | Staff order search | One scan of every order | Full-text or a prefix search | When orders grow past the hundreds of thousands. An index did not help |
 | Deep pages (`OFFSET`) | O(skip) | Seek by the last id instead | Not yet |
 | Proof upload | Two copies of 5 MB per request | Streaming, constant buffer | With object storage |
-| Release reservations | One unbounded transaction | Fixed batches | Before phase 11 |
 | Main bundle | 146 kB gzip in one chunk | Split by route what a visitor does not need | Low |
 
 ## 7. Road to production
@@ -152,7 +149,7 @@ Each wave ends with something that can be checked. The sizes are pull requests, 
 | 2 | **Put it somewhere** (built; deployment postponed) | TD-37, TD-39, TD-40, TD-53, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 1 to 2 left |
 | 3 | **Able to sell** (built) | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the payment deadlines | Done; TD-54 left |
 | 4 | **Legal** (TD-49 done, TD-44 in draft) | TD-44, TD-45 | Texts reviewed and completed; the accountant agrees with the invoicing | 1 to 2 |
-| 5 | **Gate** | FD-07, FD-08 | Load test (200 carts over 20 hot variants) on staging, an automated security scan, the browser suite against staging, a week of real orders by invitation | 1 to 2 |
+| 5 | **Gate** | FD-08 | Load test (200 carts over 20 hot variants) on staging, an automated security scan, the browser suite against staging, a week of real orders by invitation | 1 to 2 |
 
 After the launch, in this order: pickup slots (FD-06), delivery zones (TD-48), server rendering (phase 10), the card (TD-18, SEC-08), drops and the ERP (phases 11 and 13). Cash and deposit are enough to open; the card does not block the launch.
 
@@ -185,6 +182,8 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 | TD-46 | The administrator closes weekdays and dates and sets how many orders a day takes; the estimated date skips them and an order for one is refused, also when two arrive at once. Both start empty. Slots within a day stay as FD-06. | `ClosedDatesTests`, `CheckoutConfirmTests`, `V0088` |
 | TD-50 | Each public page has its title, description and address for search engines, the private ones ask not to be indexed, a product carries its structured data, `/sitemap.xml` lists the active products and the browser tests run axe. Server rendering stays with phase 10. | `SitemapTests`, `accessibility.spec.ts` |
 | TD-51 | The overview, the design, the C4 diagrams, the security page, the threat model, the ASVS list, the runbook and the quality documents describe the single .NET backend. G-06, G-14 and G-16 are closed; G-13 stays partly open: the web containers have a writable file system. | `docs/` |
+| FD-07 | The public reads of the catalogue are kept for 15 seconds in each instance, carry an `ETag` and answer 304; a change in the panel empties them. Images already had a long cache; a CDN waits for the deployment. | `CatalogueCache`, `CatalogueCacheTests` |
+| SEC-17 | The base images are pinned by digest in the Dockerfiles, the compose files and the CI, and Dependabot raises them; the service image of the CI workflow is raised by hand. | `Dockerfile`, `docker-compose.yml`, `dependabot.yml` |
 | TD-47 | The payment deadlines and the order limits are changed from the panel, audited; the application account writes only those seven keys, through a view. Delivery is free, so there is no shipping cost to change. | `ShopSettings`, `V0079` |
 | TD-41, FD-03, FD-13 | Every notice is recorded with the change that causes it and sent afterwards by a job, so no request waits for the mail server. | `V0080`, `OutboxDispatcher`, [ADR-0050](../adr/0050-notices-through-an-outbox.md) |
 | TD-42 | Recovery and change of password and verification of the address, by single-use links. G-08 stays open. | `AccountRecoveryTests`, `V0081`, [ADR-0051](../adr/0051-password-recovery-and-email-verification.md) |

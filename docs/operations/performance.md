@@ -62,6 +62,31 @@ The causes, in order of impact:
 3. **A non-sargable predicate and a lookup per cart.** The abandoned carts were selected with `DATEADD(HOUR, hours, LastActivityAt) <= @Now`, which cannot use an index, and valued with a `CROSS APPLY` that searched `CartItems` and `Variants` once per cart. The threshold is now a value (`FU_Carts_AbandonmentCutoff`) compared with `LastActivityAt` through `IX_Carts_LastActivity`, and the value is a set aggregation. The summary only counts them, so it no longer values them.
 4. **Missing indexes** (V0012): the audit log by entity, the reservations that can expire, carts by last activity, token families by expiry, accounts by creation date, webhooks and DDL history by date. `ReturnLines` is looked up by `IDOrderLine` in the sold-lines view while its key starts with `IDReturn`; the benchmark has no returns, so it was not measured and no index was added without evidence.
 
+## Many buyers at once
+
+`npm run load:checkout` sends 200 guests, each with its own address, to browse and then to buy one unit of a few variants at the same moment. It checks that what is left of each variant is exactly what was there minus what was taken, and it fails on any server error. Run it only against a throwaway stack; `docker-compose.load.yml` publishes the API without nginx:
+
+```bash
+export LOAD_EDGE_SECRET="$(openssl rand -hex 32)" SEED_DEMO_DATA=true
+docker compose -p shopcart-load -f docker-compose.yml -f docker-compose.load.yml up -d --build --wait dotnet-api
+npm run load:checkout
+docker compose -p shopcart-load -f docker-compose.yml -f docker-compose.load.yml down -v
+```
+
+Measured on 2 January 2027 on one developer machine, with the database and the API in containers, 200 buyers over 11 variants:
+
+| | Before | After |
+|---|---|---|
+| Orders created | 47 of 200 | 200 of 200 |
+| Failed requests | 153 (`500` and `SERVICE_BUSY`) | 0 |
+| Buying phase | 232 s | 23 s |
+| Reserving the stock, p95 | 195 s | 6 s |
+| Deadlocks | hundreds | 0 |
+
+The cause was not the stock of one variant but the plan of two updates. With small tables SQL Server scanned `Variants` and `Reservations`, asked for update locks on the rows of other carts and the purchases waited for each other in a circle, although the explicit locks were taken in ascending order. Both updates now go to their rows by index, and `CheckoutConfirmTests` holds the rows of another cart to prove that a reservation does not wait for them.
+
+The figures of a single machine do not say what a deployment will bear: the run has to be repeated on staging.
+
 ## What was tried and rejected
 
 A change that cannot be shown to help is not shipped.

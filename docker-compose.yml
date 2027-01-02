@@ -5,7 +5,7 @@ name: shopcart
 
 services:
   db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     # La imagen corre como el usuario no root "mssql"
     environment:
       ACCEPT_EULA: 'Y'
@@ -65,7 +65,7 @@ services:
   # El archivo .owned evita que Docker vuelva a copiar el dueño de la imagen sobre un volumen vacío
   proofs-init:
     # La imagen de la base, que ya está descargada: las de .NET no tienen shell
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     # cspell:ignore FOWNER
     user: '0:0'
     network_mode: none
@@ -134,6 +134,8 @@ services:
       JOB_RECONCILE_HOURS: ${JOB_RECONCILE_HOURS:-}
       CART_CREATIONS_PER_HOUR: ${CART_CREATIONS_PER_HOUR:-}
       CASH_ORDERS_PER_ADDRESS_PER_DAY: ${CASH_ORDERS_PER_ADDRESS_PER_DAY:-}
+      # Segundos que duran las lecturas públicas del catálogo guardadas en la API (FD-07); 0 apaga la caché
+      CATALOGUE_CACHE_SECONDS: ${CATALOGUE_CACHE_SECONDS:-}
       DB_HOST: db
       DB_PORT: 1433
       DB_NAME: ${DB_NAME:-ShopCart}

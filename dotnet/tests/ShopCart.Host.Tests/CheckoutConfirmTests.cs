@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.SqlClient;
 using ShopCart.Cart.Domain;
 using Shouldly;
 
@@ -727,6 +728,30 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
             ["deliveryNotes"] = notes,
             ["deliveryDate"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         }.ToJsonString();
+
+    [Fact]
+    public async Task Reserving_does_not_wait_for_the_rows_of_other_carts()
+    {
+        var other = await VariantAsync(stock: 10);
+        var mine = await VariantAsync(stock: 10);
+        var neighbour = await CustomerAsync(null, (other, 1));
+        var held = await StartAsync(neighbour.User);
+        var shopper = await CustomerAsync(null, (mine, 1));
+        await using var connection = new SqlConnection(new SqlConnectionStringBuilder(database.ConnectionString) { Pooling = false }.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        // Otra compra a medio camino: tiene bloqueadas su variante y su reserva
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using var take = new SqlCommand($"""
+            SELECT IDVariant FROM dbo.Variants WITH (UPDLOCK, ROWLOCK) WHERE IDVariant = {other};
+            SELECT IDReservation FROM dbo.Reservations WITH (UPDLOCK, ROWLOCK) WHERE IDReservation = {held};
+            """, connection, transaction);
+        await take.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        var reserving = StartAsync(shopper.User);
+
+        (await Task.WhenAny(reserving, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken))).ShouldBe(reserving);
+        await reserving;
+    }
 
     private Task<ApiWriteResponse> ConfirmAsync(int user, string body, string? key = null) =>
         ApiClient.SendAsync(database, HttpMethod.Post, ConfirmPath, TestTokens.Sign("Customer", Number(user)), body, key ?? Key());
