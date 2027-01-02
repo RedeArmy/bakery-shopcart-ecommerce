@@ -467,7 +467,7 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
 
         Refused(await ConfirmAsync(late.User, Body(await StartAsync(late.User), "Pickup", _cash, null, date: last.AddDays(1))),
             HttpStatusCode.UnprocessableEntity, "DELIVERY_DATE_TOO_FAR", "The requested delivery date is further ahead than orders are taken.");
-        var accepted = await ConfirmAsync(onTime.User, Body(await StartAsync(onTime.User), "Pickup", _cash, null, date: last));
+        var accepted = await ConfirmAsync(onTime.User, Body(await StartAsync(onTime.User), "Pickup", _deposit, null, date: last));
 
         accepted.Status.ShouldBe(HttpStatusCode.Created);
         (await IdAsync($"SELECT COUNT(*) AS Id FROM dbo.Orders WHERE IDUser = {late.User}")).ShouldBe(0);
@@ -475,6 +475,49 @@ public sealed class CheckoutConfirmTests(ShopCartDatabaseFixture database) : ICl
             database, $"{MethodsPath}?fulfilment=Pickup&deliveryDate={last.AddDays(1):yyyy-MM-dd}", TestTokens.Sign("Customer", Number(late.User)));
         offer.Body!["deliveryDateAllowed"]!.GetValue<bool>().ShouldBeFalse();
         offer.Body["methods"]!.AsArray().ShouldAllBe(method => method!["reason"]!.GetValue<string>() == "DELIVERY_DATE_TOO_FAR");
+    }
+
+    [Fact]
+    public async Task A_cash_order_is_taken_only_for_a_near_date()
+    {
+        var variant = await VariantAsync(10);
+        var last = DeliveryWindow.LocalDay(DateTime.UtcNow).AddDays(15);
+        var late = await CustomerAsync(null, (variant, 1));
+        var onTime = await CustomerAsync(null, (variant, 1));
+        var reservation = await StartAsync(late.User);
+
+        Refused(await ConfirmAsync(late.User, Body(reservation, "Pickup", _cash, null, date: last.AddDays(1))),
+            HttpStatusCode.UnprocessableEntity, "CASH_DATE_TOO_FAR", "The delivery date is too far ahead to pay in cash.");
+        (await ConfirmAsync(onTime.User, Body(await StartAsync(onTime.User), "Pickup", _cash, null, date: last))).Status.ShouldBe(HttpStatusCode.Created);
+        // La misma fecha se acepta pagando por depósito
+        (await ConfirmAsync(late.User, Body(reservation, "Pickup", _deposit, null, date: last.AddDays(1)))).Status.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task The_unpaid_cash_orders_of_a_person_hold_a_limited_number_of_units()
+    {
+        var variant = await VariantAsync(60);
+        var customer = await CustomerAsync(null, (variant, 19));
+        (await CashOrderAsync(customer.User)).Status.ShouldBe(HttpStatusCode.Created);
+        await NewCartAsync(customer.User, variant);
+        // Con la unidad número 20 todavía cabe
+        (await CashOrderAsync(customer.User)).Status.ShouldBe(HttpStatusCode.Created);
+
+        var guest = await CustomerAsync(null, (variant, 1));
+        await database.ExecuteAsync(
+            $"UPDATE dbo.Users SET IsGuest = 1, Email = (SELECT Email FROM dbo.Users WHERE IDUser = {customer.User}) WHERE IDUser = {guest.User}");
+        await database.ExecuteAsync($"UPDATE dbo.Configuration SET SettingValue = N'100' WHERE SettingKey = N'MaxOpenCashOrders'");
+        try
+        {
+            var reservation = await StartAsync(guest.User);
+            Refused(await ConfirmAsync(guest.User, Body(reservation, "Pickup", _cash, null)),
+                HttpStatusCode.UnprocessableEntity, "CASH_UNITS_LIMIT", "The unpaid cash orders would hold more units than allowed.");
+            (await ConfirmAsync(guest.User, Body(reservation, "Pickup", _deposit, null))).Status.ShouldBe(HttpStatusCode.Created);
+        }
+        finally
+        {
+            await database.ExecuteAsync($"UPDATE dbo.Configuration SET SettingValue = N'2' WHERE SettingKey = N'MaxOpenCashOrders'");
+        }
     }
 
     [Fact]

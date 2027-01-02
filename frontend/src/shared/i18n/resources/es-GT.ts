@@ -472,6 +472,8 @@ export const esGT = {
       maxDepositAttempts: 'Intentos de depósito',
       maxDeliveryDaysAhead: 'Días de anticipación como máximo',
       maxOpenCashOrders: 'Pedidos en efectivo sin pagar por persona',
+      maxCashOrderUnits: 'Unidades en efectivo sin pagar por persona',
+      maxCashDaysAhead: 'Días de anticipación al pagar en efectivo',
     },
     validation: {
       range: 'El número está fuera del rango permitido.',
@@ -1667,6 +1669,10 @@ export const esGT = {
       DELIVERY_DATE_TOO_FAR: 'Todavía no tomamos pedidos para esa fecha. Elija una más cercana.',
       CASH_ORDERS_LIMIT:
         'Hay demasiados pedidos en efectivo por pagar. Pague o cancele uno, o elija otra forma de pago.',
+      CASH_UNITS_LIMIT:
+        'Son demasiadas unidades para pagar en efectivo. Reduzca el pedido o elija otra forma de pago.',
+      CASH_DATE_TOO_FAR:
+        'Esa fecha está muy lejos para pagar en efectivo. Elija una más cercana u otra forma de pago.',
       PAYMENT_METHOD_UNAVAILABLE: 'Ese método de pago no está disponible.',
       PAYMENT_METHOD_TITLE_IN_USE: 'Ya hay un método de pago activo con ese nombre.',
       PAYMENT_PROVIDER_UNAVAILABLE:

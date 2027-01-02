@@ -24,6 +24,8 @@ const settings = {
   maxDepositAttempts: 3,
   maxDeliveryDaysAhead: 60,
   maxOpenCashOrders: 2,
+  maxCashOrderUnits: 20,
+  maxCashDaysAhead: 15,
 };
 
 describe('the shop settings', () => {

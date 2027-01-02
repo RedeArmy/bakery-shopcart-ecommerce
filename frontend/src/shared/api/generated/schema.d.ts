@@ -1847,6 +1847,8 @@ export interface components {
             maxDepositAttempts: number;
             maxDeliveryDaysAhead: number;
             maxOpenCashOrders: number;
+            maxCashOrderUnits: number;
+            maxCashDaysAhead: number;
         };
         /** @description The report of `report-uri`, an object with a `csp-report` member. The fields are those of the CSP specification; only the directive, the blocked address, the document address, the disposition and the source file are read. */
         CspReport: {

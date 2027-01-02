@@ -18,6 +18,8 @@ const FIELDS: readonly (keyof SettingsValues)[] = [
   'maxDepositAttempts',
   'maxDeliveryDaysAhead',
   'maxOpenCashOrders',
+  'maxCashOrderUnits',
+  'maxCashDaysAhead',
 ];
 
 const valuesOf = (settings: ShopSettings): SettingsValues =>
