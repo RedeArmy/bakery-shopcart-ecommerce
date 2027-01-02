@@ -231,6 +231,7 @@
     "UPDLOCK",
     "READPAST",
     "ROWLOCK",
+    "FORCESEEK",
     "getapplock",
     "releaseapplock",
     "APPLOCK",
