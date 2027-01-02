@@ -288,6 +288,7 @@ describe('register page', () => {
   it('validates every field in Spanish before sending anything', async () => {
     const { calls } = installFakeApi({});
     renderApp('/register');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Crear cuenta' }));
     expect(await screen.findByText('Escriba su nombre.')).toBeDefined();
     expect(screen.getByText('Escriba su correo electrónico.')).toBeDefined();
@@ -311,12 +312,14 @@ describe('register page', () => {
     await userEvent.type(await screen.findByLabelText('Nombre completo'), 'Bea Díaz');
     await userEvent.type(screen.getByLabelText('Correo electrónico'), 'bea@shopcart.test');
     await userEvent.type(screen.getByLabelText(/Contraseña/), 'a long password');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/');
     });
     expect(calls.find((call) => call.path === '/api/v1/auth/register')?.body).toEqual({
+      termsVersion: '2027-01-01',
       email: 'bea@shopcart.test',
       password: 'a long password',
       fullName: 'Bea Díaz',
@@ -330,6 +333,7 @@ describe('register page', () => {
     await userEvent.type(await screen.findByLabelText('Nombre completo'), 'Bea');
     await userEvent.type(screen.getByLabelText('Correo electrónico'), 'bea@shopcart.test');
     await userEvent.type(screen.getByLabelText(/Contraseña/), 'a long password');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
 
     const message = await screen.findByText('Ya existe una cuenta con ese correo.');
@@ -342,6 +346,7 @@ describe('register page', () => {
     await userEvent.type(await screen.findByLabelText('Nombre completo'), 'Bea');
     await userEvent.type(screen.getByLabelText('Correo electrónico'), 'bea@shopcart.test');
     await userEvent.type(screen.getByLabelText(/Contraseña/), 'a long password');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
 
     const message = await screen.findByText(/apareció en una filtración/);

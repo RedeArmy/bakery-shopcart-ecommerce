@@ -69,7 +69,7 @@ public sealed class BreachedPasswordTests(ShopCartDatabaseFixture database) : IC
         using var client = checking.CreateClient();
         var email = $"filtrada-{Guid.NewGuid():N}@registro.test";
 
-        var reply = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = Password, fullName = "Ana López" });
+        var reply = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = Password, fullName = "Ana López", termsVersion = ShopCart.SharedKernel.Policies.Version });
 
         return (reply.StatusCode, await reply.Content.ReadAsStringAsync(), email, service, log);
     }

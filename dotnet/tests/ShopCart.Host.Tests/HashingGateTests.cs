@@ -77,7 +77,7 @@ public sealed class HashingGateTests(ShopCartDatabaseFixture database) : IClassF
         {
             ("/api/v1/auth/login", $$"""{"email":"{{email}}","password":"una-clave-larga"}"""),
             ("/api/v1/auth/login", """{"email":"nadie@cupo.test","password":"una-clave-larga"}"""),
-            ("/api/v1/auth/register", """{"email":"nueva@cupo.test","password":"una-clave-larga","fullName":"Ana López"}"""),
+            ("/api/v1/auth/register", """{"email":"nueva@cupo.test","password":"una-clave-larga","fullName":"Ana López","termsVersion":"2027-01-01"}"""),
         })
         {
             using var content = new StringContent(body, Encoding.UTF8, "application/json");

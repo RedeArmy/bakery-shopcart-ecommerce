@@ -25,6 +25,7 @@ public sealed class RegisterUserTests(ShopCartDatabaseFixture database) : IClass
         ["email"] = email,
         ["password"] = Password,
         ["fullName"] = "  Ana López  ",
+        ["termsVersion"] = ShopCart.SharedKernel.Policies.Version,
     };
 
     private Task<ApiWriteResponse> RegisterAsync(string body) => ApiClient.SendAsync(database, HttpMethod.Post, Path, json: body);
@@ -62,6 +63,36 @@ public sealed class RegisterUserTests(ShopCartDatabaseFixture database) : IClass
         row["IsActive"].ShouldBe(true);
         row["IsGuest"].ShouldBe(false);
         ((string)row["PasswordHash"]!).ShouldStartWith("$argon2id$v=19$m=19456,t=2,p=1$");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2020-01-01")]
+    public async Task Registering_without_accepting_the_current_terms_is_refused(string? version)
+    {
+        var email = NewEmail();
+        var body = Valid(email);
+        body["termsVersion"] = version;
+
+        var reply = await RegisterAsync(body.ToJsonString());
+
+        reply.Status.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        Code(reply).ShouldBe("TERMS_NOT_ACCEPTED");
+        (await RowsAsync(email)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_accepted_version_is_kept_with_the_account()
+    {
+        var email = NewEmail();
+
+        var reply = await RegisterAsync(Valid(email).ToJsonString());
+
+        var user = reply.Body!["idUser"]!.GetValue<int>();
+        var row = (await database.QueryAsync($"SELECT * FROM dbo.PolicyAcceptances WHERE IDUser = {user}")).ShouldHaveSingleItem();
+        row["Version"].ShouldBe(ShopCart.SharedKernel.Policies.Version);
+        row["IDOrder"].ShouldBeNull();
+        (await database.AsApplicationAsync($"DELETE FROM dbo.PolicyAcceptances WHERE IDUser = {user}")).ShouldNotBeNull();
     }
 
     // V0033: el INSERT sobre la tabla se retiró y la vista solo admite clientes, así que la base rechaza lo que el código nunca envía

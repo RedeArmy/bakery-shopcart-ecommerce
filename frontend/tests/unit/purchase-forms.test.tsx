@@ -202,6 +202,7 @@ describe('the deposit and the reservation', () => {
       expect(reserve.disabled).toBe(false);
     });
     await user.click(reserve);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await user.click(await screen.findByRole('button', { name: 'Confirmar pedido' }));
 
     expect(

@@ -129,6 +129,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0083 | `V0083__add_videos_to_the_product_media.sql` | Videos among the product media | Schema, additive | Low | Draft |
 | V0084 | `V0084__purge_idle_guest_accounts.sql` | Purge idle guest accounts | Schema, security | Medium | Draft |
 | V0085 | `V0085__let_a_customer_erase_the_account.sql` | Let a customer erase the account | Security | Medium | Draft |
+| V0086 | `V0086__record_the_accepted_terms.sql` | Record the accepted terms | Schema, security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -1677,6 +1678,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Drop the view |
 | Tests | `PersonalDataTests` |
 
+### V0086: Record the accepted terms
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0086__record_the_accepted_terms.sql` |
+| SHA-256 | `d3fb3e107319a7bb0b86c786d3be2c6f1b2606e1dd7698021d258511365baa0b` |
+| Description | Which version of the terms each person accepted, and when (TD-44) |
+| Objects created, altered or dropped | Creates `PolicyAcceptances` with its indexes and grants `SELECT, INSERT` on it |
+| Key rules | The application account cannot change or delete an acceptance |
+| Depends on | `V0085` |
+| Data migration | None: earlier accounts and orders have none |
+| Online impact | A new table |
+| Compatibility | Additive |
+| Rollback | Drop the table |
+| Tests | `RegisterUserTests`, `CheckoutConfirmTests` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1800,3 +1817,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 1 January 2027 | V0083 added: videos among the product media | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0084 added: purge idle guest accounts | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0085 added: let a customer erase the account | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0086 added: record the accepted terms | Eder Yafeth Garcia Quiroa |

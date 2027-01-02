@@ -1884,6 +1884,8 @@ export interface components {
         MoneyText: string;
         Id: number;
         RegisterRequest: {
+            /** @description The version of the terms the person accepted; it must be the current one. */
+            termsVersion: string;
             /** Format: email */
             email: string;
             password: string;
@@ -2235,6 +2237,8 @@ export interface components {
             expiresAt: string;
         };
         ConfirmRequest: {
+            /** @description The version of the terms the person accepted; it must be the current one. */
+            termsVersion: string;
             idReservation: components["schemas"]["Id"];
             /**
              * @default Delivery
@@ -2959,6 +2963,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
         };
     };

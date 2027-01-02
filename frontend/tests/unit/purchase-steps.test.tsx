@@ -94,12 +94,14 @@ describe('the purchase steps of the checkout', () => {
       expect(reserve.disabled).toBe(false);
     });
     await user.click(reserve);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await user.click(await screen.findByRole('button', { name: 'Confirmar pedido' }));
 
     expect(await screen.findByRole('heading', { name: 'Pedido PED-2026-000007' })).toBeDefined();
     const confirm = calls.find((call) => call.path === '/api/v1/checkout/confirm');
     // No viaja ninguna fecha: la define el sistema
     expect(confirm?.body).toEqual({
+      termsVersion: '2027-01-01',
       idReservation: 41,
       idPaymentMethod: 2,
       fulfilmentType: 'Delivery',
@@ -196,6 +198,7 @@ describe('the purchase steps of the checkout', () => {
       expect(reserve.disabled).toBe(false);
     });
     await user.click(reserve);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await user.click(await screen.findByRole('button', { name: 'Confirmar pedido' }));
 
     await waitFor(() => {
@@ -284,11 +287,13 @@ describe('pickup at a branch', () => {
       expect(reserve.disabled).toBe(false);
     });
     await user.click(reserve);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await user.click(await screen.findByRole('button', { name: 'Confirmar pedido' }));
 
     await screen.findByRole('heading', { name: 'Pedido PED-2026-000008' });
     const confirm = calls.find((call) => call.path === '/api/v1/checkout/confirm');
     expect(confirm?.body).toEqual({
+      termsVersion: '2027-01-01',
       idReservation: 41,
       idPaymentMethod: 2,
       fulfilmentType: 'Pickup',
@@ -378,6 +383,7 @@ describe('pickup at a branch', () => {
       expect(reserve.disabled).toBe(false);
     });
     await user.click(reserve);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await user.click(await screen.findByRole('button', { name: 'Confirmar pedido' }));
 
     await screen.findByRole('heading', { name: 'Pedido PED-2026-000009' });
@@ -470,11 +476,13 @@ describe('the payment method', () => {
       expect(reserve.disabled).toBe(false);
     });
     await user.click(reserve);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Acepto/ }));
     await user.click(await screen.findByRole('button', { name: 'Confirmar pedido' }));
 
     await screen.findByRole('heading', { name: 'Pedido PED-2026-000008' });
     const confirm = calls.find((call) => call.path === '/api/v1/checkout/confirm');
     expect(confirm?.body).toEqual({
+      termsVersion: '2027-01-01',
       idReservation: 41,
       idPaymentMethod: 3,
       fulfilmentType: 'Pickup',

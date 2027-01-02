@@ -105,7 +105,7 @@ public sealed class PersonalDataTests(ShopCartDatabaseFixture database) : IClass
         ApiClient.SendAsync(database, HttpMethod.Post, ErasurePath, token, new JsonObject { ["password"] = password }.ToJsonString());
 
     private Task<ApiWriteResponse> RegisterAsync(string email) => ApiClient.SendAsync(database, HttpMethod.Post, "/api/v1/auth/register",
-        json: new JsonObject { ["email"] = email, ["password"] = Password, ["fullName"] = "Ana López", ["phone"] = "55550000" }.ToJsonString());
+        json: new JsonObject { ["email"] = email, ["password"] = Password, ["fullName"] = "Ana López", ["phone"] = "55550000", ["termsVersion"] = ShopCart.SharedKernel.Policies.Version }.ToJsonString());
 
     private async Task<(int User, string Email, string Token)> CustomerAsync()
     {

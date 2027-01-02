@@ -31,7 +31,13 @@ const newPassword = z
   .min(10, { error: 'auth.validation.passwordShort' })
   .max(128, { error: 'auth.validation.passwordLong' });
 
-export const registerSchema = z.object({ fullName, email, phone, password: newPassword });
+export const registerSchema = z.object({
+  fullName,
+  email,
+  phone,
+  password: newPassword,
+  acceptTerms: z.boolean().refine((accepted) => accepted, { error: 'legal.required' }),
+});
 
 export const forgotSchema = z.object({ email });
 export const resetSchema = z.object({ password: newPassword });

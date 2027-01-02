@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { TERMS_VERSION } from '../../../shared/legal/version';
 import { useRef } from 'react';
 import { ApiError, api, unwrap } from '../../../shared/api';
 import type { components } from '../../../shared/api/generated/schema';
@@ -153,6 +154,8 @@ export function useConfirmOrder() {
             body: {
               idReservation: input.idReservation,
               idPaymentMethod: input.idPaymentMethod,
+              // Sin marcar la casilla no se puede confirmar
+              termsVersion: TERMS_VERSION,
               fulfilmentType: input.fulfilment.type,
               idAddress: input.fulfilment.type === 'Delivery' ? input.fulfilment.idAddress : null,
               idBranch: input.fulfilment.type === 'Pickup' ? input.fulfilment.idBranch : null,

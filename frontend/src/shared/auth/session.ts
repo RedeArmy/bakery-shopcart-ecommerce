@@ -1,6 +1,7 @@
 import type { components } from '../api/generated/schema';
 import { createApiClient } from '../api/client';
 import { unwrap } from '../api/result';
+import { TERMS_VERSION } from '../legal/version';
 import { createLocalStorageHint, createSessionStore } from './session-store';
 import type { SessionHint, SessionStore, SessionUser } from './session-store';
 
@@ -201,7 +202,7 @@ export function createAuth(options: AuthOptions = {}) {
     async register(input: RegisterInput): Promise<SessionUser> {
       unwrap(
         await plain.POST('/api/v1/auth/register', {
-          body: { ...input, phone: input.phone ?? null },
+          body: { ...input, phone: input.phone ?? null, termsVersion: TERMS_VERSION },
         }),
       );
       const opened = await login(input.email, input.password);

@@ -391,6 +391,9 @@ export const esGT = {
   legal: {
     version: 'Versión {{version}}',
     unknown: 'Esa página no existe. Volver al inicio.',
+    accept: 'Acepto los términos y las políticas de la tienda',
+    read: 'Leer los términos',
+    required: 'Debe aceptar los términos para continuar.',
     links: {
       terms: 'Términos',
       privacy: 'Privacidad',
@@ -1617,6 +1620,7 @@ export const esGT = {
     network: 'No hay conexión con el servidor. Revise su internet e intente de nuevo.',
     codes: {
       VALIDATION_ERROR: 'Revise los datos del formulario.',
+      TERMS_NOT_ACCEPTED: 'Los términos cambiaron. Recargue la página y acéptelos de nuevo.',
       ACCOUNT_HAS_OPEN_ORDERS:
         'Tiene un pedido o un reembolso en curso. Podrá eliminar la cuenta cuando termine.',
       INVALID_JSON: 'La solicitud no se pudo leer. Intente de nuevo.',
