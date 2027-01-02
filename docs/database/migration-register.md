@@ -130,6 +130,7 @@ Environment states used in the register: **Verified** (run and checked), **Pendi
 | V0084 | `V0084__purge_idle_guest_accounts.sql` | Purge idle guest accounts | Schema, security | Medium | Draft |
 | V0085 | `V0085__let_a_customer_erase_the_account.sql` | Let a customer erase the account | Security | Medium | Draft |
 | V0086 | `V0086__record_the_accepted_terms.sql` | Record the accepted terms | Schema, security | Low | Draft |
+| V0087 | `V0087__let_the_administrator_limit_cash_orders.sql` | Let the administrator limit cash orders | Schema, security | Low | Draft |
 
 Risk is the impact of a defect in the migration, not of running it: all nine run on an empty database, take no meaningful locks and move no data. **High** marks the migrations that protect money (V0007) or that can block legitimate writes if wrong (V0009).
 
@@ -999,6 +1000,7 @@ Seeds are idempotent `MERGE` scripts applied after the migrations. They are regi
 | S0005 | `S0005__seed_configuration.sql` | `ce601ebc5c4408123eb17a1821b75e9c2bb4bedeb1a26b23a419858a6fdf18b9` | Twelve business settings with their defaults (reservation minutes, deposit hours, shipping cost, VAT rate and others) | Inserts only missing keys and never overwrites a tuned value |
 | S0006 | `S0006__seed_retention_configuration.sql` | `4381bd06a18054df61f5f34f6054289dcb4370800b67e36e4a055cdace7c39df` | Five retention settings: refresh token families 30 days, webhooks 90, guest carts 30, released or expired reservations 90 and DDL history 365 | Inserts only missing keys and never overwrites a value an administrator changed |
 | S0007 | `S0007__seed_payment_methods.sql` | `ddfa86ed8c8dd9c2f659a3b8d535fdac7c8ceb20a798fb386c23df34be476440` | The kind and the texts of the card and the deposit, and the cash method for pickups | Only fills what is missing and never overwrites a text or a setting an administrator changed |
+| S0008 | `S0008__seed_cash_limits.sql` | `39d4e8d44736f56841a98c75c5ce040e7711cafcf2b37bfc145a0e6065a26089` | Units and days ahead that a cash order is limited to | Inserts only missing keys and never overwrites a tuned value |
 
 Tests: `Test_Seeds` compares every table with the expected rows and checks that Cancelled and Returned orders have no way out, that a dispatched order cannot be cancelled and that a payment under review cannot expire.
 
@@ -1694,6 +1696,22 @@ Tests: `Test_Seeds` compares every table with the expected rows and checks that 
 | Rollback | Drop the table |
 | Tests | `RegisterUserTests`, `CheckoutConfirmTests` |
 
+### V0087: Let the administrator limit cash orders
+
+| Field | Value |
+|---|---|
+| File | `db/migrations/V0087__let_the_administrator_limit_cash_orders.sql` |
+| SHA-256 | `070e170b8aec269b137fbabc2a6d06e71658878dadef1f309e59cfb04e638818` |
+| Description | The two limits of a cash order can be changed from the panel (SEC-18) |
+| Objects created, altered or dropped | Alters `VW_ShopSettings` to show `MaxCashOrderUnits` and `MaxCashDaysAhead` |
+| Key rules | The permissions of the view do not change |
+| Depends on | `V0079` |
+| Data migration | None: the seed `S0008` adds the two settings |
+| Online impact | A view is replaced |
+| Compatibility | Additive |
+| Rollback | Recreate the view with the seven keys of `V0079` |
+| Tests | `ShopSettingsTests`, `CheckoutConfirmTests` |
+
 ## 6. Verification evidence
 
 | Check | Command | Result on 30 October 2026 |
@@ -1818,3 +1836,4 @@ Programmable objects and seeds: a change to an `R####` object needs only the ver
 | 1 January 2027 | V0084 added: purge idle guest accounts | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0085 added: let a customer erase the account | Eder Yafeth Garcia Quiroa |
 | 1 January 2027 | V0086 added: record the accepted terms | Eder Yafeth Garcia Quiroa |
+| 1 January 2027 | V0087 and S0008 added: limits of the cash orders | Eder Yafeth Garcia Quiroa |
