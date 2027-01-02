@@ -4,7 +4,7 @@ ShopCart is the shop of a bakery: catalogue, cart, coupons, checkout with a 15-m
 
 ## Shape
 
-A React single-page application, an nginx edge, two backends and one SQL Server. The backend is moving from Express with stored procedures to .NET 10 with EF Core ([ADR-0032](../adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)); [STATUS](../progress/STATUS.md) says what each one serves today. Both are modular monoliths ([ADR-0001](../adr/0001-modular-monolith-with-vertical-slices.md), [ADR-0033](../adr/0033-dotnet-backend-architecture.md)).
+A React single-page application, an nginx edge, one backend in .NET 10 with EF Core and one SQL Server. The backend was moved from Express and stored procedures ([ADR-0032](../adr/0032-move-the-backend-to-dotnet-and-out-of-the-database.md)) and is a modular monolith with vertical slices ([ADR-0001](../adr/0001-modular-monolith-with-vertical-slices.md), [ADR-0033](../adr/0033-dotnet-backend-architecture.md)); [STATUS](../progress/STATUS.md) says where the project stands.
 
 ## Business concerns and their mechanism
 
@@ -13,7 +13,7 @@ A React single-page application, an nginx edge, two backends and one SQL Server.
 | Never oversell the last unit | Locks on the stock rows in ascending order, plus `CHECK (ReservedStock <= OnHandStock)` |
 | Respect the price the customer saw | Snapshot in `OrderLines` plus immutability triggers |
 | No duplicate orders or charges | `Idempotency-Key` plus `UNIQUE` indexes; one open attempt and one approved payment per order; deduplicated webhooks |
-| Sales and abandoned carts without manual reports | Views and table-valued functions |
+| Sales and abandoned carts without manual reports | Views of the database and queries of the API |
 | Traceability of changes | `AuditLog` written in the same transaction as the change, immutable |
 | Inventory traceability | Ledger with resulting balance and a reconciliation view |
 | Money that always adds up | Append-only money ledger, `VW_Reconciliation_Amounts` checked daily |

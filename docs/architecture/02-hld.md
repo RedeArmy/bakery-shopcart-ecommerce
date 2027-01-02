@@ -6,16 +6,13 @@
 flowchart LR
   B[Browser<br/>React 18 + TS] -->|HTTPS| N[nginx<br/>routing, limit_req]
   N --> F[static files]
-  N -->|migrated routes and webhooks| D[dotnet-api<br/>ASP.NET Core]
-  N -->|the rest of /api| E[backend<br/>Express]
+  N -->|/api, /webhooks, /health, /sitemap.xml| D[dotnet-api<br/>ASP.NET Core]
   D -->|EF Core and SQL| DB[(SQL Server 2022)]
-  E -->|typed procedures| DB
   D --> V[(Private volume<br/>payment proofs)]
-  E -->|sweeps orphans| V
   M[db-migrate<br/>runner V/R/S] --> DB
 ```
 
-Jobs run inside the two API processes; `sp_getapplock` makes each one single-instance when there are several replicas. The card is offered only when the deployment turns it on ([ADR-0042](../adr/0042-card-payments-behind-a-switch-and-a-provider-port.md)).
+Jobs run inside the API process; `sp_getapplock` makes each one single-instance when there are several replicas. The card is offered only when the deployment turns it on ([ADR-0042](../adr/0042-card-payments-behind-a-switch-and-a-provider-port.md)).
 
 ## Checkout: confirmation and method choice
 
@@ -94,16 +91,16 @@ sequenceDiagram
 
 ## Architecture decisions behind the design
 
-1. The database is the authority for critical rules; the backend validates first for good messages (ADR-0002).
+1. The business rules are in the backend; the database keeps the invariants with constraints, triggers and grants, and holds no logic (ADR-0032, which supersedes ADR-0002).
 2. A reservation is an expiring counter; the conditional `UPDATE` is the cheapest way to avoid overselling (ADR-0007).
 3. Idempotency in two levels (ADR-0004).
 4. Order snapshots protected by immutability triggers (SKU, name, attributes, price, discount, VAT).
-5. The audit entry is written by the procedure inside the same transaction.
+5. The audit entry is written by the slice inside the same transaction as the change.
 6. The API is stateless; the only stateful pieces are the jobs, protected by `sp_getapplock`.
 7. Table access is enforced by the engine: the application account reads and writes only through two roles with per-table grants, and cannot change the schema (ADR-0032).
 8. Versioning is verifiable: every migration and object has a version, a checksum and a record (ADR-0012).
 9. The server never charges a card (ADR-0005).
-10. Money is calculated in integers inside the database; the frontend and backend do not calculate amounts (ADR-0019).
+10. Money is calculated once, in integers, by the pricing kernel of the backend; the frontend does not calculate amounts (ADR-0019, ADR-0032).
 
 ## Alternatives rejected
 

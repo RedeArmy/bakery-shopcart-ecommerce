@@ -11,7 +11,7 @@ This page is the summary of the controls. For each critical flow, what is still 
 
 ## Authorisation and tenant isolation
 
-- Roles: Customer, Operator, Administrator. Role checks run in the pipeline of each backend and ownership is part of the query that reads or locks the resource.
+- Roles: Customer, Operator, Administrator. Role checks run in the pipeline of the backend and ownership is part of the query that reads or locks the resource.
 - The `IDUser` always comes from the verified token, never from the body, query or URL.
 - A resource that belongs to another customer answers **404**, including payment proofs, so existence is not leaked. 401 means a missing or expired token; 403 means an insufficient role.
 - IDOR tests: customer A requests an order, cart, address or proof of customer B and must never get 200.
@@ -22,11 +22,11 @@ Security headers, an enforced content security policy ([ADR-0041](../adr/0041-co
 
 ## Input validation and SQL injection
 
-Every boundary validates its input. SQL takes typed parameters only, from EF Core or `executeProcedure`; nothing is concatenated. The application login executes the procedures and reads or writes only what a migration grants to `shopcart_reader` and `shopcart_writer`.
+Every boundary validates its input. SQL takes typed parameters only, from EF Core; nothing is concatenated. The application login reads or writes only what a migration grants to `shopcart_reader` and `shopcart_writer`.
 
 ## Secrets
 
-Secrets live only in environment variables. `.env.example` has no real values and `gitleaks` runs in CI. The Recurrente keys never appear in logs or responses; Both backends redact the Recurrente keys and signature, tokens and passwords ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)).
+Secrets live only in environment variables. `.env.example` has no real values and `gitleaks` runs in CI. The Recurrente keys never appear in logs or responses; the backend redacts the Recurrente keys and signature, tokens and passwords ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)).
 
 ## Payment proof uploads
 

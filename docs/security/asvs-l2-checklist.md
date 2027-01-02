@@ -26,19 +26,19 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | V9 Self-contained tokens | 3 | 1 | 0 | 0 |
 | V10 OAuth and OIDC | 0 | 0 | 0 | 1 |
 | V11 Cryptography | 3 | 0 | 0 | 0 |
-| V12 Secure communication | 1 | 0 | 2 | 0 |
+| V12 Secure communication | 2 | 0 | 1 | 0 |
 | V13 Configuration | 4 | 0 | 0 | 0 |
-| V14 Data protection | 2 | 1 | 1 | 0 |
+| V14 Data protection | 3 | 1 | 0 | 0 |
 | V15 Secure coding and architecture | 3 | 1 | 0 | 0 |
-| V16 Logging and error handling | 1 | 2 | 2 | 0 |
+| V16 Logging and error handling | 2 | 1 | 2 | 0 |
 | V17 WebRTC | 0 | 0 | 0 | 1 |
-| **Total** | **48** | **7** | **5** | **2** |
+| **Total** | **51** | **6** | **3** | **2** |
 
 ## V1 · Encoding and sanitisation
 
 | Theme | Status | Evidence |
 |---|---|---|
-| SQL is never built from user input | Met | Typed parameters in stored procedures and EF Core interpolated parameters; the application login cannot run dynamic SQL |
+| SQL is never built from user input | Met | EF Core interpolated parameters; the application login cannot run dynamic SQL |
 | Output is encoded for the place it lands | Met | React escapes by default and the code has no `dangerouslySetInnerHTML` or `innerHTML` |
 | The API returns JSON with the right content type, never HTML built from input | Met | Contract tests against the OpenAPI document |
 
@@ -46,7 +46,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 
 | Theme | Status | Evidence |
 |---|---|---|
-| Every input is validated at the boundary, on the server | Met | Zod in Express, validators per slice in .NET; the OpenAPI contract tests |
+| Every input is validated at the boundary, on the server | Met | Validators per slice; the OpenAPI contract tests |
 | Business rules are enforced on the server and cannot be skipped by order of calls | Met | Order and payment state machines with transitions stored as data and enforced by foreign keys |
 | Limits on quantities, amounts and sizes | Met | `CHECK` constraints, body limit of 6 MB at nginx, 5 MB per proof |
 | Race conditions and double submission are handled | Met | Idempotency keys, unique indexes, conditional stock updates, the concurrency test of 50 simultaneous requests |
@@ -82,7 +82,7 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 
 | Theme | Status | Evidence |
 |---|---|---|
-| Passwords are stored with a memory-hard hash and a unique salt | Met | Argon2id, PHC format, the old Express hashes still verify |
+| Passwords are stored with a memory-hard hash and a unique salt | Met | Argon2id, PHC format, the hashes of the previous backend still verify |
 | Brute force is slowed and bounded | Met | Lockout in the database (5 failures, waits of 2 to 60 minutes) plus edge and application limits |
 | Credential recovery and registration do not reveal accounts | Partial | Sign-in answers the same for an unknown email; registration answers 409 for an existing one (G-08) |
 | Password policy and breached-password check | Met | Registration asks for 10 to 128 characters and refuses passwords found in breaches (ADR-0040); it accepts them if the service is down |
@@ -127,16 +127,16 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 | Theme | Status | Evidence |
 |---|---|---|
 | Approved algorithms only | Met | Argon2id, HMAC-SHA256, SHA-256 |
-| Secrets come from the environment and have enough length | Met | Both backends refuse to start with an access secret shorter than the minimum, and the .NET backend does the same for the refresh pepper |
-| Comparisons of secrets are constant time | Met | Password verification and the webhook design use constant-time comparison |
+| Secrets come from the environment and have enough length | Met | The backend refuses to start with an access secret or a refresh pepper shorter than the minimum |
+| Comparisons of secrets are constant time | Met | Password verification and the webhook signature use constant-time comparison |
 
 ## V12 · Secure communication
 
 | Theme | Status | Evidence |
 |---|---|---|
-| TLS on every external connection | Open | TLS ends outside this repository; nothing here proves it (G-06) |
-| HSTS | Open | Not set (G-06) |
-| Proxy headers cannot be forged | Met | nginx replaces `X-Forwarded-For`; both backends trust one hop |
+| TLS on every external connection | Open | TLS ends outside this repository; nothing here proves it |
+| HSTS | Met | Sent over HTTPS by nginx, by the API and by the static host of the deployment (`nginx.conf`, `vercel.json`) |
+| Proxy headers cannot be forged | Met | nginx replaces `X-Forwarded-For`; the backend trusts one hop |
 
 ## V13 · Configuration
 
@@ -153,8 +153,8 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 |---|---|---|
 | Sensitive data is not sent in URLs | Met | Ids in paths only; credentials and personal data in bodies |
 | Sensitive data is not cached | Met | `Cache-Control: private, no-store` on proofs; `no-cache` on the application shell |
-| Personal data is minimised and has a retention rule | Partial | The data kept is the data needed; the retention job is planned for phase 7 |
-| A way to export or delete a customer's data | Open | Accounts are deactivated, never deleted, and there is no export; a rule is needed on what must stay for the financial ledger |
+| Personal data is minimised and has a retention rule | Partial | Guest accounts, carts, tokens and processed messages are purged ([ADR-0054](../adr/0054-personal-data-and-terms.md)); how long orders, proofs and the audit log must be kept is for an accountant to confirm |
+| A way to export or delete a customer's data | Met | A registered customer downloads the data and erases the account; the record of the sale stays (ADR-0054) |
 
 ## V15 · Secure coding and architecture
 
@@ -169,8 +169,8 @@ Where ShopCart stands against the OWASP Application Security Verification Standa
 
 | Theme | Status | Evidence |
 |---|---|---|
-| Security-relevant actions are audited | Partial | Changes to accounts, branches, categories, products, bank accounts and payment methods record the actor, the previous and the new value; the review of a deposit does not (G-16) |
-| Logs do not contain secrets | Met | Express and the .NET console redact credentials, tokens and configuration secrets; the .NET one fails closed and a test keeps EF Core sensitive data logging off (ADR-0038) |
+| Security-relevant actions are audited | Met | Changes to accounts, branches, categories, products, bank accounts and payment methods, and the review of a deposit, record the actor and the values |
+| Logs do not contain secrets | Met | The console redacts credentials, tokens and configuration secrets and fails closed and a test keeps EF Core sensitive data logging off (ADR-0038) |
 | Log integrity | Partial | `DENY UPDATE, DELETE` for the application; no copy outside the database (G-05) |
 | Failed sign-ins, lockouts and refresh reuse are visible | Open | Not exposed as events or metrics (G-12) |
 | Alerts on suspicious activity | Open | None (G-12) |
@@ -187,8 +187,8 @@ The phase ends when the open rows that belong to it are resolved or accepted in 
 
 1. ~~The key rotation with `kid` (G-01).~~ Done in [ADR-0036](../adr/0036-access-token-key-rotation.md).
 2. ~~A second factor for staff and administrators (G-03).~~ Done in [ADR-0035](../adr/0035-second-factor-for-the-staff.md).
-3. ~~The Content-Security-Policy in report-only mode~~ Done in [ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md); enforced since [ADR-0041](../adr/0041-content-security-policy-enforced.md). HSTS at the TLS terminator remains (G-06).
+3. ~~The Content-Security-Policy in report-only mode~~ Done in [ADR-0037](../adr/0037-content-security-policy-in-report-only-mode.md); enforced since [ADR-0041](../adr/0041-content-security-policy-enforced.md). HSTS is sent over HTTPS (G-06 closed).
 4. ~~A redaction list in the .NET logger (G-15).~~ Done in [ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md). The breached-password check (G-17) is done in [ADR-0040](../adr/0040-breached-password-check.md). Vulnerability scans in CI (G-11) are done in [ADR-0039](../adr/0039-vulnerability-scans-in-ci.md).
 5. The mapping of each row to the requirement ids of the exact ASVS version, and a count that matches the summary table.
 
-The rows owned by phases 4 to 7 (G-05, G-07, G-09, G-10, G-12, G-13, G-14, G-16) stay open on this list with their phase; they are not a reason to hold phase 3.
+The rows owned by phases 4 to 7 (G-05, G-07, G-09, G-10, G-12, G-13) stay open on this list with their phase; they are not a reason to hold phase 3.

@@ -2,12 +2,12 @@
 
 | Type | What it covers |
 |---|---|
-| Unit | Money and rounding (shared half-even vectors), pricing, delivery window, webhook signature, file magic bytes; Vitest for Express and the frontend, xUnit for .NET |
-| Architecture | Dependency rules of the .NET contexts and of the Express modules |
-| **.NET acceptance (real SQL Server)** | Every migrated route through the real pipeline: the answer fulfils the OpenAPI schema, matches the procedure it replaced while that one is kept as a reference, and the application account has exactly the permissions it needs |
+| Unit | Money and rounding (shared half-even vectors), pricing, delivery window, webhook signature, file magic bytes; Vitest for the frontend, xUnit for .NET |
+| Architecture | Dependency rules of the .NET contexts |
+| **.NET acceptance (real SQL Server)** | Every route through the real pipeline: the answer fulfils the OpenAPI schema, matches the procedure it replaced while that one is kept as a reference, and the application account has exactly the permissions it needs |
 | **Concurrency** | .NET: last unit of stock, coupon limits, one payment resolved once, approval against expiry, job locks. SQL script: ledger entries, idempotency keys, the job lock and readers that do not wait for writers |
 | **SQL unit (tSQLt)** | Functions, triggers, permissions, the remaining procedures and reconciliation ([sql-testing-tsqlt](sql-testing-tsqlt.md)) |
-| Express integration | What Express still serves, against a real SQL Server, with every response checked against `openapi.yaml` |
+| **Accessibility** | axe in the browser tests: no serious or critical finding in the public pages |
 | **IDOR** | Customer A asks for an order, cart, address or proof of B → 404, never 200 |
 | **File security** | A renamed executable → 415; an oversized file → 413; a file already used → 422 |
 | End to end (Playwright) | The whole stack in a real browser: catalogue, session, cart, staff screens, content security policy, dashboard |

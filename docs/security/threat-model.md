@@ -1,8 +1,8 @@
 # Threat model
 
-What can go wrong in ShopCart, who could make it go wrong, what already stops it and what is still open. It describes the system **as it is today**, with two backends behind one nginx: the .NET backend serves identity, catalogue, branches, addresses, payment methods and bank accounts, and Express still serves the cart, checkout, coupons, inventory, orders, the payments and the dashboard. Card payments and the webhook of the card provider are designed ([ADR-0017](../adr/0017-own-recurrente-adapter.md)) but **not built yet**; the threats that depend on them are marked *Planned*.
+What can go wrong in ShopCart, who could make it go wrong, what already stops it and what is still open. It describes the system **as it is today**, with one .NET backend behind nginx. Card payments and the webhook of the card provider are built ([ADR-0017](../adr/0017-own-recurrente-adapter.md), [ADR-0042](../adr/0042-card-payments-behind-a-switch-and-a-provider-port.md)) but off by default and **never run against the provider**.
 
-It is reviewed when a phase of the move to .NET closes and whenever a new flow handles money or personal data. The checklist that goes with it is [asvs-l2-checklist](asvs-l2-checklist.md); the older, shorter description of the controls is [05-security](../architecture/05-security.md).
+It is reviewed whenever a new flow handles money or personal data. The checklist that goes with it is [asvs-l2-checklist](asvs-l2-checklist.md); the older, shorter description of the controls is [05-security](../architecture/05-security.md).
 
 ## Method
 
@@ -21,7 +21,7 @@ Each critical flow is walked with STRIDE (spoofing, tampering, repudiation, info
 | Payment proofs (bank deposit images and PDFs) | They show bank references and account data |
 | Staff and administrator accounts | They can change prices, coupons, bank accounts and refund orders |
 | Signing secret of the access token and the pepper of the refresh token | Whoever holds the first can mint any identity; the second protects stored refresh hashes |
-| Recurrente keys and the webhook secret (once card payments exist) | They decide which card payments the shop believes |
+| Recurrente keys and the webhook secret (when the card is on) | They decide which card payments the shop believes |
 | Stock and capacity | Overselling a cake the bakery cannot bake is a business failure |
 | Availability of the shop on a delivery day | Orders are taken ahead of a date |
 
@@ -45,24 +45,23 @@ Each critical flow is walked with STRIDE (spoofing, tampering, repudiation, info
                        │ HTTP
                        ▼
                      nginx :8080  (edge rate limit, security headers, 6 MB body limit)
-                  ┌────┴─────────────────┐
-                  ▼                      ▼
-        .NET backend (dotnet_upstream)   Express backend
-                  │                      │   ▲ webhook from Recurrente (planned)
-                  └──────────┬───────────┘   │
-                             ▼               │
-                       SQL Server  ◄── private volume or bucket for payment proofs
+                       │
+                       ▼
+             .NET backend (dotnet_upstream)  ◄── webhook from Recurrente (when the card is on)
+                       │
+                       ▼
+                 SQL Server  ◄── private volume or bucket for payment proofs
 ```
 
 1. **Browser to edge.** Everything the browser sends is untrusted. TLS ends in front of nginx; this repository does not configure it, so HSTS and certificate handling belong to the deployment (G-06). The edge does enforce a content policy and sends a `Permissions-Policy`.
-2. **nginx to the backends.** nginx replaces `X-Forwarded-For` with the address it sees, so the client cannot forge it. Both backends trust exactly one hop. The backends are not published on their own ports. On the deployment without nginx the API is reachable by anyone, and believes the client address only from a request that carries the secret of the proxy ([ADR-0048](../adr/0048-the-api-behind-a-proxy-that-is-not-nginx.md)).
-3. **Backend to database.** The backends connect as `shopcart_app`, with the roles `shopcart_reader` and `shopcart_writer`. The writer role cannot write what the schema forbids: views with `WITH CHECK OPTION` restrict what a registration or a guest account can insert.
-4. **Recurrente to Express (planned).** An outside system will call in; the only authentication will be the Svix signature.
+2. **nginx to the backend.** nginx replaces `X-Forwarded-For` with the address it sees, so the client cannot forge it. The backend trusts exactly one hop and is not published on its own port. On the deployment without nginx the API is reachable by anyone, and believes the client address only from a request that carries the secret of the proxy ([ADR-0048](../adr/0048-the-api-behind-a-proxy-that-is-not-nginx.md)).
+3. **Backend to database.** The backend connects as `shopcart_app`, with the roles `shopcart_reader` and `shopcart_writer`. The writer role cannot write what the schema forbids: views with `WITH CHECK OPTION` restrict what a registration or a guest account can insert.
+4. **Recurrente to the backend (when the card is on).** An outside system calls in; its only authentication is the Svix signature.
 5. **Files.** Proofs are written to a private volume or, when configured, to a private bucket of an outside provider ([ADR-0046](../adr/0046-payment-proofs-in-s3-compatible-storage.md)), never to a static directory. The bucket keys reach every file of that project, so they are secrets of the deployment and nothing else is kept there.
 
 ## Flow 1 · Sign-in, sessions and guest accounts
 
-Served by .NET. Staff accounts get a second step after the password. Access token: JWT HS256, 15 minutes. Refresh token: opaque, 7 days, stored as a hash with a pepper, rotated on every use, family revoked on reuse, in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth`, `Secure` when the public URL is HTTPS.
+Staff accounts get a second step after the password. Access token: JWT HS256, 15 minutes. Refresh token: opaque, 7 days, stored as a hash with a pepper, rotated on every use, family revoked on reuse, in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api/v1/auth`, `Secure` when the public URL is HTTPS.
 
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
@@ -74,7 +73,7 @@ Served by .NET. Staff accounts get a second step after the password. Access toke
 | 1.6 | **E** Access token still works after deactivation or sign-out | The staff requests and every write check that the account is active and that the token has its current version ([ADR-0043](../adr/0043-revocable-access-tokens.md)). The reads of a customer are not checked and last until the token expires (15 minutes) | Covered | Low |
 | 1.7 | **E** Staff account taken over by phishing or a reused password | Staff accounts need a second factor (a one-time code from an authenticator app) after the password, set up at the first sign-in ([ADR-0035](../adr/0035-second-factor-for-the-staff.md)). A code is used once, a wrong one counts as a failed attempt, and the secret is stored encrypted. It does not stop a phishing page that relays the code in real time; passkeys would | Covered | Medium |
 | 1.8 | **T** Cross-site request forgery on the refresh endpoint | `SameSite=Strict`, cookie path limited to `/api/v1/auth`, and the access token travels in a header, not a cookie | Covered | Low |
-| 1.9 | **S** Weak stored passwords after a database leak | Argon2id with a per-password salt; the old Express hashes are read and verified | Covered | Medium |
+| 1.9 | **S** Weak stored passwords after a database leak | Argon2id with a per-password salt; the hashes of the previous backend are read and verified | Covered | Medium |
 | 1.10 | **I** Guest account used to read another person's data | A guest is a customer-role account with no password that can be signed into; ownership checks use the id from the token, never from the request | Covered | Medium |
 | 1.11 | **R** An administrator denies changing an account | Account status changes are audited with the actor and the previous and new value | Covered | Low |
 | 1.12 | **D** Argon2 used to exhaust the server | The hash is memory-hard on purpose; the auth limits cap the rate per address and per account | Partial (G-09) | Medium |
@@ -90,7 +89,7 @@ Recovery, verification, notices and photos ([ADR-0050](../adr/0050-notices-throu
 
 ## Flow 2 · Cart, checkout and placing an order
 
-Served by Express. The prices, the VAT, the coupon discount and the stock decision are made inside stored procedures, in one transaction.
+The prices, the VAT, the coupon discount and the stock decision are made by the backend, in one transaction.
 
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
@@ -105,19 +104,19 @@ Served by Express. The prices, the VAT, the coupon discount and the stock decisi
 
 ## Flow 3 · Payments
 
-Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned: card through the hosted Recurrente checkout, where the server never receives a card number.
+Bank deposit with a proof reviewed by staff, cash on pickup and, behind a switch, card through the hosted Recurrente checkout, where the server never receives a card number.
 
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
-| 3.1 | **S** A forged "payment succeeded" webhook | Not built. The design requires the Svix signature (HMAC-SHA256 over id, timestamp and body) checked in constant time against the raw body, before any state change | Planned (G-14) | High |
-| 3.2 | **T** Replaying a real webhook | Not built. The design requires a five-minute timestamp tolerance and storing the event id so a repeat changes nothing | Planned (G-14) | Medium |
+| 3.1 | **S** A forged "payment succeeded" webhook | The Svix signature (HMAC-SHA256 over id, timestamp and body) is checked in constant time against the raw body, before any state change | Covered | High |
+| 3.2 | **T** Replaying a real webhook | Five-minute timestamp tolerance, and the event id is stored with a unique key so a repeat changes nothing | Covered | Medium |
 | 3.3 | **T** Paying less than the total, or paying twice | The amount is compared with the order total on the server; a payment moves through a state machine and the ledger only appends | Covered | High |
 | 3.4 | **T** Uploading a malicious file as a proof | Size limit, real type from the first bytes, a random storage name, a private volume or bucket, download only through the API with `nosniff` and `CSP: sandbox` (the panel shows the download from a `blob:` address, where the checked type is the protection); files that no payment uses are swept (ADR-0018) | Covered | Medium |
 | 3.5 | **T** Reusing the same proof or bank reference on two orders | SHA-256 of the file and a unique live bank reference | Covered | Medium |
 | 3.6 | **I** Reading another customer's proof | Owner, operator or administrator only; others get 404 | Covered | High |
-| 3.7 | **R** Staff approves a deposit and later denies it | The deposit stores the reviewer and the time of the review, and a rejection stores its reason. The review does not write to the audit log, so it has no previous and new value | Partial (G-16) | Medium |
+| 3.7 | **R** Staff approves a deposit and later denies it | The deposit stores the reviewer, the time and the reason of a rejection, and the decision is written to the audit log with the previous and new status | Covered | Medium |
 | 3.8 | **E** An operator refunds or changes a bank account | Roles are checked on every route; bank accounts are administrator only | Covered | Medium |
-| 3.9 | **I** Keys or tokens in logs | The Express logger redacts the Recurrente keys, the signature header, tokens and passwords; gitleaks runs in CI. The .NET console goes through the same list, plus the second-factor and configuration secrets, and fails closed ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) | Covered | Low |
+| 3.9 | **I** Keys or tokens in logs | The whole console goes through a list of fields to redact (keys, the signature header, tokens, passwords, second-factor and configuration secrets) and fails closed; gitleaks runs in CI ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) | Covered | Low |
 
 ## Flow 4 · Administration
 
@@ -133,35 +132,35 @@ Built: bank deposit with a proof reviewed by staff, and cash on pickup. Planned:
 | # | Threat | Control | Status | Risk |
 |---|---|---|---|---|
 | X.1 | **T** Script injection into the storefront (stored or reflected) | React escapes output; the API returns JSON only; no `dangerouslySetInnerHTML` in the code. The edge enforces a `Content-Security-Policy` without inline or evaluated scripts, reports violations, and every browser test fails on one ([ADR-0041](../adr/0041-content-security-policy-enforced.md)) | Covered | Low |
-| X.2 | **T** SQL injection | Typed parameters only (stored procedures, EF Core with interpolated parameters); the application login has no right to run dynamic SQL | Covered | High |
+| X.2 | **T** SQL injection | Typed parameters only (EF Core with interpolated parameters); the application login has no right to run dynamic SQL | Covered | High |
 | X.3 | **T** Clickjacking and MIME sniffing | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy` | Covered | Low |
-| X.4 | **I** Downgrade to plain HTTP | Needs HSTS, which belongs to the TLS terminator. The deployment on free tiers sends it; the local stack has no TLS | Partial (G-06) | Medium |
+| X.4 | **I** Downgrade to plain HTTP | HSTS is sent whenever the request arrived over HTTPS: by nginx behind a TLS terminator, by the API itself and by the static host of the deployment. The local stack has no TLS | Covered | Medium |
 | X.5 | **T** Vulnerable or malicious dependency or image | Dependabot for npm, GitHub Actions and Docker; `npm audit`, the NuGet audit at restore and SonarCloud in CI; every image built is scanned and fails on a high or critical finding with a fix, also weekly ([ADR-0039](../adr/0039-vulnerability-scans-in-ci.md)). The third-party images used as they are (SQL Server among them) are not scanned | Covered | Low |
 | X.6 | **I** Secrets in the repository | `.env.example` has no real values; gitleaks in CI | Covered | High |
-| X.7 | **D** Several replicas sharing no rate-limit state | The .NET limiter and the Express one keep counts in memory per instance; the lockout is in the database and does work across replicas | Partial (G-07) | Medium |
+| X.7 | **D** Several replicas sharing no rate-limit state | The limiter keeps counts in memory per instance; the lockout is in the database and does work across replicas | Partial (G-07) | Medium |
 | X.8 | **R** No way to see an attack happening | Request logs with a trace id exist; there are no alerts and no security events (failed sign-ins, lockouts, refresh reuse) as metrics | Open (G-12) | Medium |
-| X.9 | **E** Container breakout or a root process | Non-root users, multi-stage images, health checks; no read-only filesystem and no dropped capabilities | Partial (G-13) | Low |
+| X.9 | **E** Container breakout or a root process | Non-root users, multi-stage images, health checks, no new privileges and every capability dropped in the API, the migrator and the two web containers; the file system of the API is read-only. The web containers keep a writable one and SQL Server runs with its defaults | Partial (G-13) | Low |
 
 ## Gaps and where they are closed
 
 | Id | Gap | Planned in | Notes |
 |---|---|---|---|
-| G-01 | ~~One symmetric secret signs and verifies the access token; no `kid`~~ | Closed in phase 3 | `kid` and a previous key that only verifies ([ADR-0036](../adr/0036-access-token-key-rotation.md)). The symmetric key and the unchecked audience stay: the only verifiers are the two backends of one deployment |
+| G-01 | ~~One symmetric secret signs and verifies the access token; no `kid`~~ | Closed in phase 3 | `kid` and a previous key that only verifies ([ADR-0036](../adr/0036-access-token-key-rotation.md)). The symmetric key and the unchecked audience stay: the only verifier is the backend of one deployment |
 | G-02 | ~~A deactivated account keeps its access token for up to 15 minutes~~ | Closed before phase 6 | A token version per account, checked on staff requests and writes ([ADR-0043](../adr/0043-revocable-access-tokens.md)) |
 | G-03 | ~~No second factor for staff and administrators~~ | Closed in phase 3 | TOTP with recovery codes ([ADR-0035](../adr/0035-second-factor-for-the-staff.md)); passkeys remain an option, and a reset of a lost factor by an administrator is a separate decision |
 | G-04 | Changing a bank account has no second approval | Phase 3 or 6 | Every administrator is told by mail since 1 January 2027; a second approval is still missing |
 | G-05 | The audit log is not shipped outside the database | Phase 7 | Append-only copy to storage the application cannot rewrite |
-| G-06 | HSTS and certificate handling are not configured here (the Content-Security-Policy is enforced since [ADR-0041](../adr/0041-content-security-policy-enforced.md)) | Deployment | HSTS at the TLS terminator ([runbook](../operations/runbook.md#reading-and-enforcing-the-content-policy)) |
+| G-06 | ~~HSTS is not sent~~ | Closed | Sent over HTTPS ([runbook](../operations/runbook.md#reading-and-enforcing-the-content-policy)); the certificate belongs to the TLS terminator, outside this repository |
 | G-07 | Rate-limit counters are per instance | Phase 7 | Shared store when there are replicas |
 | G-08 | Registration reveals that an email exists | Phase 3 | Accept and answer the same, and tell the owner by email; needs the mail adapter, so it may wait |
 | G-09 | Nothing detects one address trying many accounts, or a flood of expensive hashes | Phase 7 | Counter per address across accounts and an alert |
 | G-10 | Unpaid reservations can hold stock until they expire | Phase 4 | Per-customer cap on active reservations |
 | G-11 | ~~No vulnerability scan for NuGet packages or for the images~~ | Closed in phase 3 | NuGet audit at restore and Trivy on the five images of the repository ([ADR-0039](../adr/0039-vulnerability-scans-in-ci.md)) |
 | G-12 | No security events as metrics, no alerts | Phase 7 | Counters for failed sign-ins, lockouts, refresh reuse and webhook rejections |
-| G-13 | Containers do not drop capabilities or use a read-only filesystem | Phase 7 | Compose and image settings |
-| G-14 | Card payments and the webhook are not built | Phase 6 | Build with the signature, tolerance and event-id rules of 3.1 and 3.2 and add the tests first |
-| G-15 | ~~The .NET logger has no list of fields to redact~~ | Closed in phase 3 | The list of Express plus the second-factor and configuration secrets, applied to the whole console ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) |
-| G-16 | Approving or rejecting a deposit is not in the audit log | Phase 6 | Write an audit entry with the actor, the decision and the amount when payments move to .NET |
+| G-13 | Web containers have a writable file system and SQL Server keeps its default capabilities | Phase 7 | Capabilities are dropped and the API is read-only already |
+| G-14 | ~~Card payments and the webhook are not built~~ | Closed in phase 6 | Built with the rules of 3.1 and 3.2 and their tests; running it against the provider is still open |
+| G-15 | ~~The .NET logger has no list of fields to redact~~ | Closed in phase 3 | Keys, headers, tokens, passwords and the second-factor and configuration secrets, applied to the whole console ([ADR-0038](../adr/0038-log-redaction-in-the-dotnet-backend.md)) |
+| G-16 | ~~Approving or rejecting a deposit is not in the audit log~~ | Closed in phase 6 | Audit entry with the actor and the decision |
 | G-17 | ~~There is no check of new passwords against a list of breached ones~~ | Closed in phase 3 | Registration asks Have I Been Pwned with a prefix of the digest and fails open ([ADR-0040](../adr/0040-breached-password-check.md)) |
 
 ## What is deliberately not modelled

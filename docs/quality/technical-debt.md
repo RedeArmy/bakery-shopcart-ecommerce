@@ -14,9 +14,9 @@ Figures measured again on 1 January 2027.
 
 | Area | State |
 |---|---|
-| .NET API | The whole API. 1 571 tests |
-| Frontend | React, 766 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
-| Database | SQL Server, 82 migrations, 15 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
+| .NET API | The whole API. 1 601 tests |
+| Frontend | React, 796 tests. Main bundle 462 kB (147 kB gzip), dashboard page 446 kB (129 kB gzip) in its own chunk |
+| Database | SQL Server, 88 migrations, 15 views, 10 triggers, no stored procedure or function; 104 tSQLt tests |
 | Jobs | All of them in .NET, like the migration runner |
 | Quality gates | CI checks on every pull request, tSQLt, architecture tests, gitleaks, SonarCloud |
 | Dependencies | `npm audit` reports no finding, development tools included; CI checks only production (`--omit=dev`). NuGet audit fails the build on any warning |
@@ -31,7 +31,7 @@ The money moved to .NET with its locks intact and with a unique index behind eac
 | Deployment and operations | Not started | No TLS, no production environment, no automated backup, no alert (TD-37 to TD-40) |
 | Customer journey | Built, not proven | Mail, recovery and photos exist but no mail has left through a real provider (TD-54) |
 | Legal and fiscal | Started | Draft policies accepted at checkout (TD-44); no electronic invoice (TD-45) |
-| Findability and accessibility | Weak | One title for every page, no sitemap, no accessibility check (TD-50) |
+| Findability and accessibility | Basic | Title and description per page, sitemap, product data and an axe check of the public pages; the catalogue is still rendered in the browser (phase 10) and nothing was tried with a screen reader |
 
 ## 2. Debt that exists today
 
@@ -50,10 +50,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | TD-54 | **No mail has gone out through a real provider**, and no photo to a real bucket. Both adapters are tested against a folder and a local directory; the SMTP connection and the S3 upload of the photos have never been tried. | H | `SmtpMailSender`, `S3ImageStore` | With TD-37: send one of each kind and upload a photo; choose the sending domain. |
 | TD-44 | **The policies are drafts.** The pages are published and accepted at registration and checkout, but they lack the business data and no one who knows the consumer law has reviewed them. Whether the terms must be registered with DIACO is unanswered. | H | `features/legal/model/documents.ts` | Fill the placeholders, have the text reviewed, ask DIACO, and change the version in both places. |
 | TD-45 | **No invoice.** The shop computes VAT and issues no electronic invoice (FEL), and asks for no tax number. **To confirm with an accountant** before launch. | H | `Orders`, checkout | A certifier behind a port, fed by the outbox; a manual process while there are few orders, if the accountant accepts it. |
-| TD-46 | **A day has no capacity and no day is closed.** Holidays, Sundays or a full oven are accepted like any date. | M | `DeliveryWindow`, `OrderPlacer` | Closed days and a limit per day now; slots in phase 9 (FD-06). |
 | TD-48 | **Delivery has one price for the whole country**: any department is accepted at the same cost. | M | `OrderPlacer`, `CreateAddress` | Zones with their price and lead time, and refuse what the shop cannot reach. |
-| TD-50 | **Weak for search engines and for assistive technology.** Every page has the same title, there is no sitemap or structured data, the catalogue is rendered in the browser and nothing checks accessibility. | M | `frontend/index.html`, `tests/e2e` | Title and description per page, sitemap, product structured data, axe in the browser tests; server rendering with phase 10. |
-| TD-51 | **Documents describe a system that is gone.** The system overview, the HLD, the threat model and the runbook still speak of Express; the ASVS list has HSTS and retention as open; G-13, G-14 and G-16 of the threat model are done. | M | `docs/architecture`, `docs/security`, runbook | One pass, before an outsider or a new operator relies on them. |
 
 ## 3. Debt the next phases will create
 
@@ -107,7 +104,7 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 | A visitor without a cart asks for more units than there are, many times | Each attempt counts against the cap, although no cart is created | Accepted: the check runs before the stock is read |
 | A cash order is dated years ahead | Refused: at most 60 days after the earliest date | Handled, tested |
 | A third unpaid cash order of one person | Refused; another payment method is still offered | Handled, tested |
-| An order is dated on a day the bakery is closed | Accepted | TD-46 |
+| An order is dated on a day the bakery is closed, or on a full one | Refused; the estimated date skips both | Handled, tested |
 | The host restarts | The containers stay stopped until someone starts them **[not reproduced]** | TD-37 |
 | The shared counter does not answer | Each replica counts on its own, and the failure is logged | Accepted: signing in does not depend on it to be refused |
 
@@ -155,9 +152,9 @@ Each wave ends with something that can be checked. The sizes are pull requests, 
 | 2 | **Put it somewhere** (built; deployment postponed) | TD-37, TD-39, TD-40, TD-53, FD-11, FD-15 | A staging site on HTTPS, deployed by CI, survives a restart; a restore was rehearsed; an alert arrived | 1 to 2 left |
 | 3 | **Able to sell** (built) | TD-41, FD-03, TD-42, TD-43, TD-47 | A customer receives the confirmation and recovers a password; the owner uploads a photo and changes the payment deadlines | Done; TD-54 left |
 | 4 | **Legal** (TD-49 done, TD-44 in draft) | TD-44, TD-45 | Texts reviewed and completed; the accountant agrees with the invoicing | 1 to 2 |
-| 5 | **Gate** | TD-51, FD-07, FD-08 | Load test (200 carts over 20 hot variants) on staging, an automated security scan, the browser suite against staging, a week of real orders by invitation | 1 to 2 |
+| 5 | **Gate** | FD-07, FD-08 | Load test (200 carts over 20 hot variants) on staging, an automated security scan, the browser suite against staging, a week of real orders by invitation | 1 to 2 |
 
-After the launch, in this order: capacity and pickup slots (TD-46, FD-06), delivery zones (TD-48), search and accessibility (TD-50, phase 10), the card (TD-18, SEC-08), drops and the ERP (phases 11 and 13). Cash and deposit are enough to open; the card does not block the launch.
+After the launch, in this order: pickup slots (FD-06), delivery zones (TD-48), server rendering (phase 10), the card (TD-18, SEC-08), drops and the ERP (phases 11 and 13). Cash and deposit are enough to open; the card does not block the launch.
 
 ### Decisions only the owner can take
 
@@ -168,7 +165,8 @@ After the launch, in this order: capacity and pickup slots (TD-46, FD-06), deliv
 | Object storage provider | FD-11, TD-54 |
 | Mail provider and the domain it sends from | TD-54 |
 | Invoicing: certifier or manual process, after asking the accountant | Wave 4 |
-| Area of delivery and days closed | TD-46, TD-48 |
+| Area of delivery | TD-48 |
+| Which days are closed and how many orders a day takes | Set in the panel; both are empty |
 
 ### What would make it a professional shop
 
@@ -184,6 +182,9 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 
 | Id | What was done | Where |
 |---|---|---|
+| TD-46 | The administrator closes weekdays and dates and sets how many orders a day takes; the estimated date skips them and an order for one is refused, also when two arrive at once. Both start empty. Slots within a day stay as FD-06. | `ClosedDatesTests`, `CheckoutConfirmTests`, `V0088` |
+| TD-50 | Each public page has its title, description and address for search engines, the private ones ask not to be indexed, a product carries its structured data, `/sitemap.xml` lists the active products and the browser tests run axe. Server rendering stays with phase 10. | `SitemapTests`, `accessibility.spec.ts` |
+| TD-51 | The overview, the design, the C4 diagrams, the security page, the threat model, the ASVS list, the runbook and the quality documents describe the single .NET backend. G-06, G-14 and G-16 are closed; G-13 stays partly open: the web containers have a writable file system. | `docs/` |
 | TD-47 | The payment deadlines and the order limits are changed from the panel, audited; the application account writes only those seven keys, through a view. Delivery is free, so there is no shipping cost to change. | `ShopSettings`, `V0079` |
 | TD-41, FD-03, FD-13 | Every notice is recorded with the change that causes it and sent afterwards by a job, so no request waits for the mail server. | `V0080`, `OutboxDispatcher`, [ADR-0050](../adr/0050-notices-through-an-outbox.md) |
 | TD-42 | Recovery and change of password and verification of the address, by single-use links. G-08 stays open. | `AccountRecoveryTests`, `V0081`, [ADR-0051](../adr/0051-password-recovery-and-email-verification.md) |

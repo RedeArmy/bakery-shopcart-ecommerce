@@ -6,7 +6,6 @@ flowchart TB
   subgraph compose["Docker Compose"]
     nginx["nginx edge<br/>limit_req, security headers, routing"]
     frontend["frontend<br/>static files (nginx-unprivileged)"]
-    backend["backend<br/>Node 26 + Express"]
     api["dotnet-api<br/>ASP.NET Core"]
     migrate["db-migrate<br/>runner V/R/S"]
     db[("db<br/>SQL Server 2022")]
@@ -15,13 +14,10 @@ flowchart TB
 
   browser -->|HTTPS| nginx
   nginx -->|/| frontend
-  nginx -->|rest of /api, /health| backend
-  backend -->|typed stored procedures| db
-  nginx -->|migrated routes, /webhooks| api
+  nginx -->|/api, /webhooks, /health, /sitemap.xml| api
   api -->|SQL| db
   api -->|stores and serves proofs| proofs
-  backend -->|sweeps orphan proofs| proofs
   migrate -->|migrations, objects, seeds| db
 ```
 
-Compose profiles: default (`db`, `db-migrate`, `proofs-init`, `backend`, `dotnet-api`, `frontend`, `nginx`), `quality` (SonarQube) and `observability` (OpenTelemetry collector).
+Compose profiles: default (`db`, `db-migrate`, `proofs-init`, `dotnet-api`, `frontend`, `nginx`), `quality` (SonarQube) and `observability` (OpenTelemetry collector).
