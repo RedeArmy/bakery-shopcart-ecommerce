@@ -1,3 +1,5 @@
+// El nombre que queda en una cuenta borrada es un dato en español
+// cspell:words N'Cuenta eliminada
 using Microsoft.EntityFrameworkCore;
 using ShopCart.PersistenceKernel;
 

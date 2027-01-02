@@ -18,6 +18,7 @@ function DownloadData() {
     onSuccess: (data) => {
       saveBlob(
         new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+        // cspell:disable-next-line
         'mis-datos.json',
       );
     },

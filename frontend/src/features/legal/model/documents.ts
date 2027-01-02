@@ -1,3 +1,5 @@
+// Textos en español: no se revisan con el diccionario
+// cspell:disable
 // Los textos legales van aquí y no en las traducciones: se publican y versionan como documentos completos.
 // BORRADOR: faltan los datos del negocio (entre corchetes) y la revisión de quien conozca la ley guatemalteca.
 
