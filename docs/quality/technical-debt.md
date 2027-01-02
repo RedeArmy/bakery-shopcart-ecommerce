@@ -25,9 +25,9 @@ The money moved to .NET with its locks intact and with a unique index behind eac
 
 | Dimension | State | What decides it |
 |---|---|---|
-| Money and stock integrity | Strong | Constraints, locks, idempotency, concurrency tests. Unpaid cash orders are limited, not eliminated (SEC-18) |
+| Money and stock integrity | Strong | Constraints, locks, idempotency, concurrency tests. Unpaid cash orders are limited in number, units and date, not eliminated (SEC-18) |
 | Code, tests and pipeline | Strong | Modular .NET, architecture tests, 17 checks on every pull request |
-| Application security | Good | SEC-18 and SEC-19 |
+| Application security | Good | SEC-19 |
 | Deployment and operations | Not started | No TLS, no production environment, no automated backup, no alert (TD-37 to TD-40) |
 | Customer journey | Built, not proven | Mail, recovery and photos exist but no mail has left through a real provider (TD-54) |
 | Legal and fiscal | Started | Draft policies accepted at checkout (TD-44); no electronic invoice (TD-45) |
@@ -86,7 +86,6 @@ Severity: **H** will hurt in production or blocks a phase, **M** slows the team 
 |---|---|---|---|
 | SEC-08 | Webhook replay protection has to be proven against a real delivery. | M | Acceptance criterion of TD-18, with a captured event replayed. |
 | SEC-12 | The application account can change the counters of the shared rate limit, so whoever controls the application can reset its own limits. Accepted on 28 December 2026. | L | A separate account for the counters, if the application account is ever split. |
-| SEC-18 | **One cash order can still hold all the stock of a product for up to 60 days.** The limits of SEC-14 count orders, not units, and an address is not verified: one network address can try 10 cash orders a day with invented e-mails. The screen never sends a date, so only a direct call reaches the far end of the window. | M | Cap the units of an unpaid order, require a verified e-mail or have the staff confirm large and distant orders. |
 | SEC-19 | Since the password recovery the application account may update `PasswordHash`, so whoever controls the application can take over any account, staff included. It could not set a password before. | M | Nothing below the application without a separate account for identity; keep the change audited and notified. |
 | SEC-17 | Base images are taken by tag (`10.0`, `2022-latest`), not by digest, although the ASVS list says pinned. | L | Pin by digest and let Dependabot raise them. |
 | SEC-13 | The application account can change the columns that decide the expiry and then delete through the view. Reproduced on 30 December 2026 with its roles: the cart of an account turned into an old visitor cart, a live reservation and a live idempotency key, each deleted; the direct delete is refused. The same account can already change prices and stock, so deleting adds little. | L | Accepted on 30 December 2026. If the account is ever split, triggers for the writer role would refuse to move those dates to the past or to clear `IDUser` and `IDOrder`. |
@@ -192,6 +191,7 @@ Beyond the launch, in order of value for a bakery: real photography of every pro
 | TD-49 | A customer downloads their data and erases the account from its page; guest accounts that never bought are purged. | `PersonalDataTests`, `PurgeJobTests`, `V0084`, `V0085`, [ADR-0054](../adr/0054-personal-data-and-terms.md) |
 | SEC-16 | Every administrator is told by mail when a bank account that customers pay into is added or changed; it needs a mail server (TD-54). | `BankAccountWriter` |
 | SEC-14 | An order is taken at most 60 days after the earliest date (`MaxDeliveryDaysAhead`), one person, by e-mail, has at most two unpaid cash orders (`MaxOpenCashOrders`), and one network address tries at most 10 cash orders a day (`CASH_ORDERS_PER_ADDRESS_PER_DAY`). What it leaves open is SEC-18. | `OrderPlacer`, `CashOrderCap`, `CheckoutConfirmTests` |
+| SEC-18 | The unpaid cash orders of one person hold at most `MaxCashOrderUnits` units (20) together, and a cash order is dated at most `MaxCashDaysAhead` days (15) after the earliest date. An address is still not verified, so invented e-mails can hold 20 units each, up to the daily cap per network address. Accepted on 1 January 2027. | `OrderPlacer`, `CheckoutConfirmTests` |
 | SEC-15 | GitHub's secret scanning, push protection and Dependabot alerts are on, with no open alert when they were turned on (30 December 2026). The pull requests that Dependabot can open for security updates stay off. | Repository settings, outside the code |
 | TD-36 | nginx trusts the address and the protocol that a TLS terminator sends only when `TRUSTED_PROXY_CONF` names it. Checked with a temporary nginx: behind a trusted proxy ten clients had their own limits; without one, the header of the client is ignored. It takes effect once the deployment names its terminator (TD-37). | `nginx.conf`, `trusted-proxy.example.conf` |
 | TD-11 | The unit tests generate their dummy secrets when they run, so the scanner has no list of exceptions. What it found in the history is ignored by exact fingerprint. | `.gitleaksignore`, `AdminListBranchesTests` |
