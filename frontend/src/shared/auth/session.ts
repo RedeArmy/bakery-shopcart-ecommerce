@@ -254,6 +254,21 @@ export function createAuth(options: AuthOptions = {}) {
       unwrap(await api.POST('/api/v1/auth/email/verification'));
     },
 
+    /** La copia de lo que la tienda sabe de quien tiene la sesión. */
+    async personalData() {
+      return unwrap(await api.GET('/api/v1/account/data'));
+    },
+
+    /** Borra la cuenta. La sesión se olvida aparte, cuando la pantalla ya se haya ido. */
+    async eraseAccount(password: string): Promise<void> {
+      unwrap(await api.POST('/api/v1/account/erasure', { body: { password } }));
+    },
+
+    /** Deja de considerar que este navegador tiene sesión, sin avisar al servidor. */
+    forget(): void {
+      signOut();
+    },
+
     async logout(): Promise<void> {
       try {
         await plain.POST('/api/v1/auth/logout');

@@ -10,6 +10,7 @@ import { Button } from '../../../shared/ui/button';
 import { TextField } from '../../../shared/ui/fields';
 import { Card, Eyebrow } from '../../../shared/ui/layout-kit';
 import { FormAlert, SubmitButton, fieldError } from '../components/auth-layout';
+import { PersonalData } from '../components/personal-data';
 import { changeSchema } from '../model/schemas';
 import type { ChangeValues } from '../model/schemas';
 
@@ -102,6 +103,7 @@ export function AccountPage() {
         </Card>
       ) : null}
       <ChangePassword />
+      {user?.role === 'Customer' ? <PersonalData /> : null}
     </div>
   );
 }
