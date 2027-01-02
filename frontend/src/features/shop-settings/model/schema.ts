@@ -18,6 +18,8 @@ export const RANGES = {
   maxDepositAttempts: [1, 10],
   maxDeliveryDaysAhead: [1, 730],
   maxOpenCashOrders: [1, 100],
+  maxCashOrderUnits: [1, 999],
+  maxCashDaysAhead: [7, 730],
 } as const;
 
 export const settingsSchema = z.object({
@@ -28,6 +30,8 @@ export const settingsSchema = z.object({
   maxDepositAttempts: whole(...RANGES.maxDepositAttempts),
   maxDeliveryDaysAhead: whole(...RANGES.maxDeliveryDaysAhead),
   maxOpenCashOrders: whole(...RANGES.maxOpenCashOrders),
+  maxCashOrderUnits: whole(...RANGES.maxCashOrderUnits),
+  maxCashDaysAhead: whole(...RANGES.maxCashDaysAhead),
 });
 
 export type SettingsValues = z.infer<typeof settingsSchema>;

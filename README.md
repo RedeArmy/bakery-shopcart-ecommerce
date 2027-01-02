@@ -326,7 +326,7 @@ La regla de cuándo se ofrece cada método está en [payments/availability-rule]
 
 ## 14. Estado del proyecto
 
-**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración del backend a .NET** terminó: Express ya no está en el repositorio. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 86 migraciones.
+**El reto** (base de datos, backend y frontend) está completo: el [mapa de criterios](docs/quality/acceptance-criteria-map.md) dice qué demuestra cada uno. **La migración del backend a .NET** terminó: Express ya no está en el repositorio. El detalle está en [STATUS](docs/progress/STATUS.md) y el orden de lo que falta en el [ROADMAP](docs/progress/ROADMAP.md). La base lleva 87 migraciones.
 
 **Datos de demostración.** Al levantar el entorno existen las cuatro cuentas de prueba y una tienda pequeña: 60 productos en 6 categorías (98 variantes y 6 070 unidades, tres agotadas a propósito; las bolsas de 6 y las docenas del pan dulce comparten una existencia en unidades), los cupones `WELCOME10`, `CAKES25`, `SOLDOUT` y `EXPIRED`, dos cuentas bancarias ficticias y dos sucursales para recoger pedidos. ([detalle y cómo ver cada mensaje de cupón](docs/operations/demo-data.md)).
 

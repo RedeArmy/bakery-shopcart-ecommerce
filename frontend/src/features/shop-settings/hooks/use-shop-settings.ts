@@ -23,6 +23,8 @@ const toBody = (values: SettingsValues): ShopSettings => ({
   maxDepositAttempts: Number(values.maxDepositAttempts),
   maxDeliveryDaysAhead: Number(values.maxDeliveryDaysAhead),
   maxOpenCashOrders: Number(values.maxOpenCashOrders),
+  maxCashOrderUnits: Number(values.maxCashOrderUnits),
+  maxCashDaysAhead: Number(values.maxCashDaysAhead),
 });
 
 export function useUpdateShopSettings() {

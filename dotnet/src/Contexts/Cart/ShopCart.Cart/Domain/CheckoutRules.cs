@@ -48,6 +48,10 @@ public static class CheckoutRules
 
     public static readonly DomainError TooManyCashOrders = new("CASH_ORDERS_LIMIT", "There are too many cash orders waiting to be paid.");
 
+    public static readonly DomainError TooManyCashUnits = new("CASH_UNITS_LIMIT", "The unpaid cash orders would hold more units than allowed.");
+
+    public static readonly DomainError CashDateTooFar = new("CASH_DATE_TOO_FAR", "The delivery date is too far ahead to pay in cash.");
+
     public static readonly DomainError BankAccountNotFound = new("NOT_FOUND", "Bank account not found.");
 
     public static readonly DomainError DepositWithoutAccount = new("DEPOSIT_UNAVAILABLE_NO_ACCOUNT", "There is no bank account to deposit into.");

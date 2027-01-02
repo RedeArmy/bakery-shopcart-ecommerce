@@ -4581,6 +4581,8 @@ components:
         - maxDepositAttempts
         - maxDeliveryDaysAhead
         - maxOpenCashOrders
+        - maxCashOrderUnits
+        - maxCashDaysAhead
       properties:
         reservationMinutes:
           type: integer
@@ -4610,6 +4612,14 @@ components:
           type: integer
           minimum: 1
           maximum: 100
+        maxCashOrderUnits:
+          type: integer
+          minimum: 1
+          maximum: 999
+        maxCashDaysAhead:
+          type: integer
+          minimum: 7
+          maximum: 730
     CspReport:
       type: object
       description: 'The report of `report-uri`, an object with a `csp-report` member. The fields are those of the CSP specification; only the directive, the blocked address, the document address, the disposition and the source file are read.'

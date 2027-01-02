@@ -88,6 +88,8 @@ Rate-limit variables per policy group are added with the rate-limit module (Stag
 | `MaxDepositAttempts` | `3` | Proof attempts per order |
 | `MaxDeliveryDaysAhead` | `60` | Days after the earliest possible date for which an order is still taken (1 to 730) |
 | `MaxOpenCashOrders` | `2` | Unpaid cash orders one person, by e-mail, may have at once (1 to 100) |
+| `MaxCashOrderUnits` | `20` | Units that the unpaid cash orders of one person may hold together (1 to 999) |
+| `MaxCashDaysAhead` | `15` | Days after the earliest possible date for which a cash order is taken (7 to 730) |
 | `AbandonedCartHours` | `24` | Inactivity before a cart counts as abandoned |
 | `ShippingCost` | `25.00` | Not used: delivery is free and every order is placed with no shipping charge |
 | `FreeShippingFrom` | `300.00` | Not used, for the same reason |

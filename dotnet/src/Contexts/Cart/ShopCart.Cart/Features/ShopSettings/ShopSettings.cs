@@ -21,7 +21,9 @@ public sealed record ShopSettingsResponse(
     int RejectionGraceHours,
     int MaxDepositAttempts,
     int MaxDeliveryDaysAhead,
-    int MaxOpenCashOrders);
+    int MaxOpenCashOrders,
+    int MaxCashOrderUnits,
+    int MaxCashDaysAhead);
 
 public sealed record GetShopSettingsQuery;
 
@@ -39,6 +41,8 @@ internal static class ShopSettingKeys
         ("MaxDepositAttempts", "maxDepositAttempts", 1, 10),
         ("MaxDeliveryDaysAhead", "maxDeliveryDaysAhead", 1, 730),
         ("MaxOpenCashOrders", "maxOpenCashOrders", 1, 100),
+        ("MaxCashOrderUnits", "maxCashOrderUnits", 1, 999),
+        ("MaxCashDaysAhead", "maxCashDaysAhead", 7, 730),
     ];
 
     public static readonly DomainError NotAdministrator = new("FORBIDDEN", "Only an administrator can change the shop settings");
@@ -48,7 +52,8 @@ internal static class ShopSettingKeys
         int Number(string key) => int.TryParse(values.GetValueOrDefault(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
         return new ShopSettingsResponse(
             Number("ReservationMinutes"), Number("DepositReservationHours"), Number("MinDepositHours"), Number("RejectionGraceHours"),
-            Number("MaxDepositAttempts"), Number("MaxDeliveryDaysAhead"), Number("MaxOpenCashOrders"));
+            Number("MaxDepositAttempts"), Number("MaxDeliveryDaysAhead"), Number("MaxOpenCashOrders"),
+            Number("MaxCashOrderUnits"), Number("MaxCashDaysAhead"));
     }
 }
 

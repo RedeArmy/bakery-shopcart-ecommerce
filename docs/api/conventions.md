@@ -76,6 +76,8 @@ HTTP codes: 400 validation or missing key, 401 missing or expired token, 403 ins
 | `DELIVERY_DATE_TOO_SOON` | 422 | The delivery date is earlier than the lead time of the products allows |
 | `DELIVERY_DATE_TOO_FAR` | 422 | The delivery date is more than `MaxDeliveryDaysAhead` days after the earliest one |
 | `CASH_ORDERS_LIMIT` | 422 | The person has `MaxOpenCashOrders` unpaid cash orders, or the address reached its daily cap |
+| `CASH_UNITS_LIMIT` | 422 | The unpaid cash orders of the person, with this one, would hold more than `MaxCashOrderUnits` units |
+| `CASH_DATE_TOO_FAR` | 422 | A cash order is dated more than `MaxCashDaysAhead` days after the earliest date |
 | `DEPOSIT_ATTEMPTS_EXCEEDED` | 422 | The order used all its deposit attempts |
 | `PAYLOAD_TOO_LARGE` | 413 | File over 5 MB |
 | `UNSUPPORTED_FILE_TYPE` | 415 | Magic bytes are not JPEG, PNG or PDF |
