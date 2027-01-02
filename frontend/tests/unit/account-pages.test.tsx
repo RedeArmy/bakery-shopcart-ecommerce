@@ -214,6 +214,7 @@ describe('the account pages', () => {
     await vi.waitFor(() => {
       expect(auth.getState().status).toBe('anonymous');
     });
+    expect(await screen.findByText('Su cuenta se eliminó y cerramos la sesión.')).toBeTruthy();
     expect(api.calls.find((call) => call.path === '/api/v1/account/erasure')?.body).toEqual({
       password: 'a long password',
     });

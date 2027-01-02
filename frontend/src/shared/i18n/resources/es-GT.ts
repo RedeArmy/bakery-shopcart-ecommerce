@@ -387,6 +387,7 @@ export const esGT = {
       'Se borran su nombre, correo, teléfono y direcciones, y no se puede deshacer. Los pedidos ya hechos conservan sus datos de entrega como respaldo de la venta.',
     eraseConfirm: 'Eliminar definitivamente',
     eraseCancel: 'Conservar mi cuenta',
+    erased: 'Su cuenta se eliminó y cerramos la sesión.',
   },
   legal: {
     version: 'Versión {{version}}',

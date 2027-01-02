@@ -48,10 +48,13 @@ function EraseAccount() {
   const [password, setPassword] = useState('');
   const erase = useMutation({
     mutationFn: () => auth.eraseAccount(password),
-    onSuccess: () => {
-      // Primero se sale de la página protegida y después se cierra la sesión: si no, mandaría a iniciar sesión
-      void navigate('/', { replace: true });
+    onSuccess: async () => {
+      // Primero se sale de la página protegida, esperando a que cargue el inicio, y después se cierra la sesión: si no, mandaría
+      // a iniciar sesión
+      await navigate('/', { replace: true, flushSync: true, state: { accountErased: true } });
       auth.forget();
+      // El aviso está arriba; la pantalla venía desplazada hasta el formulario
+      document.documentElement.scrollTop = 0;
     },
   });
 

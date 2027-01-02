@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { BrandMark } from '../../../shared/ui/brand-mark';
 import { ButtonLink } from '../../../shared/ui/button';
 import { Treat, treatKind } from '../../../shared/ui/illustrations';
@@ -58,9 +58,17 @@ export function HomePage() {
   const { t } = useTranslation();
   const categories = useCategories();
   const newest = useProducts(NEWEST, 4);
+  // Quien acaba de borrar su cuenta llega aquí ya sin sesión: hay que decirle que se hizo
+  const arrival: unknown = useLocation().state;
+  const erased = typeof arrival === 'object' && arrival !== null && 'accountErased' in arrival;
 
   return (
     <div className="space-y-20 md:space-y-24">
+      {erased ? (
+        <output className="block rounded-control bg-white px-4 py-3 font-medium text-stone-900">
+          {t('account.erased')}
+        </output>
+      ) : null}
       <section className="relative grid items-center gap-8 overflow-hidden rounded-card border-2 border-stone-900 bg-butter p-6 shadow-pop-lg md:grid-cols-[1.15fr_1fr] md:gap-10 md:p-12">
         <div>
           <Eyebrow className="text-accent-strong">{t('home.eyebrow')}</Eyebrow>
