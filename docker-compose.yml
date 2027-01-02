@@ -235,7 +235,7 @@ services:
   # --- Perfil observability: OpenTelemetry opcional (Nivel 3) --------------------------------
   otel-collector:
     profiles: ['observability']
-    image: otel/opentelemetry-collector:0.120.0
+    image: otel/opentelemetry-collector:0.167.0
     healthcheck:
       test: ['CMD', 'true']
       interval: 30s
